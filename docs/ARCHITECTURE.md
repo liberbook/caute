@@ -324,7 +324,7 @@ terminal client can adopt it:
 | Slash commands | `sx-presentation/src/commands.rs` | A registry (`COMMANDS`: name, argument, help); `parse` (text → `Parsed`), `complete`, `hint`; `Command::intents` maps each to existing intents. The presenter runs them on Enter in the composer (`presenter/main_screen.rs`, `run_command`); Tab completes (`complete_command`) |
 | Vim key mode | `sx-presentation/src/keymode.rs` | A pure state machine `step(Pending, KeyPress, Place) -> (Pending, Outcome)`; the mode (NORMAL/INSERT) follows the presenter's focus, so it is never a second truth. `NORMAL_KEYS` is the binding table: dispatch, status-line hints, help and file action letters (`file_letter`) read it. Front ends pass keys described neutrally (`KeyPress`) to `Presenter::press` |
 | Status line | `Presenter::status_line()` → `StatusLine` | Mode, pending keys, chat, unread, servers, hints for the context and key mode, clock |
-| Chat numbers, kind prefix, short age | `ChatRow::{number, prefix, age}` (`chat_list.rs`), `format::short_age` | `Intent::OpenChatNumber`, `NextChat`, `PrevChat` |
+| Chat numbers, kind prefix, short age | `ChatRow::{number, prefix, age}` (`chat_list.rs`), `format::short_age` | `Intent::GoToChat(ChatJump::{Number, Next, Previous})`; stepping onto a request opens it quietly (`presenter/chat_jump.rs`) |
 | Day rule with idle time | `Row::Day(DayRule { label, short, idle })` | `format::idle_label`: from 4 hours of silence |
 | Short file size | `FileLine::size_short` (`format::short_size`) | `188M`, `2.3M` |
 
@@ -344,6 +344,31 @@ style through the theme: `Theme::corners` scales every radius (0 in the terminal
 `Theme::grid` puts all text in the monospace face on a character grid
 (`sx_draw::TextOptions::cell`; wide characters take two cells and a glyph from a fallback
 font is centred in its cells), and the palette.
+
+Shared view helpers that every style needs live beside the styles, not in one of them:
+`view/formatted.rs` (a message's formatted text as styled runs with its link targets, secret
+reveal and search highlights; a style passes only its `Ink`: how links, snippets and small
+text look) and `view/person_paint.rs` (the stable person colour of a name). No style imports
+another style's modules.
+
+Patterns, where they solve something and where to find them:
+
+| Pattern | Where | Why |
+|---|---|---|
+| Strategy + Abstract Factory | `view/style/mod.rs` (`Style`, `for_setting`) | one value builds a consistent family of screen parts; the shell never asks which style is in use |
+| State | `sx-presentation/src/keymode.rs` (`step`), composer modes in `composer.rs` | the vim NORMAL/INSERT and pending-key state is a pure, tested machine; the mode follows the presenter's focus |
+| Command + registry | `sx-presentation/src/commands.rs` (`COMMANDS`), `keymode.rs` (`NORMAL_KEYS`) | one table drives dispatch, completion, hints, the action letters and help |
+| Observer | the store's `subscribe` (sx-application) wakes the presenter; the shell reconciles the appearance (`simplex-lite/src/appearance.rs`) by comparing the presenter's `Appearance` with the one it drew | a setting change reaches every view through one path |
+| Composite | `sx-ui` widget tree (`Widget::for_each_child`) | every screen part is a widget of widgets |
+| Null object | a style without a part returns an empty widget (`spacer`) instead of making the shell branch: `list_empty("")`, a closed composer without a prompt; the minimal style's header simply ignores the avatars it is given | the shell fills every slot the same way for every style |
+
+Considered and rejected: a per-style "row renderer" trait inside each style (one
+implementation each, no test seam); a theme-switch observer list in `sx-ui` (the reconcile
+comparison already covers it, with one call site).
+
+The status-line clock is the one timer of an idle window: `presenter/status_clock.rs` says
+when the next minute starts; the shell asks `sx-ui` for a timer then (`Ui::request_timer`,
+`Ticker`) and on the tick repaints only the status line, so an idle window wakes once a minute.
 
 A fourth style touches: a new module under `view/style/`, a `UiStyle` variant (with its word
 and label), one arm in `for_setting`, and, if it wants its own palette, a `Look` in

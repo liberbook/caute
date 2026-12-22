@@ -422,11 +422,11 @@ the mode.
 | New line | Shift+Enter | Shift+Enter |
 | Leave the field | Esc | Esc → NORMAL |
 | Move between messages | ↑ ↓ in the thread | `j` / `k` |
-| Newest / oldest | End / Home in the thread (Ctrl+End / Ctrl+Home anywhere) | `G` / `gg` |
+| Newest / oldest | End / Home in the thread (Ctrl+End / Ctrl+Home anywhere) | `G` / `gg` (they make the newest / oldest message the current one) |
 | Reply to the current message | Ctrl+R (or `r` in the thread) | `r` |
 | Open / save / get a file | click the action (`o` `s` in the thread) | `o` / `s` / `g` |
 | Search | Ctrl+K (chat list), Ctrl+F (this chat) | `/` |
-| Next / previous chat | Alt+↓ / Alt+↑ | `gt` / `gT` |
+| Next / previous chat | Alt+↓ / Alt+↑ | `gt` / `gT` (a contact request is opened without popping its accept/reject menu; Enter answers it) |
 | Go to chat by number | Alt+1…9 | `1…9` then Enter (more digits work) |
 | Commands | `/` in the field | `:` |
 
