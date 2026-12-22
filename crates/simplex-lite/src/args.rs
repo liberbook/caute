@@ -15,6 +15,9 @@ Options:
   --data-dir <DIR>     Folder with the chat databases (default: ~/.local/share/simplex)
   --core-lib <FILE>    Path of libsimplex.so (default: $SIMPLEX_LIB, then the installed app's)
   --theme light|dark   Colours (default: what was chosen last, else light)
+  --style normal|minimal|bubbles
+                       Interface style for this run (default: the setting, else normal)
+  --keys standard|vim  Key mode for this run (default: the setting, else standard)
   --size <W>x<H>       Size of the window in logical pixels (default: 1100x720)
   --scale <FACTOR>     Display scale for --render and --bench (a window takes the display's)
   --render <FILE.png>  Draw one frame into a file instead of opening a window (with --demo)
@@ -48,6 +51,8 @@ pub struct Args {
     pub core_lib: Option<PathBuf>,
     /// `Some(true)` is dark.
     pub dark: Option<bool>,
+    pub style: Option<sx_presentation::UiStyle>,
+    pub keys: Option<sx_presentation::KeyMode>,
     pub size: Option<(u32, u32)>,
     pub scale: Option<f32>,
     pub render: Option<PathBuf>,
@@ -85,6 +90,14 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Args, String> {
                     "light" => false,
                     other => return Err(format!("--theme takes light or dark, not {other}")),
                 });
+            }
+            "--style" => {
+                let word = value()?;
+                parsed.style = Some(sx_presentation::UiStyle::from_word(&word).ok_or_else(|| format!("--style takes normal, minimal or bubbles, not {word}"))?);
+            }
+            "--keys" => {
+                let word = value()?;
+                parsed.keys = Some(sx_presentation::KeyMode::from_word(&word).ok_or_else(|| format!("--keys takes standard or vim, not {word}"))?);
             }
             "--size" => parsed.size = Some(size(&value()?)?),
             "--scale" => {

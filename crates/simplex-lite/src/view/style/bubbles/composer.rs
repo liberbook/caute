@@ -9,7 +9,7 @@ use sx_ui::{
     WidgetExt,
 };
 
-use super::W;
+use crate::view::W;
 use crate::msg::{FieldId, Msg, COMPOSER, COMPOSER_EXTRAS, SEND, TIMER};
 use crate::widgets::Watch;
 

@@ -67,9 +67,9 @@ impl Demo {
         if std::env::var_os("SX_DEMO_CLOSE_TO_TRAY").is_some_and(|value| value == "1") {
             let _ = backend.ports().preferences.set(sx_presentation::PREF_CLOSE_TO_TRAY, "true");
         }
-        // Compact messages for screenshots: `SX_DEMO_DENSITY=compact`.
-        if let Some(value) = std::env::var_os("SX_DEMO_DENSITY") {
-            let _ = backend.ports().preferences.set(sx_presentation::PREF_MESSAGE_DENSITY, &value.to_string_lossy());
+        // A style for screenshots: `SX_DEMO_STYLE=minimal` (or use `--style`).
+        if let Some(value) = std::env::var_os("SX_DEMO_STYLE") {
+            let _ = backend.ports().preferences.set(sx_presentation::appearance::PREF_UI_STYLE, &value.to_string_lossy());
         }
         Self { backend, stretched: Arc::new(AtomicBool::new(false)) }
     }

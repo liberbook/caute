@@ -3,7 +3,7 @@
 use sx_presentation::{Intent, StatusView};
 use sx_ui::{row, Button, CrossAlign, Label, Paint, Panel, WidgetExt};
 
-use super::W;
+use crate::view::W;
 use crate::msg::Msg;
 
 pub fn bar(status: &StatusView, dark: bool) -> W {

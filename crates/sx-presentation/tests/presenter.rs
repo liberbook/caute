@@ -32,7 +32,7 @@ impl Drop for Rig {
 }
 
 fn clock() -> ClockInfo {
-    ClockInfo { today: "2026-12-21".into(), offset_minutes: 0 }
+    ClockInfo { today: "2026-12-21".into(), offset_minutes: 0, now: None }
 }
 
 /// A made-up file system, so the file browser is tested without touching the disk.
@@ -508,7 +508,7 @@ fn messages_become_rows_with_days_marks_and_files() {
     rig.open(ids::BOB);
     let view = rig.conversation();
     assert!(view.selected.is_none() && !view.loading && !view.reached_start);
-    let days: Vec<_> = view.rows.iter().filter_map(|r| if let Row::Day(d) = r { Some(d.as_str()) } else { None }).collect();
+    let days: Vec<_> = view.rows.iter().filter_map(|r| if let Row::Day(d) = r { Some(d.label.as_str()) } else { None }).collect();
     assert_eq!(days, ["Yesterday", "Today"]);
     // A page before the first unread message and the two unread ones.
     assert_eq!(rig.messages().len(), 52);
@@ -2089,7 +2089,8 @@ fn a_pasted_picture_becomes_the_attachment() {
 
 #[test]
 fn closing_the_window_asks_once_and_the_settings_offer_three_choices() {
-    use sx_presentation::{close_decision, CloseBehavior as C, CloseDecision as D, Density, PREF_CLOSE_TO_TRAY, PREF_MESSAGE_DENSITY};
+    use sx_presentation::appearance::PREF_UI_STYLE;
+    use sx_presentation::{close_decision, CloseBehavior as C, CloseDecision as D, UiStyle, PREF_CLOSE_TO_TRAY};
     // The rule: without a tray the window never hides.
     for behavior in [C::Ask, C::Tray, C::Quit] {
         assert_eq!(close_decision(false, behavior), D::Quit);
@@ -2111,22 +2112,24 @@ fn closing_the_window_asks_once_and_the_settings_offer_three_choices() {
         SheetLine::Action { label, .. } => Some(label.clone()),
         _ => None,
     }).collect::<Vec<_>>();
-    assert!(!labels(&rig).iter().any(|l| l.starts_with("When the window") || l.starts_with("Message density")));
+    assert!(!labels(&rig).iter().any(|l| l.starts_with("When the window") || l.starts_with("Interface style")));
     rig.act(Intent::Back);
 
     // A window with a tray: "ask" until answered.
     rig.ui.set_front_end("window", true);
-    rig.ui.offer_message_density();
+    rig.ui.offer_appearance(false);
     assert_eq!(rig.ui.close_behavior(), C::Ask);
     rig.act(Intent::ShowSettings);
     assert_eq!(hint(&rig.sheet(), "When the window is closed"), "ask");
-    assert_eq!(hint(&rig.sheet(), "Message density"), "comfortable");
+    assert_eq!(hint(&rig.sheet(), "Interface style"), "normal");
+    assert_eq!(hint(&rig.sheet(), "Keys"), "standard");
     rig.pick("When the window is closed");
     rig.pick("Keep running");
     assert_eq!(hint(&rig.sheet(), "When the window is closed"), "keep running in the tray");
-    rig.pick("Message density");
-    rig.pick("compact");
-    assert_eq!(rig.ui.message_density(), Density::Compact);
+    rig.pick("Interface style");
+    rig.pick("Minimal");
+    assert_eq!(rig.ui.appearance().style, UiStyle::Minimal);
+    assert_eq!(hint(&rig.sheet(), "Interface style"), "minimal");
     rig.pick("When the window is closed");
     rig.pick("Ask");
     rig.act(Intent::Back);
@@ -2143,9 +2146,144 @@ fn closing_the_window_asks_once_and_the_settings_offer_three_choices() {
     assert_eq!(rig.ui.take_close_answer(), Some(C::Tray));
     assert_eq!(rig.ui.close_behavior(), C::Tray, "remembered");
     rig.until(|ui| ui.preference(PREF_CLOSE_TO_TRAY).as_deref() == Some("tray"));
-    rig.until(|ui| ui.preference(PREF_MESSAGE_DENSITY).as_deref() == Some("compact"));
+    rig.until(|ui| ui.preference(PREF_UI_STYLE).as_deref() == Some("minimal"));
     // Quit: the program ends.
     rig.act(Intent::Settings(SettingsIntent::AnswerClose { keep: false, remember: true }));
     assert_eq!(rig.ui.close_behavior(), C::Quit);
     assert!(rig.ui.should_quit());
+}
+
+// ---------------------------------------------------------------- slash commands, key mode, chat numbers
+
+#[test]
+fn slash_commands_run_complete_and_never_get_sent() {
+    use sx_presentation::{KeyMode, UiStyle};
+    let mut rig = rig();
+    rig.ui.offer_appearance(false);
+    rig.open(ids::BOB);
+    let sent = rig.messages().len();
+    // The hint line lists what matches; Tab completes.
+    rig.type_text("/mu");
+    let hint = rig.ui.composer().unwrap().commands.expect("a command hint");
+    assert_eq!(hint.names, ["/mute"]);
+    rig.act(Intent::FocusNext);
+    assert_eq!(rig.ui.composer().unwrap().text, "/mute");
+    rig.act(Intent::Activate);
+    assert!(rig.ui.composer().unwrap().text.is_empty());
+    rig.until(|ui| ui.chat_list().rows.iter().any(|row| row.chat == ids::BOB && row.muted));
+    assert_eq!(rig.ui.context(), Context::Composer, "writing goes on");
+    rig.type_text("/unmute");
+    rig.act(Intent::Activate);
+    rig.until(|ui| ui.chat_list().rows.iter().any(|row| row.chat == ids::BOB && !row.muted));
+    // Unknown: a notice, the text stays, nothing is sent.
+    rig.type_text("/frobnicate");
+    rig.act(Intent::Activate);
+    assert!(rig.notice().contains("/frobnicate"), "{}", rig.notice());
+    assert_eq!(rig.ui.composer().unwrap().text, "/frobnicate");
+    assert_eq!(rig.messages().len(), sent);
+    // `//` sends a message that starts with a slash.
+    rig.act(Intent::Edit(TextEdit::Clear));
+    rig.type_text("//etc is a folder");
+    rig.act(Intent::Activate);
+    rig.until(|ui| ui.conversation().is_some_and(|c| c.rows.iter().any(|r| matches!(r, Row::Message(m) if m.text.to_plain() == "/etc is a folder"))));
+    // Appearance commands change the settings at once.
+    rig.type_text("/style minimal");
+    rig.act(Intent::Activate);
+    assert_eq!(rig.ui.appearance().style, UiStyle::Minimal);
+    rig.type_text("/keys vim");
+    rig.act(Intent::Activate);
+    assert_eq!(rig.ui.appearance().keys, KeyMode::Vim);
+    rig.type_text("/theme dark");
+    rig.act(Intent::Activate);
+    assert!(rig.ui.appearance().dark);
+    // A command that opens a layer leaves the field to it.
+    rig.type_text("/info");
+    rig.act(Intent::Activate);
+    assert!(matches!(rig.ui.modals().last(), Some(Modal::Sheet(_))));
+    rig.act(Intent::Back);
+    // /quote replies to the newest message.
+    rig.type_text("/quote");
+    rig.act(Intent::Activate);
+    assert!(rig.ui.composer().unwrap().banner.is_some_and(|banner| banner.title.starts_with("Reply to")));
+}
+
+#[test]
+fn chats_have_numbers_and_can_be_switched_by_them() {
+    let mut rig = rig();
+    let list = rig.ui.chat_list();
+    assert!(list.rows.iter().enumerate().all(|(index, row)| row.number == index + 1));
+    assert!(list.rows.iter().all(|row| matches!(row.prefix, '#' | '@' | '*')));
+    let (first, second) = (list.rows[0].chat, list.rows[1].chat);
+    rig.act(Intent::OpenChatNumber(2));
+    assert_eq!(rig.ui.conversation().map(|c| c.chat), Some(second));
+    rig.act(Intent::PrevChat);
+    assert_eq!(rig.ui.conversation().map(|c| c.chat), Some(first));
+    rig.act(Intent::NextChat);
+    assert_eq!(rig.ui.conversation().map(|c| c.chat), Some(second));
+    rig.act(Intent::OpenChatNumber(99));
+    assert!(rig.notice().contains("99"));
+}
+
+#[test]
+fn vim_keys_follow_the_focus_and_the_status_line_says_so() {
+    use sx_presentation::keymode::{Key, KeyPress};
+    use sx_presentation::KeyMode;
+    let mut rig = rig();
+    rig.ui.offer_appearance(false);
+    let press = |rig: &mut Rig, key: KeyPress| {
+        let used = rig.ui.press(key);
+        rig.ui.wait_idle();
+        used
+    };
+    // Standard mode: the presenter takes no key.
+    assert!(!press(&mut rig, KeyPress::char('j')));
+    assert_eq!(rig.ui.status_line().mode, None);
+    rig.act(Intent::Settings(SettingsIntent::SetKeyMode(KeyMode::Vim)));
+    assert_eq!(rig.ui.status_line().mode, Some("NORMAL"));
+    // 2 then Enter opens the second chat; the composer has the keys: INSERT.
+    let second = rig.ui.chat_list().rows[1].chat;
+    assert!(press(&mut rig, KeyPress::char('2')));
+    assert_eq!(rig.ui.status_line().pending, "2");
+    assert!(press(&mut rig, KeyPress::key(Key::Enter)));
+    assert_eq!(rig.ui.conversation().map(|c| c.chat), Some(second));
+    assert_eq!(rig.ui.status_line().mode, Some("INSERT"));
+    assert!(!press(&mut rig, KeyPress::char('j')), "typing in INSERT is the field's");
+    // Esc: NORMAL in the conversation; k selects a message, r replies to it.
+    assert!(press(&mut rig, KeyPress::key(Key::Escape)));
+    assert_eq!(rig.ui.status_line().mode, Some("NORMAL"));
+    assert_eq!(rig.ui.context(), Context::Conversation);
+    press(&mut rig, KeyPress::char('k'));
+    assert!(rig.conversation().selected.is_some());
+    let words: Vec<&str> = rig.ui.status_line().hints.iter().map(|hint| hint.words).collect();
+    assert!(words.contains(&"reply"));
+    press(&mut rig, KeyPress::char('r'));
+    assert_eq!(rig.ui.context(), Context::Composer);
+    assert!(rig.ui.composer().unwrap().banner.is_some());
+    // Esc in a reply cancels the reply first (the standard map's Back).
+    assert!(!press(&mut rig, KeyPress::key(Key::Escape)));
+    rig.act(Intent::Back);
+    assert!(press(&mut rig, KeyPress::key(Key::Escape)));
+    // gT: the previous chat; `:` writes a command.
+    let first = rig.ui.chat_list().rows[0].chat;
+    press(&mut rig, KeyPress::char('g'));
+    press(&mut rig, KeyPress::char('T'));
+    assert_eq!(rig.ui.conversation().map(|c| c.chat), Some(first));
+    assert!(press(&mut rig, KeyPress::key(Key::Escape)), "back to NORMAL");
+    press(&mut rig, KeyPress::char(':'));
+    assert_eq!(rig.ui.composer().unwrap().text, "/");
+    assert!(rig.ui.composer().unwrap().commands.is_some());
+}
+
+#[test]
+fn a_day_rule_says_how_long_the_chat_was_quiet() {
+    let mut rig = rig();
+    rig.open(ids::BOB);
+    // The seeded chat spans days; rules after a long silence name it.
+    let rules: Vec<_> = rig.conversation().rows.into_iter().filter_map(|row| match row { Row::Day(rule) => Some(rule), _ => None }).collect();
+    assert!(!rules.is_empty());
+    assert!(rules[0].idle.is_none(), "nothing before the first");
+    assert!(rules.iter().all(|rule| rule.short.len() >= 10), "{rules:?}");
+    // Bob's two days are a few hours apart: too short to be worth saying
+    // (`format::idle_label` is tested with the gaps that are).
+    assert!(rules.iter().all(|rule| rule.idle.is_none()), "{rules:?}");
 }

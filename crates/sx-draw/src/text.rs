@@ -171,6 +171,11 @@ pub struct TextOptions {
     /// Tab stops, in widths of a space.
     pub tab_width: f32,
     pub align: Align,
+    /// Lay the text on a character grid of cells this wide (physical
+    /// pixels): every cluster takes one cell, or two for wide characters
+    /// (CJK, emoji; see [`cell_count`]), and its glyph is centred in them,
+    /// whatever font drew it. `None`: the fonts' own advances.
+    pub cell: Option<f32>,
 }
 
 impl Default for TextOptions {
@@ -183,6 +188,7 @@ impl Default for TextOptions {
             line_height: 1.4,
             tab_width: 4.0,
             align: Align::Start,
+            cell: None,
         }
     }
 }
@@ -270,6 +276,8 @@ pub struct TextLayout {
     width: f32,
     height: i32,
     truncated: bool,
+    /// The grid's cell width, when laid on one.
+    cell: Option<f32>,
 }
 
 /// Characters that are drawn as colour emoji without a variation selector
@@ -296,6 +304,30 @@ fn is_emoji_cluster(cluster: &str) -> bool {
 fn is_ideographic(ch: char) -> bool {
     matches!(ch as u32, 0x2E80..=0x2FFF | 0x3040..=0x30FF | 0x3400..=0x4DBF | 0x4E00..=0x9FFF
         | 0xF900..=0xFAFF | 0xFF66..=0xFF9F | 0x20000..=0x3FFFD)
+}
+
+/// How many cells of a character grid a grapheme cluster takes: 2 for
+/// East Asian wide and full-width characters and for emoji, 0 for a lone
+/// combining mark or a zero-width character, 1 otherwise.
+pub fn cell_count(cluster: &str) -> usize {
+    let Some(first) = cluster.chars().next() else {
+        return 0;
+    };
+    if is_emoji_cluster(cluster) {
+        return 2;
+    }
+    match first as u32 {
+        0x0300..=0x036F | 0x200B..=0x200F | 0x2060..=0x2064 | 0xFE00..=0xFE0F => 0,
+        0x1100..=0x115F | 0x2E80..=0x303E | 0x3041..=0x33FF | 0x3400..=0x4DBF | 0x4E00..=0x9FFF | 0xA000..=0xA4CF
+        | 0xAC00..=0xD7A3 | 0xF900..=0xFAFF | 0xFE30..=0xFE4F | 0xFF00..=0xFF60 | 0xFFE0..=0xFFE6
+        | 0x20000..=0x3FFFD => 2,
+        _ => 1,
+    }
+}
+
+/// The cells a whole string takes on a character grid (see [`cell_count`]).
+pub fn cell_width(text: &str) -> usize {
+    text.graphemes(true).map(cell_count).sum()
 }
 
 /// Closing punctuation that must not start a line.
@@ -380,7 +412,13 @@ impl Builder<'_> {
         }
 
         let mut kerning = 0.0;
-        let advance = match kind {
+        let advance = match (kind, self.options.cell) {
+            (Kind::Tab, Some(cell)) => {
+                let stop = (cell * self.options.tab_width).max(1.0);
+                ((self.pen / stop).floor() + 1.0) * stop - self.pen
+            }
+            (_, Some(cell)) => cell * cell_count(text).max(usize::from(kind == Kind::Space)) as f32,
+            (kind, None) => match kind {
             Kind::Tab => {
                 let stop = (self.metrics.advance(font, px, ' ') * self.options.tab_width).max(1.0);
                 ((self.pen / stop).floor() + 1.0) * stop - self.pen
@@ -394,6 +432,7 @@ impl Builder<'_> {
                 }
                 text.chars().map(|ch| self.metrics.advance(font, px, ch)).sum()
             }
+            },
         };
 
         // White space may hang over the edge; anything else that does not
@@ -549,7 +588,7 @@ impl TextLayout {
                 };
             }
         }
-        Self { clusters, lines, width, height: top, truncated }
+        Self { clusters, lines, width, height: top, truncated, cell: options.cell }
     }
 
     /// Width of the widest line, without trailing white space.
@@ -750,6 +789,15 @@ impl TextLayout {
                 let ink = style.color.unwrap_or(color);
                 let slice = text.get(cluster.start as usize..cluster.end as usize).unwrap_or("");
                 let mut pen = left + cluster.x;
+                if self.cell.is_some() && !matches!(cluster.kind, Kind::Space | Kind::Tab | Kind::Newline) {
+                    // On a grid: the glyph's own advance, whatever font has
+                    // it, is centred in the cells the cluster takes.
+                    let natural = match fonts.emoji_advance(style.size, slice).filter(|_| cluster.kind == Kind::Emoji) {
+                        Some(advance) => advance,
+                        None => slice.chars().map(|ch| fonts.advance(style.font(), style.size, ch)).sum(),
+                    };
+                    pen += (cluster.advance - natural) / 2.0;
+                }
                 match cluster.kind {
                     Kind::Space | Kind::Tab | Kind::Newline => {}
                     Kind::Emoji if fonts.emoji_advance(style.size, slice).is_some() => {
@@ -885,6 +933,28 @@ mod tests {
 
     fn lines<'a>(layout: &TextLayout, text: &'a str) -> Vec<&'a str> {
         (0..layout.line_count()).map(|i| layout.line(i).unwrap()).map(|l| &text[l.start..l.end]).collect()
+    }
+
+    #[test]
+    fn a_grid_puts_every_cluster_on_whole_cells_and_wide_ones_on_two() {
+        assert_eq!(cell_width("ab"), 2);
+        assert_eq!(cell_width("日本"), 4);
+        assert_eq!(cell_width("👍"), 2);
+        assert_eq!(cell_width("e\u{301}"), 1, "a combining mark joins its letter");
+        // Cells of 8 px: wider than the font's 5 px narrow advance.
+        let text = "a日b👍 c";
+        let spans = [Span { end: text.len(), style: STYLE }];
+        let options = TextOptions { cell: Some(8.0), ..TextOptions::wrapped(f32::INFINITY) };
+        let l = TextLayout::new(&FixedFonts, text, &spans, &options);
+        let xs: Vec<f32> = l.clusters.iter().map(|c| c.x).collect();
+        assert_eq!(xs, [0.0, 8.0, 24.0, 32.0, 48.0, 56.0]);
+        assert_eq!(l.width(), 64.0);
+        // Wrapping counts cells: 4 cells a line.
+        let text = "abcdefgh";
+        let spans = [Span { end: text.len(), style: STYLE }];
+        let options = TextOptions { cell: Some(8.0), ..TextOptions::wrapped(32.0) };
+        let l = TextLayout::new(&FixedFonts, text, &spans, &options);
+        assert_eq!(lines(&l, text), ["abcd", "efgh"]);
     }
 
     #[test]

@@ -139,8 +139,8 @@ impl Label {
     fn ensure(&mut self, fonts: &dyn FontMetrics, theme: &Theme, width: i32) -> &TextLayout {
         let key = LayoutKey::new(theme, width);
         if self.cache.as_ref().is_none_or(|(cached, ..)| *cached != key) {
-            let spans = [Span { end: self.text.len(), style: self.style(theme) }];
-            let options = TextOptions {
+            let mut spans = [Span { end: self.text.len(), style: self.style(theme) }];
+            let mut options = TextOptions {
                 max_width: if width >= UNBOUNDED { f32::INFINITY } else { width as f32 },
                 wrap: self.wrap,
                 max_lines: self.max_lines,
@@ -148,11 +148,37 @@ impl Label {
                 align: self.align,
                 ..TextOptions::default()
             };
+            fit_to_theme(fonts, theme, &mut spans, &mut options);
             let layout = TextLayout::new(fonts, &self.text, &spans, &options);
             self.cache = Some((key, spans, layout));
         }
         &self.cache.as_ref().expect("just set").2
     }
+}
+
+/// Text under a theme that sets everything on a character grid
+/// ([`Theme::grid`]): the monospace face, clusters on cells of the width of
+/// its `0` at the theme's text size (one grid for the whole window, so
+/// columns line up across sizes), and taller lines. Every text widget of
+/// this crate lays its text out through here.
+pub(crate) fn fit_to_theme(fonts: &dyn FontMetrics, theme: &Theme, spans: &mut [Span], options: &mut TextOptions) {
+    if !theme.grid {
+        return;
+    }
+    for span in spans.iter_mut() {
+        span.style.mono = true;
+    }
+    options.cell = Some(grid_cell(fonts, theme));
+    options.line_height = GRID_LINE_HEIGHT;
+}
+
+/// Line height of text on a grid, as a multiple of its size.
+pub const GRID_LINE_HEIGHT: f32 = 1.6;
+
+/// The width of one cell of the character grid in physical pixels: the
+/// advance of `0` in the monospace face at the theme's text size.
+pub fn grid_cell(fonts: &dyn FontMetrics, theme: &Theme) -> f32 {
+    fonts.advance(sx_draw::FontKey::MONO, theme.text_px(), '0').max(1.0)
 }
 
 impl<M: 'static> Widget<M> for Label {
@@ -409,13 +435,14 @@ impl<M> RichText<M> {
     fn ensure(&mut self, fonts: &dyn FontMetrics, theme: &Theme, width: i32) -> &TextLayout {
         let key = LayoutKey::new(theme, width);
         if self.cache.as_ref().is_none_or(|(cached, ..)| *cached != key) {
-            let spans = self.spans(theme);
-            let options = TextOptions {
+            let mut spans = self.spans(theme);
+            let mut options = TextOptions {
                 max_width: if width >= UNBOUNDED { f32::INFINITY } else { width as f32 },
                 max_lines: self.max_lines,
                 ellipsis: true,
                 ..TextOptions::default()
             };
+            fit_to_theme(fonts, theme, &mut spans, &mut options);
             let layout = TextLayout::new(fonts, &self.text, &spans, &options);
             self.cache = Some((key, spans, layout));
         }

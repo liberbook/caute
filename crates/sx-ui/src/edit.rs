@@ -523,12 +523,13 @@ impl<M> TextInput<M> {
                     format!("{}{}{}", &self.buffer.text[..at], composing, &self.buffer.text[range.end..])
                 }
             };
-            let options = TextOptions {
+            let mut options = TextOptions {
                 max_width: if self.multiline { inner_width as f32 } else { f32::INFINITY },
                 wrap: self.multiline,
                 ..TextOptions::default()
             };
-            let spans = self.spans(cx.theme);
+            let mut spans = self.spans(cx.theme);
+            crate::text::fit_to_theme(cx.fonts.metrics(), cx.theme, &mut spans, &mut options);
             let layout = TextLayout::new(cx.fonts.metrics(), &self.shown, &spans, &options);
             self.layout = Some((inner_width, scale, layout));
         }
@@ -762,7 +763,7 @@ impl<M: 'static> Widget<M> for TextInput<M> {
         let theme = cx.theme;
         let focused = cx.is_focused(self.base.id);
         if !self.bare {
-            let radius = theme.pxf(8.0);
+            let radius = theme.radius(8.0);
             cx.canvas.fill_rounded(rect, radius, theme.background);
             let (color, thickness) = if focused { (theme.accent, theme.pxf(1.5)) } else { (theme.border, theme.pxf(1.0)) };
             cx.canvas.stroke_rounded(rect, radius, thickness.max(1.0), color);
@@ -773,8 +774,9 @@ impl<M: 'static> Widget<M> for TextInput<M> {
         let origin = Point::new(inner.x - self.scroll.x, inner.y - self.scroll.y);
         cx.canvas.push_clip(inner.inset_xy(-1, 0));
         if self.buffer.is_empty() && self.shown.is_empty() {
-            let spans = [Span { end: usize::MAX, style: Self::style(theme) }];
-            let options = TextOptions::single_line(inner.w as f32);
+            let mut spans = [Span { end: usize::MAX, style: Self::style(theme) }];
+            let mut options = TextOptions::single_line(inner.w as f32);
+            crate::text::fit_to_theme(cx.fonts.metrics(), theme, &mut spans, &mut options);
             let layout = TextLayout::new(cx.fonts.metrics(), &self.placeholder, &spans, &options);
             layout.paint(cx.canvas, cx.fonts, &self.placeholder, &spans, inner.origin(), theme.muted);
         } else {

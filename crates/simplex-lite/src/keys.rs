@@ -78,6 +78,7 @@ fn global(key: &KeyEvent, context: Context, hints: Hints) -> Option<KeyAction> {
     let mods = key.mods;
     let plain = !mods.is_command();
     let ctrl = mods.ctrl && !mods.alt && !mods.logo;
+    let alt = mods.alt && !mods.ctrl && !mods.logo;
     let main = !matches!(
         context,
         Context::Unlock | Context::UpgradeQuestion | Context::Failed | Context::FirstProfile | Context::Stopped
@@ -97,6 +98,11 @@ fn global(key: &KeyEvent, context: Context, hints: Hints) -> Option<KeyAction> {
         Key::Char('f') if ctrl && main => Do(Intent::StartChatSearch),
         Key::Char('k') if ctrl && main => Do(Intent::StartListSearch),
         Key::Char('g') if ctrl && main => Do(Intent::ShowChatInfo(None)),
+        // The visible shortcuts of the soft design, beside the keys above.
+        Key::Up if alt && panes => Do(Intent::PrevChat),
+        Key::Down if alt && panes => Do(Intent::NextChat),
+        Key::Char(digit @ '1'..='9') if alt && main && panes => Do(Intent::OpenChatNumber(digit as usize - '0' as usize)),
+        Key::Char('r') if ctrl && panes && hints.conversation => Do(Intent::Message(MessageAction::Reply)),
         Key::Char(',') if ctrl && main => Do(Intent::ShowSettings),
         Key::Escape => Do(Intent::Back),
         Key::Tab if context == Context::Menu => Nothing,
@@ -133,7 +139,7 @@ fn text(key: &KeyEvent, context: Context, hints: Hints) -> KeyAction {
         }
         // Up on the first line leaves the text for the messages above it.
         (Context::Composer, Key::Up) if bare && hints.first_line => Do(Intent::Edit(TextEdit::Up)),
-        (Context::Composer, Key::Char('o')) if ctrl => Do(Intent::ShowAttach),
+        (Context::Composer, Key::Char('o' | 'u')) if ctrl => Do(Intent::ShowAttach),
         (Context::Composer, Key::Char('t')) if ctrl => Do(Intent::ShowTimerMenu),
         (Context::Composer, Key::Char('x')) if ctrl && mods.shift => Do(Intent::RemoveAttachment),
         // The arrows walk the list the field narrows.
@@ -255,6 +261,40 @@ pub fn map_key(key: &KeyEvent, context: Context, hints: Hints) -> KeyAction {
     }
 }
 
+/// A key press as the presentation layer's key mode takes it.
+pub fn neutral(key: &KeyEvent) -> sx_presentation::keymode::KeyPress {
+    use sx_presentation::keymode::{Key as Neutral, KeyPress};
+    let command = key.mods.is_command();
+    let neutral = match (key.key, typed(key)) {
+        (Key::Enter, _) => Neutral::Enter,
+        (Key::Escape, _) => Neutral::Escape,
+        (_, Some(ch)) => Neutral::Char(ch),
+        _ => Neutral::Other,
+    };
+    // Shift+Enter is a line break, never vim's Enter.
+    let command = command || (key.key == Key::Enter && key.mods.shift);
+    KeyPress { key: neutral, command }
+}
+
+/// The sections of the help layer: [`HELP`], then the vim keys from the
+/// presentation layer's binding table and the slash commands from its
+/// registry, so the help says what the keys and commands really do.
+pub fn help_sections() -> Vec<(String, Vec<(String, String)>)> {
+    let mut sections: Vec<(String, Vec<(String, String)>)> = HELP
+        .iter()
+        .map(|(section, keys)| ((*section).to_owned(), keys.iter().map(|(k, m)| ((*k).to_owned(), (*m).to_owned())).collect()))
+        .collect();
+    let mut vim = vec![("i  Esc".to_owned(), "INSERT to write / back to NORMAL".to_owned())];
+    vim.extend(sx_presentation::keymode::NORMAL_KEYS.iter().filter(|binding| binding.keys != "i").map(|binding| (binding.keys.to_owned(), binding.words.to_owned())));
+    vim.push(("other letters".to_owned(), "as in standard keys (e d f + Space...)".to_owned()));
+    sections.push(("Vim keys (Settings → Keys, or /keys vim)".to_owned(), vim));
+    let commands = sx_presentation::commands::COMMANDS.iter().map(|spec| (spec.usage(), spec.help.to_owned()));
+    let mut commands: Vec<(String, String)> = commands.collect();
+    commands.push(("//text".to_owned(), "send a message that starts with /".to_owned()));
+    sections.push(("Commands (type / in the message field; Tab completes)".to_owned(), commands));
+    sections
+}
+
 /// The key list of the help layer, by section.
 pub const HELP: &[(&str, &[(&str, &str)])] = &[
     (
@@ -265,6 +305,7 @@ pub const HELP: &[(&str, &[(&str, &str)])] = &[
             ("Tab  Shift+Tab", "next / previous pane or field"),
             ("Ctrl+N", "new chat: invite, connect, address, group"),
             ("Ctrl+K", "search the chat list"),
+            ("Alt+↑  Alt+↓  Alt+1-9", "previous / next chat, chat by number"),
             ("Ctrl+F  F3  Shift+F3", "search in the open chat, next / previous match"),
             ("Ctrl+G", "contact or group info"),
             ("Ctrl+P  Ctrl+,", "profiles / settings"),
@@ -320,7 +361,8 @@ pub const HELP: &[(&str, &[(&str, &str)])] = &[
             ("Enter", "send (save an edit, forward)"),
             ("Shift+Enter", "new line"),
             ("@name  Tab", "mention a group member"),
-            ("Ctrl+O  Ctrl+Shift+X", "attach a file / remove the attachment"),
+            ("Ctrl+O  Ctrl+U  Ctrl+Shift+X", "attach a file / remove the attachment"),
+            ("Ctrl+R", "reply to the selected message"),
             ("Ctrl+T", "disappearing-message timer"),
             ("Ctrl+C  Ctrl+X  Ctrl+V  Ctrl+A  Ctrl+Z", "copy, cut, paste, select all, undo"),
         ],

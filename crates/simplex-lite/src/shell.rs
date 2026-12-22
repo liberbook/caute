@@ -10,6 +10,7 @@
 //! [`Ui`].
 
 use std::collections::HashMap;
+use std::rc::Rc;
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -35,10 +36,11 @@ use crate::pictures::{Pictures, Readable};
 use crate::rows::{diff, Op};
 use crate::script::Script;
 use crate::text_sync::edits;
+use crate::view::style::{self, Prompt, Status, Style};
 use crate::view::{self, Shared, W};
 
 /// The preference keys of this front end.
-pub const PREF_THEME: &str = "gui.theme";
+pub use sx_presentation::appearance::PREF_THEME;
 pub const PREF_DIVIDER: &str = "gui.list_width";
 
 /// Rows from the top of the loaded messages at which older ones are asked for.
@@ -70,6 +72,9 @@ pub struct Options {
     pub dark: bool,
     /// Width of the chat list in logical pixels.
     pub divider: f32,
+    /// A style and key mode asked for on the command line (for this run).
+    pub style: Option<sx_presentation::UiStyle>,
+    pub keys: Option<sx_presentation::KeyMode>,
     /// Local time minus UTC, in minutes.
     pub offset_minutes: i32,
     pub script: Script,
@@ -130,7 +135,7 @@ struct Drawn {
     list_cursor: Option<usize>,
     conversation: Option<ConversationDrawn>,
     composer: Option<ComposerDrawn>,
-    status: Option<(StatusView, bool)>,
+    status: Option<Status>,
     title: String,
     unread: u32,
     focus: Option<Id>,
@@ -152,6 +157,10 @@ struct Shown {
 
 pub struct Shell {
     presenter: Presenter,
+    /// The style the window is drawn in, from the setting (the Strategy).
+    style: Rc<dyn Style>,
+    /// The style, keys and colours the widgets were built for.
+    appearance: Option<sx_presentation::Appearance>,
     options: Options,
     shared: Shared,
     drawn: Drawn,
@@ -222,8 +231,11 @@ impl Shell {
         let mut presenter = Presenter::new(app, ClockInfo::now(options.offset_minutes), move || wake());
         let loader = Some(Pictures::start(presenter.file_reader(), loader_wake));
         presenter.set_front_end(concat!("simplex-lite ", env!("CARGO_PKG_VERSION")), options.tray);
-        presenter.offer_message_density();
+        presenter.offer_appearance(options.dark);
+        presenter.force_appearance(options.style, options.keys);
         Self {
+            style: style::for_setting(presenter.appearance().style),
+            appearance: None,
             loader,
             asked: std::collections::HashSet::new(),
             typed_ahead: Vec::new(),
@@ -246,7 +258,7 @@ impl Shell {
 
     /// Whether the window shows dark colours now.
     pub fn dark(&self) -> bool {
-        self.options.dark
+        self.presenter.appearance().dark
     }
 
     pub fn presenter(&self) -> &Presenter {
@@ -336,6 +348,13 @@ impl Shell {
             self.push_text(FieldId::Composer, ui);
         }
         if context == Context::Composer && key.is_ctrl('v') && self.paste_file(ui) {
+            self.settle(ui);
+            return true;
+        }
+        // The key mode first: in vim mode NORMAL keys are its.
+        if self.presenter.press(crate::keys::neutral(key)) {
+            self.menu_at = None;
+            self.dirty = true;
             self.settle(ui);
             return true;
         }
@@ -477,7 +496,7 @@ impl Shell {
                     area.set_offset(area.offset() + (page * pages) as i32);
                 });
             }
-            ViewCommand::ToggleTheme => self.toggle_theme(ui),
+            ViewCommand::ToggleTheme => self.intent(Intent::Settings(sx_presentation::SettingsIntent::ToggleTheme)),
         }
     }
 
@@ -494,14 +513,63 @@ impl Shell {
         }
     }
 
-    fn toggle_theme(&mut self, ui: &mut Ui<Msg>) {
-        self.options.dark = !self.options.dark;
+    /// The style, key mode or colours changed (a setting, a command, a
+    /// key): the theme follows, and what was built for the old ones is
+    /// built again. A new style rebuilds the whole screen; the open chat
+    /// stays open and keeps the message at the top of the view.
+    fn reconcile_appearance(&mut self, ui: &mut Ui<Msg>) {
+        let now = self.presenter.appearance();
+        let Some(before) = self.appearance.replace(now) else {
+            self.style = style::for_setting(now.style);
+            self.apply_theme(now, ui);
+            return;
+        };
+        if before == now {
+            return;
+        }
+        if before.style != now.style {
+            self.style = style::for_setting(now.style);
+            let top = ui.read::<List, _>(msg::MESSAGES, |list| list.visible_rows().start);
+            self.apply_theme(now, ui);
+            self.rebuild_screen(ui);
+            self.reconcile_main_now(ui);
+            if let Some(top) = top {
+                ui.with::<List, _>(msg::MESSAGES, |list| list.scroll_to(top, RowAlign::Top));
+            }
+            return;
+        }
+        if before.dark != now.dark {
+            self.apply_theme(now, ui);
+        }
+        if before.keys != now.keys {
+            self.shared.keys.set(now.keys);
+            ui.with::<List, _>(msg::MESSAGES, List::invalidate_all);
+            self.drawn.composer = None;
+            self.drawn.status = None;
+        }
+    }
+
+    fn apply_theme(&mut self, appearance: sx_presentation::Appearance, ui: &mut Ui<Msg>) {
         let scale = ui.theme().scale;
-        let theme = if self.options.dark { Theme::dark() } else { Theme::light() };
-        ui.set_theme(theme.with_scale(scale));
-        let value = if self.options.dark { "dark" } else { "light" };
-        self.presenter.remember(PREF_THEME, value.to_owned());
-        self.dirty = true;
+        ui.set_theme(Theme::of(self.style.look(), appearance.dark).with_scale(scale));
+        self.shared.keys.set(appearance.keys);
+        self.drawn.status = None;
+    }
+
+    /// Forgets the screen on display and the layers, so that the next
+    /// reconcile builds them anew.
+    fn rebuild_screen(&mut self, ui: &mut Ui<Msg>) {
+        self.drawn.screen = ScreenKind::None;
+        for shown in self.layers.drain(..).rev() {
+            ui.close_layer(shown.layer);
+        }
+        self.fields.retain(|field, _| !matches!(field, FieldId::Form { .. } | FieldId::SheetFilter { .. }));
+    }
+
+    /// Builds the main screen now, so that a scroll position can be put back.
+    fn reconcile_main_now(&mut self, ui: &mut Ui<Msg>) {
+        self.reconcile_screen(ui);
+        ui.layout_now();
     }
 
     fn on_message(&mut self, message: Msg, ui: &mut Ui<Msg>) {
@@ -591,7 +659,7 @@ impl Shell {
                 let value = format!("{width:.0}");
                 self.presenter.remember(PREF_DIVIDER, value);
             }
-            Msg::ToggleTheme => self.toggle_theme(ui),
+            Msg::ToggleTheme => self.intent(Intent::Settings(sx_presentation::SettingsIntent::ToggleTheme)),
             // The window's own business; the shell is not asked.
             Msg::Window(_) => {}
         }
@@ -612,7 +680,7 @@ impl Shell {
         if let Some(loader) = &self.loader {
             loader.request_whole(id, &file);
         }
-        let layer = ui.open_layer(LayerKind::Modal, Anchor::Center, view::message::picture_layer(shown, msg::PICTURE));
+        let layer = ui.open_layer(LayerKind::Modal, Anchor::Center, view::picture::picture_layer(shown, msg::PICTURE));
         self.viewer = Some((id, layer));
     }
 
@@ -627,7 +695,7 @@ impl Shell {
         let read = self.loader.as_ref().map(Pictures::take_whole).unwrap_or_default();
         for (id, bytes) in read {
             if self.viewer.is_some_and(|(shown, _)| shown == id) {
-                set_slot(ui, msg::PICTURE, view::message::picture_view(ImageSource::from_bytes(bytes)));
+                set_slot(ui, msg::PICTURE, view::picture::picture_view(ImageSource::from_bytes(bytes)));
             }
         }
     }
@@ -853,6 +921,16 @@ impl Shell {
     fn reconcile(&mut self, ui: &mut Ui<Msg>) {
         self.presenter.set_clock(ClockInfo::now(self.options.offset_minutes));
         self.presenter.set_page_size(10);
+        self.reconcile_appearance(ui);
+        let screen = self.reconcile_screen(ui);
+        self.reconcile_layers(ui);
+        self.prune_avatars();
+        self.reconcile_window();
+        self.reconcile_focus(&screen, ui);
+    }
+
+    /// The screen and, on the main screen, its panes.
+    fn reconcile_screen(&mut self, ui: &mut Ui<Msg>) -> Screen {
         let screen = self.presenter.screen();
         let kind = match &screen {
             Screen::Unlock(view) => ScreenKind::Unlock(view.stage.clone()),
@@ -864,7 +942,7 @@ impl Shell {
             let root = match &screen {
                 Screen::Unlock(view) => view::unlock::unlock(view),
                 Screen::FirstProfile(form) => view::unlock::first_profile(form),
-                Screen::Main => view::main_screen(&self.shared, self.options.divider),
+                Screen::Main => self.style.main_screen(&self.shared, self.options.divider),
                 Screen::Stopped => view::unlock::stopped(),
             };
             set_slot(ui, msg::SCREEN, root);
@@ -890,10 +968,7 @@ impl Shell {
             Screen::Main => self.reconcile_main(ui),
             Screen::Stopped => {}
         }
-        self.reconcile_layers(ui);
-        self.prune_avatars();
-        self.reconcile_window();
-        self.reconcile_focus(&screen, ui);
+        screen
     }
 
     fn reconcile_main(&mut self, ui: &mut Ui<Msg>) {
@@ -902,7 +977,7 @@ impl Shell {
             Some(view) => self.reconcile_conversation(view, ui),
             None => {
                 if self.drawn.conversation.take().is_some() || self.drawn.hooked.take().is_some() || self.drawn.composer.is_none() {
-                    set_slot(ui, msg::CONVERSATION, view::conversation::placeholder());
+                    set_slot(ui, msg::CONVERSATION, self.style.placeholder());
                     self.shared.rows.borrow_mut().clear();
                     self.shared.pictures.borrow_mut().clear();
                     self.close_picture(ui);
@@ -918,9 +993,12 @@ impl Shell {
         if self.shared.panes.show_conversation.replace(show) != show {
             ui.request_layout();
         }
-        let status = (self.notice_kept(self.presenter.status()), self.options.dark);
+        let mut line = self.presenter.status_line();
+        let view = self.notice_kept(self.presenter.status());
+        line.notice.clone_from(&view.notice);
+        let status = Status { view, line, dark: self.presenter.appearance().dark };
         if self.drawn.status.as_ref() != Some(&status) {
-            set_slot(ui, msg::STATUS, view::status::bar(&status.0, status.1));
+            set_slot(ui, msg::STATUS, self.style.status(&status));
             self.drawn.status = Some(status);
         }
     }
@@ -973,13 +1051,13 @@ impl Shell {
         let window = ui.size().w as f32 / ui.theme().scale.max(0.1);
         let width = if window < crate::widgets::NARROW { window } else { self.options.divider.clamp(220.0, (window - 340.0).max(220.0)) };
         if list.chips != self.drawn.chips || width != self.drawn.chips_width {
-            set_slot(ui, msg::CHAT_CHIPS, view::chat_list::chips(&list.chips, width));
+            set_slot(ui, msg::CHAT_CHIPS, self.style.chips(&list.chips, width));
             self.drawn.chips = list.chips;
             self.drawn.chips_width = width;
         }
         let empty = (new_len == 0).then_some(list.empty);
         if empty != self.drawn.list_empty {
-            set_slot(ui, msg::CHAT_EMPTY, view::chat_list::empty(empty.as_deref().unwrap_or("")));
+            set_slot(ui, msg::CHAT_EMPTY, self.style.list_empty(empty.as_deref().unwrap_or("")));
             self.drawn.list_empty = empty;
         }
         let search = list.search.map(|(text, _)| text).unwrap_or_default();
@@ -1039,16 +1117,11 @@ impl Shell {
             self.drawn.jump = false;
             self.drawn.detached = false;
             self.drawn.want_end = false;
-            set_slot(ui, msg::CONVERSATION, view::conversation::pane(&self.shared));
+            set_slot(ui, msg::CONVERSATION, self.style.conversation_pane(&self.shared));
         }
         let ConversationView { chat, title, image, subtitle, rows, selected, marked, search, empty, first_unread, prompt, loading, .. } = view;
         let with_picture = self.collect_pictures(&rows);
 
-        // Rows. A change of density builds every row again where it is.
-        let density = self.presenter.message_density();
-        if self.shared.density.replace(density) != density && !new_chat {
-            ui.with::<List, _>(msg::MESSAGES, |list| list.invalidate_all());
-        }
         let mut ops = diff(&self.shared.rows.borrow(), &rows);
         for (index, row) in rows.iter().enumerate() {
             if matches!(row, Row::Message(message) if with_picture.contains(&message.id)) && !ops.contains(&Op::Rebuild(index)) {
@@ -1137,14 +1210,14 @@ impl Shell {
                 first_unread: None,
                 prompt: None,
             };
-            set_slot(ui, msg::HEADER, view::conversation::header(&head, &self.shared.panes, &self.shared.avatars));
+            set_slot(ui, msg::HEADER, self.style.header(&head, &self.shared.panes, &self.shared.avatars));
         }
         if bars_changed {
             self.fields.remove(&FieldId::ChatSearch);
             if let Some(SearchView { text, .. }) = &search {
                 self.fields.insert(FieldId::ChatSearch, TextInput::with_text(text.as_str()));
             }
-            set_slot(ui, msg::BARS, view::conversation::bars(search.as_ref(), marked));
+            set_slot(ui, msg::BARS, self.style.bars(search.as_ref(), marked));
             // A field built anew has to be told that it has the focus.
             self.drawn.focus = None;
         } else if let Some(search) = &search {
@@ -1152,7 +1225,7 @@ impl Shell {
         }
         if empty_changed {
             let words = match &now.empty {
-                Some(text) => view::conversation::empty(text),
+                Some(text) => self.style.conversation_empty(text),
                 None => sx_ui::spacer::<Msg>().boxed_widget(),
             };
             set_slot(ui, msg::EMPTY, words);
@@ -1174,7 +1247,7 @@ impl Shell {
             let closed = Some((String::new(), prompt));
             if self.drawn.composer.as_ref().map(|drawn| &drawn.closed) != Some(&closed) {
                 let (reason, prompt) = closed.clone().unwrap_or_default();
-                set_slot(ui, msg::COMPOSER_SLOT, view::composer::disabled(&reason, prompt.as_ref()));
+                set_slot(ui, msg::COMPOSER_SLOT, self.style.composer_closed(&reason, prompt.as_ref()));
                 self.drawn.composer = Some(ComposerDrawn { closed, extras: blank_composer() });
             }
             return;
@@ -1185,10 +1258,10 @@ impl Shell {
         if rebuilt {
             self.fields.remove(&FieldId::Composer);
             let content = match &closed {
-                Some((reason, prompt)) => view::composer::disabled(reason, prompt.as_ref()),
+                Some((reason, prompt)) => self.style.composer_closed(reason, prompt.as_ref()),
                 None => {
                     self.fields.insert(FieldId::Composer, TextInput::with_text(view.text.as_str()));
-                    view::composer::area(&view)
+                    self.style.composer(&view, &self.prompt())
                 }
             };
             set_slot(ui, msg::COMPOSER_SLOT, content);
@@ -1196,12 +1269,12 @@ impl Shell {
         }
         if closed.is_none() {
             let old = before.as_ref().filter(|_| !rebuilt).map(|drawn| &drawn.extras);
-            let parts = |view: &ComposerView| (view.banner.clone(), view.attachment.clone(), view.mention.clone());
+            let parts = |view: &ComposerView| (view.banner.clone(), view.attachment.clone(), view.mention.clone(), view.commands.clone());
             if old.map(parts) != Some(parts(&view)) {
-                set_slot(ui, msg::COMPOSER_EXTRAS, view::composer::extras(&view));
+                set_slot(ui, msg::COMPOSER_EXTRAS, self.style.composer_extras(&view));
             }
             if old.map(|old| &old.timer) != Some(&view.timer) {
-                set_slot(ui, msg::TIMER, view::composer::timer(&view));
+                set_slot(ui, msg::TIMER, self.style.timer(&view));
             }
             if old.is_some_and(|old| old.action != view.action) {
                 ui.with::<Button<Msg>, _>(msg::SEND, |button| button.set_label(view.action));
@@ -1211,10 +1284,16 @@ impl Shell {
         self.drawn.composer = Some(ComposerDrawn { closed, extras: view });
     }
 
+    /// Who writes where, for a composer that says so.
+    fn prompt(&self) -> Prompt {
+        let line = self.presenter.status_line();
+        Prompt { user: line.profile, chat: line.chat.unwrap_or((' ', String::new())) }
+    }
+
     fn show_jump(&mut self, show: bool, ui: &mut Ui<Msg>) {
         if self.drawn.jump != show {
             self.drawn.jump = show;
-            let button = if show { view::conversation::jump_button() } else { sx_ui::spacer::<Msg>().boxed_widget() };
+            let button = if show { self.style.jump_button() } else { sx_ui::spacer::<Msg>().boxed_widget() };
             set_slot(ui, msg::JUMP, button);
         }
     }
@@ -1421,7 +1500,17 @@ fn percent_decode(text: &str) -> String {
 }
 
 fn blank_composer() -> ComposerView {
-    ComposerView { text: String::new(), cursor: 0, banner: None, attachment: None, timer: None, mention: None, disabled: None, action: "" }
+    ComposerView {
+        text: String::new(),
+        cursor: 0,
+        banner: None,
+        attachment: None,
+        timer: None,
+        mention: None,
+        commands: None,
+        disabled: None,
+        action: "",
+    }
 }
 
 /// `boxed` under a name that does not collide with the builder method.

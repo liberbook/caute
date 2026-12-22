@@ -11,7 +11,7 @@ use sx_ui::{
 };
 
 use super::{Avatars, W};
-use crate::keys::HELP;
+use crate::keys::help_sections;
 use crate::msg::{FieldId, LayerIds, Msg, HELP_SCROLL};
 use crate::widgets::Watch;
 
@@ -189,15 +189,15 @@ pub fn files(browser: &FileBrowser) -> FileChooser<Msg> {
 /// The list of keys.
 pub fn help(max_height: f32) -> Dialog<Msg> {
     let mut lines = column::<Msg>().gap(3.0).padding([0.0, 0.0, 12.0, 0.0]);
-    for (section, keys) in HELP {
+    for (section, keys) in help_sections() {
         lines = lines.child(Panel::new(Label::new(section.to_uppercase()).size(11.5).bold().muted()).padding([0.0, 12.0, 0.0, 4.0]));
-        for (key, meaning) in *keys {
+        for (key, meaning) in keys {
             lines = lines.child(
                 row::<Msg>()
                     .gap(12.0)
                     .align(CrossAlign::Start)
-                    .child(Panel::new(Label::new(*key).bold().wrap().max_lines(3)).width(190.0))
-                    .flex(1, Label::new(*meaning).wrap().max_lines(4)),
+                    .child(Panel::new(Label::new(key).bold().wrap().max_lines(3)).width(190.0))
+                    .flex(1, Label::new(meaning).wrap().max_lines(4)),
             );
         }
     }

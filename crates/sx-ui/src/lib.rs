@@ -47,7 +47,7 @@ mod vlist;
 
 pub use clipboard::{system_clipboard, ArboardClipboard, Clipboard, CommandClipboard, MemoryClipboard};
 pub use controls::{
-    gap, Avatar, Badge, Button, ButtonKind, Checkbox, IconView, Image, ImageSource, Pressable, ProgressBar, Toggle,
+    gap, key_cap, Avatar, Badge, Button, ButtonKind, Checkbox, IconView, Image, ImageSource, Pressable, ProgressBar, Toggle,
 };
 pub use core::{
     measure, place, route_to_children, translate, visit, Anchor, AsAny, Base, Constraints, Cursor, Event, EventCx,
@@ -64,7 +64,7 @@ pub use layout::{
 };
 pub use overlay::{notice, Dialog, DialogBuilder, Menu};
 pub use scroll::{offset_for_thumb, thumb_geometry, ScrollArea, ScrollMetrics, Scrollbar};
-pub use text::{Label, RichSpan, RichText, TrailingMeta};
+pub use text::{grid_cell, Label, RichSpan, RichText, TrailingMeta, GRID_LINE_HEIGHT};
 pub use ui::{ClickCounter, LayerId, Ui};
 pub use vlist::{ListModel, RowAlign, VirtualList};
 

@@ -36,6 +36,21 @@ impl Color {
     }
 }
 
+/// A family of looks the interface can take. Each has a light and a dark
+/// palette ([`Theme::of`]); widgets read the palette, never the family.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum Look {
+    /// Rounded panels and bubbles, the sans-serif face.
+    #[default]
+    Classic,
+    /// A soft terminal: flat, the sans-serif face, small radii, a band
+    /// for the current line.
+    Soft,
+    /// A terminal: one monospace face on a character grid, square
+    /// corners, one-pixel rules.
+    Terminal,
+}
+
 /// The colours and sizes of the interface.
 ///
 /// Sizes that widgets use are in logical pixels; [`Theme::px`] converts
@@ -71,6 +86,17 @@ pub struct Theme {
     pub code_background: Color,
     /// Drawn translucently over the window under a modal dialog.
     pub scrim: Color,
+    /// A faint band behind the current line of a list and the status line.
+    pub band: Color,
+    /// One-pixel rules between panes and around boxes.
+    pub rule: Color,
+    /// A small palette for telling people apart (their names, avatars).
+    pub people: [Color; 4],
+    /// Corner radii are multiplied by this (0: square corners).
+    pub corners: f32,
+    /// All interface text in the monospace face, on a character grid.
+    pub grid: bool,
+    pub look: Look,
 }
 
 impl Theme {
@@ -96,6 +122,12 @@ impl Theme {
             success: Color::hex(0x2E9D57),
             code_background: Color::hex(0xE4E7EC),
             scrim: Color::hex(0x000000),
+            band: Color::hex(0xE6E9EE),
+            rule: Color::hex(0xD5D9DF),
+            people: [Color::hex(0x0969DA), Color::hex(0x8250DF), Color::hex(0x9A6700), Color::hex(0xCF222E)],
+            corners: 1.0,
+            grid: false,
+            look: Look::Classic,
         }
     }
 
@@ -121,6 +153,55 @@ impl Theme {
             success: Color::hex(0x4CC27A),
             code_background: Color::hex(0x30353D),
             scrim: Color::hex(0x000000),
+            band: Color::hex(0x2B2F36),
+            rule: Color::hex(0x353A42),
+            people: [Color::hex(0x79C0FF), Color::hex(0xD2A8FF), Color::hex(0xE3B341), Color::hex(0xFFA198)],
+            corners: 1.0,
+            grid: false,
+            look: Look::Classic,
+        }
+    }
+
+    /// The palette of `look`, light or dark.
+    pub fn of(look: Look, dark: bool) -> Theme {
+        match (look, dark) {
+            (Look::Classic, false) => Theme::light(),
+            (Look::Classic, true) => Theme::dark(),
+            (Look::Soft, false) => Theme::flat(Look::Soft, FLAT_PALETTES[2]),
+            (Look::Soft, true) => Theme::flat(Look::Soft, FLAT_PALETTES[3]),
+            (Look::Terminal, false) => Theme::flat(Look::Terminal, FLAT_PALETTES[0]),
+            (Look::Terminal, true) => Theme::flat(Look::Terminal, FLAT_PALETTES[1]),
+        }
+    }
+
+    fn flat(look: Look, p: FlatPalette) -> Theme {
+        let terminal = look == Look::Terminal;
+        Theme {
+            dark: p.dark,
+            scale: 1.0,
+            font_size: if terminal { 13.0 } else { 14.0 },
+            background: p.background,
+            surface: p.background,
+            surface_hover: p.band,
+            text: p.text,
+            muted: p.dim,
+            accent: p.accent,
+            on_accent: p.background,
+            link: p.people[0],
+            bubble_sent: p.band,
+            bubble_received: p.band,
+            selection: p.background.mix(p.accent, if p.dark { 70 } else { 60 }),
+            border: p.rule,
+            danger: p.people[3],
+            success: p.accent,
+            code_background: p.band,
+            scrim: Color::hex(0x000000),
+            band: p.band,
+            rule: p.rule,
+            people: p.people,
+            corners: if terminal { 0.0 } else { 0.6 },
+            grid: terminal,
+            look,
         }
     }
 
@@ -139,6 +220,12 @@ impl Theme {
         }
     }
 
+    /// A corner radius in logical pixels to physical ones, after the
+    /// look's [`Theme::corners`] (0 for square corners).
+    pub fn radius(&self, logical: f32) -> f32 {
+        logical * self.corners * self.scale
+    }
+
     /// Logical to physical without rounding (font sizes).
     pub fn pxf(&self, logical: f32) -> f32 {
         logical * self.scale
@@ -149,6 +236,71 @@ impl Theme {
         self.font_size * self.scale
     }
 }
+
+/// The tokens of a flat look's palette, as the design gives them.
+#[derive(Debug, Clone, Copy)]
+struct FlatPalette {
+    dark: bool,
+    background: Color,
+    text: Color,
+    dim: Color,
+    rule: Color,
+    band: Color,
+    accent: Color,
+    people: [Color; 4],
+}
+
+/// Terminal light, terminal dark, soft light, soft dark: the colour
+/// tokens of `docs/design/terminal-chat-concept.html` and
+/// `docs/design/soft-terminal-chat-concept.html`. Where a token does not
+/// reach WCAG AA (4.5:1) for small text on the background and on the band,
+/// its lightness was moved just enough, keeping its hue (tested below):
+/// terminal dim 6E7681 → 7A838E (dark), 6E7781 → 666E78 (light); soft dim
+/// 737B86 → 7C848E (dark), 6E7781 → 676F79 (light); terminal light accent
+/// 1A7F37 → 1A7D36. The terminal design has three person colours; the
+/// fourth is the soft design's.
+const FLAT_PALETTES: [FlatPalette; 4] = [
+    FlatPalette {
+        dark: false,
+        background: Color::hex(0xFBFBF8),
+        text: Color::hex(0x24292F),
+        dim: Color::hex(0x666E78),
+        rule: Color::hex(0xD8DEE4),
+        band: Color::hex(0xEEF0EC),
+        accent: Color::hex(0x1A7D36),
+        people: [Color::hex(0x0969DA), Color::hex(0x8250DF), Color::hex(0x9A6700), Color::hex(0xCF222E)],
+    },
+    FlatPalette {
+        dark: true,
+        background: Color::hex(0x0D1014),
+        text: Color::hex(0xC9D1D9),
+        dim: Color::hex(0x7A838E),
+        rule: Color::hex(0x21262D),
+        band: Color::hex(0x161B22),
+        accent: Color::hex(0x7EE787),
+        people: [Color::hex(0x79C0FF), Color::hex(0xD2A8FF), Color::hex(0xE3B341), Color::hex(0xFFA198)],
+    },
+    FlatPalette {
+        dark: false,
+        background: Color::hex(0xFBFBF8),
+        text: Color::hex(0x24292F),
+        dim: Color::hex(0x676F79),
+        rule: Color::hex(0xDEE2E6),
+        band: Color::hex(0xF0F2EE),
+        accent: Color::hex(0x1A7F37),
+        people: [Color::hex(0x0969DA), Color::hex(0x8250DF), Color::hex(0x9A6700), Color::hex(0xCF222E)],
+    },
+    FlatPalette {
+        dark: true,
+        background: Color::hex(0x0F1216),
+        text: Color::hex(0xD3D8DE),
+        dim: Color::hex(0x7C848E),
+        rule: Color::hex(0x232830),
+        band: Color::hex(0x171C23),
+        accent: Color::hex(0x7EE787),
+        people: [Color::hex(0x79C0FF), Color::hex(0xD2A8FF), Color::hex(0xE3B341), Color::hex(0xFFA198)],
+    },
+];
 
 #[cfg(test)]
 mod tests {
@@ -207,6 +359,30 @@ mod tests {
             let ratio = contrast(theme.text, theme.selection);
             println!("dark={} text on selection: {ratio:.2}", theme.dark);
             assert!(ratio >= 4.5);
+        }
+    }
+
+    #[test]
+    fn the_flat_palettes_pass_wcag_aa_on_background_and_band() {
+        for look in [Look::Soft, Look::Terminal] {
+            for dark in [false, true] {
+                let theme = Theme::of(look, dark);
+                assert_eq!(theme.dark, dark);
+                for (name, fill) in [("background", theme.background), ("band", theme.band)] {
+                    for (what, ink) in [("text", theme.text), ("dim", theme.muted), ("accent", theme.accent)] {
+                        let ratio = contrast(ink, fill);
+                        assert!(ratio >= 4.5, "{look:?} dark={dark}: {what} on {name}: {ratio:.2}");
+                    }
+                    for (index, person) in theme.people.iter().enumerate() {
+                        let ratio = contrast(*person, fill);
+                        assert!(ratio >= 3.0, "{look:?} dark={dark}: person {index} on {name}: {ratio:.2}");
+                    }
+                }
+                let ratio = contrast(theme.text, theme.selection);
+                assert!(ratio >= 4.5, "{look:?} dark={dark}: text on selection {ratio:.2}");
+                // The mode label: background-coloured text on the accent.
+                assert!(contrast(theme.on_accent, theme.accent) >= 4.5, "{look:?} dark={dark}: on accent");
+            }
         }
     }
 }

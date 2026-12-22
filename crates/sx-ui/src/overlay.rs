@@ -166,9 +166,9 @@ impl<M: 'static> Widget<M> for Menu<M> {
         for entry in &self.entries {
             match entry {
                 MenuEntry::Item { label, hint, .. } => {
-                    let mut width = Line::new(cx.fonts.metrics(), label, style, f32::INFINITY).width();
+                    let mut width = Line::new(cx.fonts.metrics(), cx.theme, label, style, f32::INFINITY).width();
                     if !hint.is_empty() {
-                        width += theme.px(24.0) + Line::new(cx.fonts.metrics(), hint, style, f32::INFINITY).width();
+                        width += theme.px(24.0) + Line::new(cx.fonts.metrics(), cx.theme, hint, style, f32::INFINITY).width();
                     }
                     widest = widest.max(width);
                     height += theme.px(ITEM_HEIGHT);
@@ -184,7 +184,7 @@ impl<M: 'static> Widget<M> for Menu<M> {
     fn paint(&mut self, cx: &mut PaintCx<'_, '_>) {
         let theme = cx.theme;
         let rect = self.base.rect;
-        let radius = theme.pxf(8.0);
+        let radius = theme.radius(8.0);
         paint_shadow(cx, rect, radius);
         cx.canvas.fill_rounded(rect, radius, theme.surface);
         cx.canvas.stroke_rounded(rect, radius, theme.pxf(1.0).max(1.0), theme.border);
@@ -199,7 +199,7 @@ impl<M: 'static> Widget<M> for Menu<M> {
                 }
                 MenuEntry::Item { label, icon, hint, danger, enabled, .. } => {
                     if self.highlighted == Some(index) && *enabled {
-                        cx.canvas.fill_rounded(r, theme.pxf(5.0), theme.surface_hover);
+                        cx.canvas.fill_rounded(r, theme.radius(5.0), theme.surface_hover);
                     }
                     let ink = match (*enabled, *danger) {
                         (false, _) => theme.muted.mix(theme.surface, 110),
@@ -214,9 +214,9 @@ impl<M: 'static> Widget<M> for Menu<M> {
                         }
                         x += theme.px(28.0);
                     }
-                    Line::new(cx.fonts.metrics(), label, style, (r.right() - x) as f32).paint(cx, x, r.center().y, ink);
+                    Line::new(cx.fonts.metrics(), cx.theme, label, style, (r.right() - x) as f32).paint(cx, x, r.center().y, ink);
                     if !hint.is_empty() {
-                        let text = Line::new(cx.fonts.metrics(), hint, style, f32::INFINITY);
+                        let text = Line::new(cx.fonts.metrics(), cx.theme, hint, style, f32::INFINITY);
                         let x = r.right() - theme.px(8.0) - text.width();
                         text.paint(cx, x, r.center().y, theme.muted);
                     }
@@ -421,7 +421,7 @@ impl<M: 'static> Widget<M> for Dialog<M> {
 
     fn paint(&mut self, cx: &mut PaintCx<'_, '_>) {
         let rect = self.base.rect;
-        let radius = cx.theme.pxf(12.0);
+        let radius = cx.theme.radius(12.0);
         paint_shadow(cx, rect, radius);
         cx.canvas.fill_rounded(rect, radius, cx.theme.surface);
         cx.canvas.stroke_rounded(rect, radius, cx.theme.pxf(1.0).max(1.0), cx.theme.border);

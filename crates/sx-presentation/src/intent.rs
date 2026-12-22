@@ -144,9 +144,15 @@ pub enum SettingsIntent {
     AskOnClose { remember: bool },
     /// The answer to that question.
     AnswerClose { keep: bool, remember: bool },
-    /// "Message density": offer comfortable and compact.
-    ShowDensityMenu,
-    SetDensity(crate::presenter::Density),
+    /// "Interface style": normal, minimal or bubbles.
+    ShowStyleMenu,
+    SetStyle(crate::appearance::UiStyle),
+    /// "Keys": standard or vim.
+    ShowKeyModeMenu,
+    SetKeyMode(crate::appearance::KeyMode),
+    /// Light or dark colours.
+    SetTheme { dark: bool },
+    ToggleTheme,
 
     // ---- console
     SetConsoleRecording(bool),
@@ -274,6 +280,11 @@ pub enum Intent {
     ClearFilters,
     SelectChat(ChatRef),
     OpenChat(ChatRef),
+    /// Opens the chat below (above) the open one in the list.
+    NextChat,
+    PrevChat,
+    /// Opens the chat with this number in the list (1 is the first).
+    OpenChatNumber(usize),
     /// The menu of a chat row; `None` is the selected row.
     ShowChatMenu(Option<ChatRef>),
     SetFavorite(ChatRef, bool),

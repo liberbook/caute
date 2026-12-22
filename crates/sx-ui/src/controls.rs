@@ -24,9 +24,11 @@ pub(crate) struct Line<'a> {
 }
 
 impl<'a> Line<'a> {
-    pub fn new(fonts: &dyn FontMetrics, text: &'a str, style: TextStyle, max_width: f32) -> Self {
-        let spans = [Span { end: usize::MAX, style }];
-        let layout = TextLayout::new(fonts, text, &spans, &TextOptions::single_line(max_width));
+    pub fn new(fonts: &dyn FontMetrics, theme: &Theme, text: &'a str, style: TextStyle, max_width: f32) -> Self {
+        let mut spans = [Span { end: usize::MAX, style }];
+        let mut options = TextOptions::single_line(max_width);
+        crate::text::fit_to_theme(fonts, theme, &mut spans, &mut options);
+        let layout = TextLayout::new(fonts, text, &spans, &options);
         Self { text, spans, layout }
     }
 
@@ -202,7 +204,7 @@ impl<M: 'static> Widget<M> for Button<M> {
         let pad = theme.px(14.0);
         let icon = if self.icon.is_some() { theme.px(ICON_SIZE) + theme.px(6.0) } else { 0 };
         let room = if bc.is_width_bounded() { (bc.max.w - 2 * pad - icon).max(0) as f32 } else { f32::INFINITY };
-        let text = Line::new(cx.fonts.metrics(), &self.label, self.style(theme), room);
+        let text = Line::new(cx.fonts.metrics(), cx.theme, &self.label, self.style(theme), room);
         Size::new(text.width() + 2 * pad + icon, height)
     }
 
@@ -212,7 +214,7 @@ impl<M: 'static> Widget<M> for Button<M> {
         let id = self.base.id;
         let hot = self.enabled && cx.is_hot(id);
         let down = hot && self.pressed;
-        let radius = theme.pxf(8.0);
+        let radius = theme.radius(8.0);
         let (fill, ink, frame) = match self.kind {
             ButtonKind::Primary => {
                 let fill = if down {
@@ -256,7 +258,7 @@ impl<M: 'static> Widget<M> for Button<M> {
         }
         let pad = theme.px(14.0);
         let icon_room = if self.icon.is_some() { icon_size + theme.px(6.0) } else { 0 };
-        let text = Line::new(cx.fonts.metrics(), &self.label, self.style(theme), (rect.w - 2 * pad - icon_room) as f32);
+        let text = Line::new(cx.fonts.metrics(), cx.theme, &self.label, self.style(theme), (rect.w - 2 * pad - icon_room) as f32);
         let mut x = rect.x + (rect.w - text.width() - icon_room) / 2;
         if let Some(icon) = self.icon {
             cx.icons.draw(cx.canvas, icon, Point::new(x + icon_size / 2, center.y), icon_size, ink);
@@ -408,7 +410,7 @@ impl<M: 'static> Widget<M> for Checkbox<M> {
         }
         let gap = cx.theme.px(8.0);
         let room = if bc.is_width_bounded() { (bc.max.w - mark.w - gap).max(0) as f32 } else { f32::INFINITY };
-        let text = Line::new(cx.fonts.metrics(), &self.label, ui_style(cx.theme), room);
+        let text = Line::new(cx.fonts.metrics(), cx.theme, &self.label, ui_style(cx.theme), room);
         Size::new(mark.w + gap + text.width(), height.max(text.height()))
     }
 
@@ -420,7 +422,7 @@ impl<M: 'static> Widget<M> for Checkbox<M> {
         let mark_rect = Rect::new(rect.x, rect.y + (rect.h - mark.h) / 2, mark.w, mark.h);
         match self.style {
             CheckStyle::Box => {
-                let radius = theme.pxf(4.0);
+                let radius = theme.radius(4.0);
                 if self.checked {
                     cx.canvas.fill_rounded(mark_rect, radius, theme.accent);
                     cx.icons.draw(cx.canvas, Icon::Check, mark_rect.center(), mark.w, theme.on_accent);
@@ -444,7 +446,7 @@ impl<M: 'static> Widget<M> for Checkbox<M> {
         }
         if !self.label.is_empty() {
             let x = rect.x + mark.w + theme.px(8.0);
-            let text = Line::new(cx.fonts.metrics(), &self.label, ui_style(theme), (rect.right() - x) as f32);
+            let text = Line::new(cx.fonts.metrics(), cx.theme, &self.label, ui_style(theme), (rect.right() - x) as f32);
             text.paint(cx, x, rect.center().y, theme.text);
         }
     }
@@ -542,7 +544,7 @@ impl<M: 'static> Widget<M> for Badge {
 
     fn layout(&mut self, cx: &mut LayoutCx<'_>, _bc: Constraints) -> Size {
         let height = cx.theme.px(18.0);
-        let text = Line::new(cx.fonts.metrics(), &self.text, Self::style(cx.theme), f32::INFINITY);
+        let text = Line::new(cx.fonts.metrics(), cx.theme, &self.text, Self::style(cx.theme), f32::INFINITY);
         Size::new((text.width() + cx.theme.px(10.0)).max(height), height)
     }
 
@@ -550,8 +552,8 @@ impl<M: 'static> Widget<M> for Badge {
         let rect = self.base.rect;
         let fill = self.fill.resolve(cx.theme).unwrap_or(cx.theme.accent);
         let ink = self.ink.resolve(cx.theme).unwrap_or(cx.theme.on_accent);
-        cx.canvas.fill_rounded(rect, rect.h as f32 / 2.0, fill);
-        let text = Line::new(cx.fonts.metrics(), &self.text, Self::style(cx.theme), f32::INFINITY);
+        cx.canvas.fill_rounded(rect, rect.h as f32 / 2.0 * cx.theme.corners, fill);
+        let text = Line::new(cx.fonts.metrics(), cx.theme, &self.text, Self::style(cx.theme), f32::INFINITY);
         text.paint(cx, rect.x + (rect.w - text.width()) / 2, rect.center().y, ink);
     }
 }
@@ -597,6 +599,12 @@ pub struct Avatar {
     image: Option<ImageSource>,
     /// Diameter in logical pixels.
     size: f32,
+    /// `Some(radius)`: a rounded square with corners of this radius
+    /// (logical pixels), not a circle.
+    square: Option<f32>,
+    /// `Some(ink)`: initials in this colour on the band colour with a rule
+    /// around it, in the monospace face (quiet), not white on a colour.
+    quiet: Option<Paint>,
 }
 
 /// Background colours for avatars without a picture; all take white text.
@@ -605,7 +613,19 @@ const AVATAR_COLORS: [u32; 8] =
 
 impl Avatar {
     pub fn new(name: impl Into<String>) -> Self {
-        Self { base: Base::default(), name: name.into(), image: None, size: 40.0 }
+        Self { base: Base::default(), name: name.into(), image: None, size: 40.0, square: None, quiet: None }
+    }
+
+    /// A rounded square with corners of `radius` logical pixels.
+    pub fn square(mut self, radius: f32) -> Self {
+        self.square = Some(radius);
+        self
+    }
+
+    /// Initials in `ink` on the theme's band with a one-pixel rule around.
+    pub fn quiet(mut self, ink: Paint) -> Self {
+        self.quiet = Some(ink);
+        self
     }
 
     pub fn size(mut self, size: f32) -> Self {
@@ -673,15 +693,29 @@ impl<M: 'static> Widget<M> for Avatar {
         let rect = self.base.rect;
         let side = rect.w.min(rect.h);
         let picture = self.image.as_ref().and_then(|image| image.bitmap(cx, side, side, Fit::Cover));
+        let round = match self.square {
+            Some(radius) => cx.theme.pxf(radius).min(side as f32 / 2.0),
+            None => side as f32 / 2.0,
+        };
+        let square = Rect::new(rect.x, rect.y, side, side);
         if let Some(bitmap) = picture {
-            cx.canvas.draw_bitmap_rounded(&bitmap, rect.x, rect.y, side as f32 / 2.0);
+            cx.canvas.draw_bitmap_rounded(&bitmap, rect.x, rect.y, round);
             return;
         }
-        cx.canvas.fill_circle(Rect::new(rect.x, rect.y, side, side), Self::color(&self.name));
         let initials = Self::initials(&self.name);
-        let style = TextStyle::new(side as f32 * 0.4).bold();
-        let text = Line::new(cx.fonts.metrics(), &initials, style, f32::INFINITY);
-        text.paint(cx, rect.x + (side - text.width()) / 2, rect.y + side / 2, Color::WHITE);
+        let (style, ink) = match self.quiet {
+            Some(ink) => {
+                cx.canvas.fill_rounded(square, round, cx.theme.band);
+                cx.canvas.stroke_rounded(square, round, cx.theme.pxf(1.0).max(1.0), cx.theme.rule);
+                (TextStyle::new(side as f32 * 0.37).bold().mono(), ink.resolve(cx.theme).unwrap_or(cx.theme.text))
+            }
+            None => {
+                cx.canvas.fill_rounded(square, round, Self::color(&self.name));
+                (TextStyle::new(side as f32 * 0.4).bold(), Color::WHITE)
+            }
+        };
+        let text = Line::new(cx.fonts.metrics(), cx.theme, &initials, style, f32::INFINITY);
+        text.paint(cx, rect.x + (side - text.width()) / 2, rect.y + side / 2, ink);
     }
 }
 
@@ -725,7 +759,7 @@ impl<M: 'static> Widget<M> for ProgressBar {
 
     fn paint(&mut self, cx: &mut PaintCx<'_, '_>) {
         let rect = self.base.rect;
-        let radius = rect.h as f32 / 2.0;
+        let radius = rect.h as f32 / 2.0 * cx.theme.corners;
         cx.canvas.fill_rounded(rect, radius, cx.theme.border);
         let done = (rect.w as f32 * self.fraction).round() as i32;
         if done > 0 {
@@ -806,7 +840,7 @@ impl<M: 'static> Widget<M> for Image {
 
     fn paint(&mut self, cx: &mut PaintCx<'_, '_>) {
         let rect = self.base.rect;
-        let radius = cx.theme.pxf(self.radius);
+        let radius = cx.theme.radius(self.radius);
         match self.source.bitmap(cx, rect.w, rect.h, self.fit) {
             Some(bitmap) => {
                 // With `Contain` the bitmap may be a pixel smaller than
@@ -916,7 +950,7 @@ impl<M: 'static> Widget<M> for Pressable<M> {
 
     fn paint(&mut self, cx: &mut PaintCx<'_, '_>) {
         let rect = self.base.rect;
-        let radius = cx.theme.pxf(self.radius);
+        let radius = cx.theme.radius(self.radius);
         if self.selected {
             cx.canvas.fill_rounded(rect, radius, cx.theme.selection);
         } else if self.highlight && cx.is_hot(self.base.id) {
@@ -1033,6 +1067,13 @@ impl<M: 'static> Widget<M> for IconView {
         let color = self.color.resolve(cx.theme).unwrap_or(cx.theme.text);
         cx.icons.draw(cx.canvas, self.icon, rect.center(), rect.w.min(rect.h), color);
     }
+}
+
+/// A key cap: the name of a key (`Ctrl K`, `j`) in small monospace in a
+/// thin box with slightly rounded corners, as keys are written in hints.
+pub fn key_cap<M: 'static>(keys: &str) -> crate::layout::Panel<M> {
+    let label = crate::text::Label::new(keys).size(11.0).mono().color(Paint::Muted);
+    crate::layout::Panel::new(label).padding((4.0, 0.0)).border(Paint::Rule).radius(3.0).background(Paint::Background)
 }
 
 #[cfg(test)]
@@ -1182,3 +1223,4 @@ mod tests {
         assert_eq!(h.ui.images().len(), 3, "nothing is decoded twice");
     }
 }
+

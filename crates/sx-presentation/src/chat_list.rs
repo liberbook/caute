@@ -42,6 +42,16 @@ pub fn icon(chat: &Chat) -> ChatIcon {
     }
 }
 
+/// The character that says what a chat is, in the terminal manner: `#` a
+/// group, `*` the notes, `@` a contact (and anything one talks with).
+pub fn prefix(chat: &Chat) -> char {
+    match chat.kind {
+        ChatKind::Group { .. } => '#',
+        ChatKind::Notes => '*',
+        _ => '@',
+    }
+}
+
 /// The name of a chat row; connections have none of their own.
 pub fn title(chat: &Chat) -> String {
     match &chat.kind {
@@ -200,6 +210,12 @@ fn is_event_preview(chat: &Chat) -> bool {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ChatRow {
     pub chat: ChatRef,
+    /// Its place in the list as shown, from 1: the number "go to chat N" takes.
+    pub number: usize,
+    /// `#` group, `@` contact, `*` notes (see [`prefix`]).
+    pub prefix: char,
+    /// How long ago it was active, short: `now`, `5m`, `1d`, `5w`, `3mo`.
+    pub age: String,
     pub icon: ChatIcon,
     pub title: String,
     /// The contact's or group's picture, a `data:image/...` URI.
@@ -349,6 +365,19 @@ impl ChatListVm {
         self.selected = Some(visible[target].chat);
     }
 
+    /// The chat with `number` (from 1) in the list as shown.
+    pub fn numbered(&self, state: &AppState, number: usize) -> Option<ChatRef> {
+        number.checked_sub(1).and_then(|index| self.visible(state).get(index).map(|chat| chat.chat))
+    }
+
+    /// The chat `delta` rows from the open one (or from the selected one).
+    pub fn beside_open(&self, state: &AppState, delta: isize) -> Option<ChatRef> {
+        let visible = self.visible(state);
+        let from = state.open.as_ref().map(|open| open.chat).or_else(|| self.selected(state))?;
+        let at = visible.iter().position(|chat| chat.chat == from)?;
+        visible.get(at.checked_add_signed(delta)?).map(|chat| chat.chat)
+    }
+
     pub fn move_to_end(&mut self, state: &AppState, last: bool) {
         let visible = self.visible(state);
         self.selected = if last { visible.last() } else { visible.first() }.map(|c| c.chat);
@@ -364,10 +393,14 @@ impl ChatListVm {
         let rows: Vec<ChatRow> = self
             .visible(state)
             .into_iter()
-            .map(|chat| {
+            .enumerate()
+            .map(|(index, chat)| {
                 let draft = draft(chat.chat).filter(|_| open != Some(chat.chat));
                 ChatRow {
                     chat: chat.chat,
+                    number: index + 1,
+                    prefix: prefix(chat),
+                    age: clock.age(&chat.updated_at),
                     icon: icon(chat),
                     title: title(chat),
                     image: chat.image.clone(),

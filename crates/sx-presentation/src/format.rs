@@ -10,6 +10,9 @@ pub struct ClockInfo {
     pub today: String,
     /// Local time minus UTC, in minutes.
     pub offset_minutes: i32,
+    /// Minutes since the epoch (UTC) now, for ages and the clock of a
+    /// status line; `None` where the front end gives no time (tests).
+    pub now: Option<i64>,
 }
 
 impl ClockInfo {
@@ -20,7 +23,93 @@ impl ClockInfo {
             .map_or(0, |d| d.as_secs() as i64);
         let days = (seconds + i64::from(offset_minutes) * 60).div_euclid(86_400);
         let (y, m, d) = civil(days);
-        Self { today: format!("{y:04}-{m:02}-{d:02}"), offset_minutes }
+        Self { today: format!("{y:04}-{m:02}-{d:02}"), offset_minutes, now: Some(seconds.div_euclid(60)) }
+    }
+
+    /// The local clock now, `HH:MM`; empty without a time.
+    pub fn clock(&self) -> String {
+        match self.now {
+            Some(now) => {
+                let of_day = (now + i64::from(self.offset_minutes)).rem_euclid(1440);
+                format!("{:02}:{:02}", of_day / 60, of_day % 60)
+            }
+            None => String::new(),
+        }
+    }
+
+    /// How long ago `at` was, short (see [`short_age`]); empty without a time.
+    pub fn age(&self, at: &Timestamp) -> String {
+        match (self.now, epoch_minutes(at)) {
+            (Some(now), Some(then)) => short_age(now - then),
+            _ => String::new(),
+        }
+    }
+}
+
+/// An age, short, for a column a few characters wide: `now`, `5m`, `2h`,
+/// `1d`, `5w`, `3mo`, `2y`. Negative ages (clocks apart) are `now`.
+pub fn short_age(minutes: i64) -> String {
+    const DAY: i64 = 1440;
+    match minutes {
+        m if m < 1 => "now".to_owned(),
+        m if m < 60 => format!("{m}m"),
+        m if m < DAY => format!("{}h", m / 60),
+        m if m < 7 * DAY => format!("{}d", m / DAY),
+        m if m < 60 * DAY => format!("{}w", m / (7 * DAY)),
+        m if m < 365 * DAY => format!("{}mo", m / (30 * DAY)),
+        m => format!("{}y", m / (365 * DAY)),
+    }
+}
+
+/// How long a chat was quiet before a day rule, when it is worth saying:
+/// `20h idle` for a gap of [`IDLE_AFTER_HOURS`] hours or more, `3d idle`
+/// from two days on. `None` for a shorter gap.
+pub fn idle_label(minutes: i64) -> Option<String> {
+    let hours = minutes / 60;
+    match hours {
+        h if h < IDLE_AFTER_HOURS => None,
+        h if h < 48 => Some(format!("{h}h idle")),
+        h => Some(format!("{}d idle", h / 24)),
+    }
+}
+
+/// A day rule names the silence before it from this many hours on.
+pub const IDLE_AFTER_HOURS: i64 = 4;
+
+/// A file size in a few characters, as `ls -h` writes it: `512B`, `196K`,
+/// `2.3M`, `188M`, `1.1G`.
+pub fn short_size(bytes: u64) -> String {
+    const UNITS: [&str; 4] = ["K", "M", "G", "T"];
+    if bytes < 1024 {
+        return format!("{bytes}B");
+    }
+    let mut value = bytes as f64 / 1024.0;
+    let mut unit = 0;
+    while value >= 1024.0 && unit < UNITS.len() - 1 {
+        value /= 1024.0;
+        unit += 1;
+    }
+    if value < 10.0 {
+        format!("{value:.1}{}", UNITS[unit])
+    } else {
+        format!("{value:.0}{}", UNITS[unit])
+    }
+}
+
+/// The date of a day rule in the terminal manner: `Tue 22 Dec`, with the
+/// year when it is not this one (`Tue 22 Dec 2025`).
+pub fn short_day(date: &str, clock: &ClockInfo) -> String {
+    const WEEKDAYS: [&str; 7] = ["Thu", "Fri", "Sat", "Sun", "Mon", "Tue", "Wed"];
+    let Some(day) = date_days(date) else {
+        return date.to_owned();
+    };
+    let (y, m, d) = civil(day);
+    let weekday = WEEKDAYS[day.rem_euclid(7) as usize];
+    let same_year = clock.today.get(..4) == date.get(..4);
+    if same_year {
+        format!("{weekday} {d} {}", MONTHS[(m - 1) as usize])
+    } else {
+        format!("{weekday} {d} {} {y}", MONTHS[(m - 1) as usize])
     }
 }
 
@@ -172,8 +261,28 @@ pub fn length_label(seconds: u32) -> String {
 mod tests {
     use super::*;
 
+    #[test]
+    fn short_ages_sizes_idle_times_and_days() {
+        let ages: Vec<String> = [0, -3, 5, 59, 120, 1440, 6 * 1440, 35 * 1440, 95 * 1440, 800 * 1440].into_iter().map(short_age).collect();
+        assert_eq!(ages, ["now", "now", "5m", "59m", "2h", "1d", "6d", "5w", "3mo", "2y"]);
+        assert_eq!(short_age(61 * 1440), "2mo");
+        assert_eq!(idle_label(3 * 60), None);
+        assert_eq!(idle_label(20 * 60 + 9).as_deref(), Some("20h idle"));
+        assert_eq!(idle_label(80 * 60).as_deref(), Some("3d idle"));
+        assert_eq!(short_size(500), "500B");
+        assert_eq!(short_size(196 * 1024), "196K");
+        assert_eq!(short_size(2_400_000), "2.3M");
+        assert_eq!(short_size(188 * 1024 * 1024 + 7), "188M");
+        let c = clock("2026-12-22", 0);
+        assert_eq!(short_day("2026-12-22", &c), "Tue 22 Dec");
+        assert_eq!(short_day("2025-12-22", &c), "Mon 22 Dec 2025");
+        let now = ClockInfo { now: Some(epoch_minutes(&Timestamp("2026-12-22T14:52:00Z".into())).unwrap()), ..clock("2026-12-22", 60) };
+        assert_eq!(now.clock(), "15:52");
+        assert_eq!(now.age(&Timestamp("2026-12-21T14:52:00Z".into())), "1d");
+    }
+
     fn clock(today: &str, offset_minutes: i32) -> ClockInfo {
-        ClockInfo { today: today.into(), offset_minutes }
+        ClockInfo { today: today.into(), offset_minutes, now: None }
     }
 
     #[test]

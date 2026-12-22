@@ -529,7 +529,7 @@ fn run(args: Args, started: Instant, output: &CoreOutput) -> ExitCode {
         // demo's longest one stands in when none was named.
         steps.push(script::Step::OpenChat("Bob".to_owned()));
     }
-    let options = Options { dark, divider, offset_minutes: local_offset_minutes(), script: Script::new(steps).with_say(Arc::new({
+    let options = Options { dark, divider, style: args.style, keys: args.keys, offset_minutes: local_offset_minutes(), script: Script::new(steps).with_say(Arc::new({
         let output = output.clone();
         move |text: &str| output.say(text)
     })), chat_opened, readable, tray: !args.no_tray };

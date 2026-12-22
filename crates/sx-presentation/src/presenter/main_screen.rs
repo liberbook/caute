@@ -26,6 +26,7 @@ impl Presenter {
                 Focus::Composer => self.composer_key(intent),
             },
             Intent::FocusNext if self.focus == Focus::Composer && self.composer.accept_mention() => {}
+            Intent::FocusNext if self.focus == Focus::Composer && self.complete_command() => {}
             Intent::FocusNext => self.cycle_focus(true),
             Intent::FocusPrev => self.cycle_focus(false),
             other => self.command(other),
@@ -214,7 +215,7 @@ impl Presenter {
             }
             Intent::PageDown | Intent::Down | Intent::Top | Intent::Bottom => self.conversation_key(intent),
             Intent::Activate => {
-                if !self.composer.accept_mention() {
+                if !self.composer.accept_mention() && !self.run_command() {
                     self.send();
                 }
             }
@@ -227,6 +228,56 @@ impl Presenter {
                 }
             }
             _ => {}
+        }
+    }
+
+    // ---- slash commands
+
+    /// Tab on a command being typed: completes it. False when the text is no command.
+    fn complete_command(&mut self) -> bool {
+        if self.composer.mode() != &crate::composer::ComposerMode::New {
+            return false;
+        }
+        let Some(done) = crate::commands::complete(self.composer.input.text()) else {
+            return crate::commands::hint(self.composer.input.text()).is_some();
+        };
+        self.composer.input = TextInput::with_text(done);
+        true
+    }
+
+    /// Enter on a slash command: runs it, or says what is wrong with it,
+    /// and never sends it. `//text` is sent as `/text`. False when the
+    /// text is an ordinary message.
+    fn run_command(&mut self) -> bool {
+        use crate::commands::{parse, Parsed, Situation};
+        if self.composer.mode() != &crate::composer::ComposerMode::New {
+            return false;
+        }
+        match parse(self.composer.input.text()) {
+            Parsed::Text => false,
+            Parsed::Literal(text) => {
+                self.composer.input = TextInput::with_text(text);
+                false
+            }
+            Parsed::Unknown(name) => {
+                self.say(format!("There is no command /{name}. Type / to see them."));
+                true
+            }
+            Parsed::Invalid(why) => {
+                self.say(why);
+                true
+            }
+            Parsed::Command(command) => {
+                self.composer.input = TextInput::new();
+                let at = Situation { chat: self.open_ref(), selected: self.conversation.selected().is_some() };
+                for intent in command.intents(at) {
+                    self.handle(intent);
+                }
+                if command.keeps_writing() && self.modals.is_empty() {
+                    self.set_focus(Focus::Composer);
+                }
+                true
+            }
         }
     }
 
@@ -275,6 +326,20 @@ impl Presenter {
                 self.list.select(chat);
             }
             Intent::OpenChat(chat) => self.open(chat),
+            Intent::NextChat | Intent::PrevChat => {
+                let delta = if intent == Intent::NextChat { 1 } else { -1 };
+                if let Some(chat) = self.list.beside_open(&self.state, delta) {
+                    self.list.select(chat);
+                    self.open(chat);
+                }
+            }
+            Intent::OpenChatNumber(number) => match self.list.numbered(&self.state, number) {
+                Some(chat) => {
+                    self.list.select(chat);
+                    self.open(chat);
+                }
+                None => self.say(format!("There is no chat {number} in the list.")),
+            },
             Intent::ShowChatMenu(chat) => self.show_chat_menu(chat),
             Intent::SetFavorite(chat, on) => self.set_favorite(chat, on),
             Intent::SetNotifications(chat, mode) => self.set_notifications(chat, mode),

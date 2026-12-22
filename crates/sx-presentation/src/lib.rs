@@ -12,13 +12,19 @@
 //! * [`files`] - the file browser used to attach and to save.
 //! * [`text`] - the text field every input uses.
 //! * [`format`] - times, sizes and durations as people read them.
+//! * [`appearance`] - interface style and key mode, as settings.
+//! * [`commands`] - the slash commands of the composer (a registry).
+//! * [`keymode`] - the vim key mode as a state machine, its bindings as data.
 
+pub mod appearance;
 pub mod chat_list;
+pub mod commands;
 pub mod composer;
 pub mod conversation;
 pub mod files;
 pub mod format;
 pub mod intent;
+pub mod keymode;
 pub mod modal;
 pub mod text;
 
@@ -27,9 +33,10 @@ mod presenter;
 pub use format::ClockInfo;
 pub use intent::{Focus, Intent, MessageAction, ReportReason, SettingsIntent, SettingsPage};
 pub use modal::Modal;
-pub use presenter::{Context, Presenter, Screen, StatusView, UnlockStage, UnlockView};
+pub use appearance::{Appearance, KeyMode, UiStyle};
+pub use presenter::{Context, Presenter, Screen, StatusLine, StatusView, UnlockStage, UnlockView};
 pub use text::{TextEdit, TextInput};
 
 /// The reactions a message can be given.
 pub use presenter::REACTIONS;
-pub use presenter::{close_decision, CloseBehavior, CloseDecision, Density, PREF_CLOSE_TO_TRAY, PREF_MESSAGE_DENSITY};
+pub use presenter::{close_decision, CloseBehavior, CloseDecision, PREF_CLOSE_TO_TRAY};

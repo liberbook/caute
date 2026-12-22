@@ -512,7 +512,7 @@ fn lines(sheet: &Sheet, state: &AppState, clock: &ClockInfo) -> (String, Vec<She
 
 /// What the settings say about the front end: its name, and - with a
 /// tray - what closing the window does.
-fn front_end_lines(lines: &mut Vec<SheetLine>, client: &str, close: Option<crate::presenter::CloseBehavior>, density: Option<crate::presenter::Density>) {
+fn front_end_lines(lines: &mut Vec<SheetLine>, client: &str, close: Option<crate::presenter::CloseBehavior>, appearance: Option<crate::appearance::Appearance>) {
     use crate::intent::SettingsIntent;
     if !client.is_empty() {
         for line in lines.iter_mut() {
@@ -529,10 +529,15 @@ fn front_end_lines(lines: &mut Vec<SheetLine>, client: &str, close: Option<crate
         let row = SheetLine::hinted("When the window is closed…", hint, Intent::Settings(SettingsIntent::ShowCloseMenu));
         lines.insert(at, row);
     }
-    if let Some(density) = density {
+    if let Some(appearance) = appearance {
         let at = lines.iter().position(|line| matches!(line, SheetLine::Header(text) if text == "Help")).unwrap_or(lines.len());
-        let row = SheetLine::hinted("Message density…", density.word(), Intent::Settings(SettingsIntent::ShowDensityMenu));
-        lines.splice(at..at, [SheetLine::Header("Appearance".to_owned()), row]);
+        let rows = [
+            SheetLine::Header("Appearance".to_owned()),
+            SheetLine::hinted("Interface style…", appearance.style.word(), Intent::Settings(SettingsIntent::ShowStyleMenu)),
+            SheetLine::hinted("Keys…", appearance.keys.word(), Intent::Settings(SettingsIntent::ShowKeyModeMenu)),
+            SheetLine::hinted("Colours", if appearance.dark { "dark" } else { "light" }, Intent::Settings(SettingsIntent::ToggleTheme)),
+        ];
+        lines.splice(at..at, rows);
     }
 }
 
@@ -544,7 +549,7 @@ impl Presenter {
             if let Modal::Sheet(sheet) = modal {
                 let (title, mut lines) = lines(sheet, state, clock);
                 if matches!(sheet.kind, SheetKind::Settings { .. }) {
-                    front_end_lines(&mut lines, &self.client, self.close_behavior, self.density);
+                    front_end_lines(&mut lines, &self.client, self.close_behavior, self.appearance);
                 }
                 sheet.set_lines(title, lines);
             }

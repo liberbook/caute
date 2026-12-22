@@ -40,7 +40,9 @@ use crate::chat_list::{ChatListView, ChatListVm};
 use crate::composer::{ComposerMode, ComposerView, ComposerVm};
 use crate::conversation::{ConversationView, ConversationVm};
 use crate::files::{Folders, LocalFolders};
+use crate::appearance::{Appearance, KeyMode, UiStyle, PREF_KEY_MODE, PREF_MESSAGE_DENSITY, PREF_UI_STYLE};
 use crate::format::ClockInfo;
+use crate::keymode::{self, KeyHint, KeyPress, Outcome, Pending, Place};
 use crate::intent::{Focus, Intent};
 use crate::modal::{Field, Form, FormPurpose, Modal};
 use crate::text::{graphemes, TextEdit, TextInput};
@@ -181,6 +183,28 @@ impl Context {
     }
 }
 
+/// The status line of the terminal-like styles, as data.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StatusLine {
+    /// `NORMAL` or `INSERT` in vim mode; `None` in standard mode.
+    pub mode: Option<&'static str>,
+    /// A key sequence begun (`g`, `12`), empty when none.
+    pub pending: String,
+    /// The open chat: its kind prefix (`#`, `@`, `*`) and name.
+    pub chat: Option<(char, String)>,
+    pub profile: String,
+    pub unread: u32,
+    /// Servers answering, out of those in use.
+    pub servers: (u32, u32),
+    /// What the keys do here, in this key mode.
+    pub hints: Vec<KeyHint>,
+    pub keys: KeyMode,
+    /// The local time, `HH:MM`.
+    pub clock: String,
+    /// The latest message for the user.
+    pub notice: Option<String>,
+}
+
 /// The line of status every front end shows.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StatusView {
@@ -257,37 +281,6 @@ pub fn close_decision(tray_shown: bool, behavior: CloseBehavior) -> CloseDecisio
     }
 }
 
-/// The preference behind "Message density" (window client only):
-/// `compact` draws messages as flat lines, anything else as bubbles.
-pub const PREF_MESSAGE_DENSITY: &str = "gui.message_density";
-
-/// How a front end that offers the choice lays messages out.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
-pub enum Density {
-    /// Bubbles: the default.
-    #[default]
-    Comfortable,
-    /// Flat lines without bubbles: `time  name  text`.
-    Compact,
-}
-
-impl Density {
-    pub fn from_preference(value: Option<&str>) -> Self {
-        if value == Some("compact") {
-            Self::Compact
-        } else {
-            Self::Comfortable
-        }
-    }
-
-    pub fn word(self) -> &'static str {
-        match self {
-            Self::Comfortable => "comfortable",
-            Self::Compact => "compact",
-        }
-    }
-}
-
 /// The root view model. Lives on the user-interface thread.
 pub struct Presenter {
     app: Arc<App>,
@@ -329,9 +322,11 @@ pub struct Presenter {
     pub(crate) close_behavior: Option<CloseBehavior>,
     /// The answer to the close question, for the front end to act on.
     pub(crate) close_answer: Option<CloseBehavior>,
-    /// The front end offers a choice of message density; `Some` says which
-    /// one is in use (preference [`PREF_MESSAGE_DENSITY`]).
-    pub(crate) density: Option<Density>,
+    /// The front end offers a choice of style, keys and colours; `Some`
+    /// says which are in use (see [`crate::appearance`]).
+    pub(crate) appearance: Option<Appearance>,
+    /// A vim key sequence begun (see [`crate::keymode`]).
+    pub(crate) pending_keys: Pending,
     /// A chat being opened and how many unread messages it had, to put the
     /// "unread" line in once its messages are loaded.
     pub(crate) opening: Option<(ChatRef, u32)>,
@@ -390,7 +385,8 @@ impl Presenter {
             client: String::new(),
             close_behavior: None,
             close_answer: None,
-            density: None,
+            appearance: None,
+            pending_keys: Pending::None,
             opening: None,
         }
     }
@@ -405,16 +401,92 @@ impl Presenter {
         self.refresh_sheets();
     }
 
-    /// Says that the front end draws messages in either [`Density`], so the
-    /// settings offer the choice. Without this call the row is not shown.
-    pub fn offer_message_density(&mut self) {
-        self.density = Some(Density::from_preference(self.app.queries().preference(PREF_MESSAGE_DENSITY).as_deref()));
+    /// Says that the front end draws every [`UiStyle`], both key modes and
+    /// both colour themes, so the settings, the commands and the status line
+    /// offer them; `dark` is the colours the window starts with (the front
+    /// end reads its command line and the preference `gui.theme`; a
+    /// change is kept there). Style and keys are read from the preferences.
+    /// Without this call the rows are not shown and the style is
+    /// [`UiStyle::default`].
+    pub fn offer_appearance(&mut self, dark: bool) {
+        let preference = |key: &str| self.app.queries().preference(key);
+        let style = UiStyle::from_preferences(preference(PREF_UI_STYLE).as_deref(), preference(PREF_MESSAGE_DENSITY).as_deref());
+        let keys = KeyMode::from_preference(preference(PREF_KEY_MODE).as_deref());
+        self.appearance = Some(Appearance { style, keys, dark });
         self.refresh_sheets();
     }
 
-    /// How messages are laid out (always comfortable unless offered and chosen).
-    pub fn message_density(&self) -> Density {
-        self.density.unwrap_or_default()
+    /// A style or key mode asked for on the command line: used for this
+    /// run, not kept.
+    pub fn force_appearance(&mut self, style: Option<UiStyle>, keys: Option<KeyMode>) {
+        if let Some(appearance) = &mut self.appearance {
+            appearance.style = style.unwrap_or(appearance.style);
+            appearance.keys = keys.unwrap_or(appearance.keys);
+        }
+        self.refresh_sheets();
+    }
+
+    /// The style, key mode and colours in use.
+    pub fn appearance(&self) -> Appearance {
+        self.appearance.unwrap_or_default()
+    }
+
+    /// A key press, for the key mode: in vim mode the keys of NORMAL (and
+    /// Esc in INSERT) are used here and true is returned; otherwise, and for
+    /// every key vim does not name, false: the front end's standard key map
+    /// decides. See [`crate::keymode`].
+    pub fn press(&mut self, press: KeyPress) -> bool {
+        if self.appearance().keys != KeyMode::Vim {
+            return false;
+        }
+        let place = self.key_place();
+        // Esc in a reply, an edit or a mention popup cancels that first.
+        let busy = self.composer.mode() != &ComposerMode::New || self.composer.mention().is_some();
+        if place == Place::Insert && busy {
+            return false;
+        }
+        let (pending, outcome) = keymode::step(self.pending_keys, press, place);
+        self.pending_keys = pending;
+        match outcome {
+            Outcome::Pass => false,
+            Outcome::Wait => true,
+            Outcome::Do(intents) => {
+                for intent in intents {
+                    self.handle(intent);
+                }
+                true
+            }
+        }
+    }
+
+    /// Where keys go, as the key mode sees it.
+    fn key_place(&self) -> Place {
+        match self.context() {
+            Context::ChatList => Place::List,
+            Context::Conversation => Place::Thread,
+            Context::Composer => Place::Insert,
+            _ => Place::Elsewhere,
+        }
+    }
+
+    /// The status line: mode, chat, unread, servers, key hints, clock.
+    pub fn status_line(&self) -> StatusLine {
+        let appearance = self.appearance();
+        let place = self.key_place();
+        let vim = appearance.keys == KeyMode::Vim;
+        let open = self.open_chat();
+        StatusLine {
+            mode: vim.then(|| if place == Place::Insert { "INSERT" } else { "NORMAL" }),
+            pending: self.pending_keys.shown(),
+            chat: open.map(|chat| (crate::chat_list::prefix(chat), crate::chat_list::title(chat))),
+            profile: self.state.active_profile().map(|p| p.display_name.clone()).unwrap_or_default(),
+            unread: self.state.unread_total(),
+            servers: self.state.network,
+            hints: if vim { keymode::vim_hints(place) } else { keymode::standard_hints(place) },
+            keys: appearance.keys,
+            clock: self.clock.clock(),
+            notice: self.notice.clone(),
+        }
     }
 
     /// Whether closing the window should keep the program in the tray:

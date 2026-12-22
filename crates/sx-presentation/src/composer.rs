@@ -77,6 +77,8 @@ pub struct ComposerView {
     pub timer: Option<String>,
     /// Names offered for the mention being typed, and the chosen one.
     pub mention: Option<(Vec<String>, usize)>,
+    /// The commands that match while a slash command is being typed.
+    pub commands: Option<crate::commands::CommandHint>,
     /// Why nothing can be written here, when that is so.
     pub disabled: Option<String>,
     /// What Enter does: `Send`, `Save`, `Forward`.
@@ -402,6 +404,10 @@ impl ComposerVm {
                 .mention
                 .as_ref()
                 .map(|popup| (popup.candidates.iter().map(|m| m.display_name.clone()).collect(), popup.selected)),
+            commands: match self.mode {
+                ComposerMode::New => crate::commands::hint(self.input.text()),
+                _ => None,
+            },
             disabled: match &self.mode {
                 // The comment goes to the target of the forward, not to this chat.
                 ComposerMode::Forward { .. } => None,

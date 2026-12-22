@@ -406,7 +406,7 @@ impl<M: 'static> Widget<M> for FileChooser<M> {
         let size = Size::new(theme.px(640.0).min(bc.max.w), theme.px(480.0).min(bc.max.h));
         let (pad, gap) = (theme.px(PAD), theme.px(10.0));
         let inner_w = (size.w - 2 * pad).max(0);
-        let title = Line::new(cx.fonts.metrics(), &self.title, ui_style(theme).bold(), inner_w as f32).height();
+        let title = Line::new(cx.fonts.metrics(), cx.theme, &self.title, ui_style(theme).bold(), inner_w as f32).height();
         let mut y = pad + title + gap;
 
         // Path row: [up] [path field].
@@ -438,11 +438,11 @@ impl<M: 'static> Widget<M> for FileChooser<M> {
     fn paint(&mut self, cx: &mut PaintCx<'_, '_>) {
         let theme = cx.theme;
         let rect = self.base.rect;
-        let radius = theme.pxf(12.0);
+        let radius = theme.radius(12.0);
         cx.canvas.fill_rounded(rect, radius, theme.surface);
         cx.canvas.stroke_rounded(rect, radius, theme.pxf(1.0).max(1.0), theme.border);
         let pad = theme.px(PAD);
-        let title = Line::new(cx.fonts.metrics(), &self.title, ui_style(theme).bold(), (rect.w - 2 * pad) as f32);
+        let title = Line::new(cx.fonts.metrics(), cx.theme, &self.title, ui_style(theme).bold(), (rect.w - 2 * pad) as f32);
         title.paint(cx, rect.x + pad, rect.y + pad + title.height() / 2, theme.text);
         cx.child(&mut self.up);
         cx.child(&mut self.path);
@@ -453,8 +453,8 @@ impl<M: 'static> Widget<M> for FileChooser<M> {
 
         // The list.
         let list = self.list();
-        cx.canvas.fill_rounded(list, theme.pxf(8.0), theme.background);
-        cx.canvas.stroke_rounded(list, theme.pxf(8.0), theme.pxf(1.0).max(1.0), theme.border);
+        cx.canvas.fill_rounded(list, theme.radius(8.0), theme.background);
+        cx.canvas.stroke_rounded(list, theme.radius(8.0), theme.pxf(1.0).max(1.0), theme.border);
         let inside = list.inset(theme.px(1.0));
         cx.canvas.push_clip(inside);
         let row = theme.px(ROW_HEIGHT);
@@ -475,16 +475,16 @@ impl<M: 'static> Widget<M> for FileChooser<M> {
             let x = r.x + theme.px(10.0);
             cx.icons.draw(cx.canvas, icon, Point::new(x + icon_size / 2, r.center().y), icon_size, tint);
             let size_text = if entry.is_dir { String::new() } else { format_size(entry.size) };
-            let size_line = Line::new(cx.fonts.metrics(), &size_text, style, f32::INFINITY);
+            let size_line = Line::new(cx.fonts.metrics(), cx.theme, &size_text, style, f32::INFINITY);
             let size_x = r.right() - theme.px(18.0) - size_line.width();
             size_line.paint(cx, size_x, r.center().y, theme.muted);
             let name_x = x + icon_size + theme.px(8.0);
-            let name = Line::new(cx.fonts.metrics(), &entry.name, style, (size_x - theme.px(12.0) - name_x) as f32);
+            let name = Line::new(cx.fonts.metrics(), cx.theme, &entry.name, style, (size_x - theme.px(12.0) - name_x) as f32);
             name.paint(cx, name_x, r.center().y, theme.text);
         }
         if self.shown.is_empty() {
             let text = if self.entries.is_empty() { "Empty folder" } else { "Nothing matches" };
-            let line = Line::new(cx.fonts.metrics(), text, style, list.w as f32);
+            let line = Line::new(cx.fonts.metrics(), cx.theme, text, style, list.w as f32);
             line.paint(cx, list.x + (list.w - line.width()) / 2, list.center().y, theme.muted);
         }
         self.bar.paint(cx, inside, self.metrics(row));

@@ -58,7 +58,7 @@ impl Folders for Tree {
 
 fn rig_with(backend: FakeBackend) -> Rig {
     let app = App::new(backend.ports());
-    let clock = ClockInfo { today: "2026-12-21".into(), offset_minutes: 0 };
+    let clock = ClockInfo { today: "2026-12-21".into(), offset_minutes: 0, now: None };
     let mut ui = Presenter::new(Arc::clone(&app), clock, || {}).with_folders(Arc::new(Tree));
     ui.start();
     ui.wait_idle();

@@ -38,8 +38,10 @@ impl Drop for Rig {
 
 fn rig_with(backend: FakeBackend) -> Rig {
     let app = App::new(backend.ports());
+    // The tests that measure rows were written for the bubble style.
     let options = Options {
         divider: 320.0,
+        style: Some(sx_presentation::UiStyle::Bubbles),
         ..Options::default()
     };
     let h = Headless::new(
@@ -1159,7 +1161,7 @@ fn link_confirmation_screenshot() {
     let folder = std::env::var("SX_LITE_SHOTS").expect("SX_LITE_SHOTS names the folder");
     let backend = FakeBackend::demo();
     let app = App::new(backend.ports());
-    let options = Options { divider: 320.0, ..Options::default() };
+    let options = Options { divider: 320.0, style: Some(sx_presentation::UiStyle::Bubbles), ..Options::default() };
     let h = Headless::new(Arc::clone(&app), options, (1280, 800), Theme::light(), Rc::new(sx_ui::draw::FontSet::system()));
     let mut rig = Rig { backend, app, h };
     // The demo asks for its passphrase first.
@@ -1173,33 +1175,84 @@ fn link_confirmation_screenshot() {
     rig.h.save_png(&PathBuf::from(folder).join("link-confirm.png")).expect("saved");
 }
 
-// ---------------------------------------------------------------- message density
+// ---------------------------------------------------------------- styles and key modes
 
 #[test]
-fn the_density_setting_relays_out_the_open_chat_and_keeps_its_place() {
-    use sx_presentation::{Density, Intent, SettingsIntent};
+fn the_style_changes_at_run_time_and_keeps_the_open_chat_and_its_place() {
+    use sx_presentation::{Intent, SettingsIntent, UiStyle};
     let mut rig = rig();
     open_chat(&mut rig.h, ids::BOB);
     let h = &mut rig.h;
     h.harness.render();
-    assert!(at_bottom(h));
-    assert_eq!(h.shell.presenter().message_density(), Density::Comfortable);
+    // Scrolled away from the end: the place must survive the change.
+    press(h, Key::PageUp, Mods::NONE);
+    h.harness.render();
     let visible = |h: &mut Headless| h.harness.ui.read::<List, _>(msg::MESSAGES, |list| list.visible_rows()).expect("list");
-    let before = visible(h);
-    h.shell.message(Msg::Do(Intent::Settings(SettingsIntent::SetDensity(Density::Compact))), &mut h.harness.ui);
+    let top = visible(h).start;
+    for style in [UiStyle::Minimal, UiStyle::Normal, UiStyle::Bubbles] {
+        h.shell.message(Msg::Do(Intent::Settings(SettingsIntent::SetStyle(style))), &mut h.harness.ui);
+        h.idle();
+        h.harness.render();
+        assert_eq!(h.shell.presenter().appearance().style, style);
+        assert_eq!(h.shell.presenter().conversation().map(|c| c.chat), Some(ids::BOB), "{style:?}: the chat stays open");
+        assert_eq!(visible(h).start, top, "{style:?}: the top message stays at the top");
+        let look = h.harness.ui.theme().look;
+        let expected = match style {
+            UiStyle::Minimal => sx_ui::draw::Look::Terminal,
+            UiStyle::Normal => sx_ui::draw::Look::Soft,
+            UiStyle::Bubbles => sx_ui::draw::Look::Classic,
+        };
+        assert_eq!(look, expected);
+    }
+    wait_until(h, |h| h.shell.presenter().preference(sx_presentation::appearance::PREF_UI_STYLE).as_deref() == Some("bubbles"));
+    // The colours follow F8 in every style, and are kept.
+    let dark = h.shell.dark();
+    press(h, Key::F(8), Mods::NONE);
+    assert_eq!(h.shell.dark(), !dark);
+    assert_eq!(h.harness.ui.theme().dark, !dark);
+}
+
+#[test]
+fn vim_keys_go_through_the_presenter_and_standard_keys_stay_as_they_were() {
+    use sx_presentation::{Intent, KeyMode, SettingsIntent};
+    let mut rig = rig();
+    open_chat(&mut rig.h, ids::BOB);
+    let h = &mut rig.h;
+    // Standard: the composer has the keys; letters are typed.
+    assert_eq!(h.shell.presenter().context(), Context::Composer);
+    h.type_text("j");
     h.idle();
-    h.harness.render();
-    assert_eq!(h.shell.presenter().message_density(), Density::Compact);
-    let after = visible(h);
-    assert!(after.len() > before.len(), "flat lines fit more: {before:?} -> {after:?}");
-    assert!(at_bottom(h), "the end stays in view");
-    assert_eq!(after.end, before.end);
-    // Kept, so the next start has it too.
-    wait_until(h, |h| h.shell.presenter().preference(sx_presentation::PREF_MESSAGE_DENSITY).as_deref() == Some("compact"));
-    h.shell.message(Msg::Do(Intent::Settings(SettingsIntent::SetDensity(Density::Comfortable))), &mut h.harness.ui);
+    assert_eq!(h.shell.presenter().composer().unwrap().text, "j");
+    press(h, Key::Backspace, Mods::NONE);
+    h.shell.message(Msg::Do(Intent::Settings(SettingsIntent::SetKeyMode(KeyMode::Vim))), &mut h.harness.ui);
     h.idle();
-    h.harness.render();
-    assert_eq!(visible(h), before, "back as it was");
+    // Esc: NORMAL in the conversation; k selects; i writes again.
+    press(h, Key::Escape, Mods::NONE);
+    assert_eq!(h.shell.presenter().context(), Context::Conversation);
+    assert_eq!(h.shell.presenter().status_line().mode, Some("NORMAL"));
+    press(h, Key::Char('k'), Mods::NONE);
+    assert!(h.shell.presenter().conversation().unwrap().selected.is_some());
+    press(h, Key::Char('i'), Mods::NONE);
+    assert_eq!(h.shell.presenter().context(), Context::Composer);
+    assert_eq!(h.shell.presenter().composer().unwrap().text, "", "i is not typed");
+    // Alt+2 opens the second chat in either mode.
+    let second = h.shell.presenter().chat_list().rows[1].chat;
+    press(h, Key::Char('2'), Mods { alt: true, ..Mods::NONE });
+    assert_eq!(h.shell.presenter().conversation().map(|c| c.chat), Some(second));
+}
+
+#[test]
+fn a_slash_command_typed_in_the_field_runs_and_tab_completes_it() {
+    let mut rig = rig();
+    open_chat(&mut rig.h, ids::BOB);
+    let h = &mut rig.h;
+    h.type_text("/set");
+    h.idle();
+    assert!(h.shell.presenter().composer().unwrap().commands.is_some());
+    press(h, Key::Tab, Mods::NONE);
+    assert_eq!(h.harness.ui.read::<Field, _>(msg::COMPOSER, |field| field.text().to_owned()).as_deref(), Some("/settings"));
+    press(h, Key::Enter, Mods::NONE);
+    assert!(matches!(h.shell.presenter().modals().last(), Some(Modal::Sheet(_))), "the settings opened");
 }
 
 #[test]

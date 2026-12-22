@@ -201,7 +201,7 @@ fn build(conversation: &ConversationView, total_width: usize) -> (Lines, Option<
     for row in &conversation.rows {
         match row {
             Row::Day(day) => {
-                let label = format!("──── {day} ────");
+                let label = format!("──── {} ────", day.label);
                 lines.push((Vec::new(), None));
                 lines.push((vec![pad(GUTTER + content.saturating_sub(width(&label)) / 2), (label, theme::dim())], None));
                 previous_side = None;

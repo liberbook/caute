@@ -11,7 +11,7 @@ use sx_ui::{
     Slot, Stack, TextInput, VirtualList, Widget, WidgetExt,
 };
 
-use super::{boxed, Avatars, W};
+use crate::view::{boxed, Avatars, W};
 use crate::msg::{FieldId, Msg, CHAT_CHIPS, CHAT_EMPTY, CHAT_LIST, LIST_SEARCH};
 use crate::widgets::Watch;
 

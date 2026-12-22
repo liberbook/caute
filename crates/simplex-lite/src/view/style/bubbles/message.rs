@@ -1,21 +1,17 @@
 //! One row of the conversation: a date line, the "unread" line, an event,
 //! or a message in its bubble.
 
-use std::cell::RefCell;
-use std::collections::HashMap;
-use std::rc::Rc;
 
 use sx_domain::{Format, FormattedText, MessageId};
 use sx_presentation::conversation::{DeliveryMark, FileLine, FileStage, Media, MessageRow, Row};
 use sx_presentation::{Intent, MessageAction};
 use sx_ui::draw::{Align, Color};
-use sx_presentation::Density;
 use sx_ui::{
     column, row, spacer, Avatar, Button, CrossAlign, Flex, Icon, IconView, Image, ImageSource, Label, Paint, Panel,
     Place, Pressable, ProgressBar, RichSpan, RichText, Separator, TrailingMeta, Widget, WidgetExt,
 };
 
-use super::{boxed, Avatars, W};
+use crate::view::{boxed, Avatars, Pictures, W};
 use crate::msg::Msg;
 use crate::widgets::{BubbleWidth, Corner, Scrim, WidthRule};
 
@@ -28,9 +24,6 @@ const MARGIN: f32 = 14.0;
 /// Diameter of a member's avatar beside messages, and the room after it.
 const AVATAR: f32 = 28.0;
 const AVATAR_GAP: f32 = 8.0;
-
-/// Decoded-on-demand previews of the pictures in the open conversation.
-pub type Pictures = Rc<RefCell<HashMap<MessageId, ImageSource>>>;
 
 /// What a click on a link of the text does.
 #[derive(Debug, Clone)]
@@ -467,73 +460,14 @@ fn bubble(message: &MessageRow, pictures: &Pictures, avatars: &Avatars) -> W {
     Panel::new(stack).padding(padding).background(fill).boxed()
 }
 
-/// A message as a flat line (compact density): `time  name  text`, the
-/// name and time once per run (the time again when the minute changes),
-/// own messages as a muted "you" with the ticks after the text.
-fn flat_line(message: &MessageRow, pictures: &Pictures) -> W {
-    let id = message.id;
-    const TIME: f32 = 40.0;
-    const NAME: f32 = 76.0;
-    let clock = if message.run.starts() || message.show_time { message.time.as_str() } else { "" };
-    // Muted text does not contrast enough with the selection fill.
-    let small = if message.marked { Paint::Text } else { Paint::Muted };
-    let time = Panel::new(Label::new(clock).size(SMALL).color(small)).padding([0.0, 2.0, 0.0, 0.0]).width(TIME);
-    let name = if message.run.starts() {
-        let paint = if message.mine { small } else { name_paint(&message.author) };
-        Panel::new(Label::new(&message.author).size(13.0).bold().color(paint).align(Align::End)).padding([0.0, 1.0, 0.0, 0.0]).width(NAME)
-    } else {
-        Panel::new(spacer::<Msg>()).width(NAME)
-    };
-    // No time here: it has its column. Marks and ticks trail the text.
-    let marks = message.timed.is_some() || message.edited || message.delivery != DeliveryMark::None;
-    let trailing = || marks.then(|| meta_with(message, false, small).boxed());
-    let Body { mut content, meta_placed } = body(message, pictures, true, &trailing);
-    if marks && !meta_placed {
-        content = content.child_aligned(CrossAlign::Start, meta_with(message, false, small));
-    }
-    if !message.reactions.is_empty() {
-        content = content.child_aligned(CrossAlign::Start, reactions(message));
-    }
-    let line = row::<Msg>().gap(10.0).align(CrossAlign::Start).child(time).child(name).flex(1, Panel::new(content).max_width(720.0));
-    let fill = match (message.marked, message.selected, message.found || message.mentions_me) {
-        (true, ..) => Paint::Selection,
-        (false, true, _) => Paint::SurfaceHover,
-        (false, false, true) => Paint::Surface,
-        _ => Paint::None,
-    };
-    let top = if message.run.starts() { 4.0 } else { 1.0 };
-    Pressable::new(Panel::new(line).padding([MARGIN, top, MARGIN, 1.0]).background(fill))
-        .no_highlight()
-        .on_click(move || Msg::MessageClicked(id))
-        .on_context(move |at| Msg::MessageMenu(id, at))
-        .boxed()
-}
-
 /// The widget of one row.
-pub fn message_row(row: &Row, pictures: &Pictures, avatars: &Avatars, density: Density) -> W {
+pub fn message_row(row: &Row, pictures: &Pictures, avatars: &Avatars) -> W {
     match row {
-        Row::Day(label) => day(label),
+        Row::Day(rule) => day(&rule.label),
         Row::Unread(label) => unread(label),
         Row::Message(message) if message.event => event(message),
-        Row::Message(message) if density == Density::Compact => flat_line(message, pictures),
         Row::Message(message) => bubble(message, pictures, avatars),
     }
-}
-
-/// A picture over the whole window: as large as fits, never larger than
-/// it is. A click beside it closes it; the picture itself sits in `slot`
-/// so that the whole one can take the preview's place once it is read.
-pub fn picture_layer(picture: ImageSource, slot: sx_ui::Id) -> W {
-    let mut holder = sx_ui::Slot::new(sx_ui::spacer::<Msg>()).with_id(slot);
-    holder.set_boxed(picture_view(picture));
-    let backdrop = Panel::new(holder).align(Place::Center, Place::Center).padding(16.0);
-    Pressable::new(backdrop).no_highlight().on_click(|| Msg::ClosePicture).boxed()
-}
-
-/// The picture inside [`picture_layer`]; a click on it keeps it open.
-pub fn picture_view(picture: ImageSource) -> W {
-    let image = Image::new(picture).max_size(100_000.0, 100_000.0).radius(6.0);
-    Pressable::new(image).no_highlight().on_click(|| Msg::Wake).boxed()
 }
 
 #[cfg(test)]
@@ -578,17 +512,17 @@ mod tests {
         }
     }
 
-    fn laid_out(row: &Row, width: i32, density: Density) -> (W, Size) {
+    fn laid_out(row: &Row, width: i32) -> (W, Size) {
         // FixedFonts: 7 px per character, 20 px lines at 14 px.
         let (fonts, theme) = (FixedFonts, Theme::light());
         let mut cx = LayoutCx { fonts: &fonts, theme: &theme };
-        let mut widget = message_row(row, &Pictures::default(), &Avatars::default(), density);
+        let mut widget = message_row(row, &Pictures::default(), &Avatars::default());
         let size = widget.layout(&mut cx, Constraints::loose(Size::new(width, 10_000)));
         (widget, size)
     }
 
     fn height(message: MessageRow, width: i32) -> i32 {
-        laid_out(&Row::Message(message), width, Density::Comfortable).1.h
+        laid_out(&Row::Message(message), width).1.h
     }
 
     #[test]
@@ -621,20 +555,11 @@ mod tests {
     #[test]
     fn a_long_message_wraps_to_the_width_rule_and_rewraps_when_the_pane_changes() {
         let row = Row::Message(message(&"word ".repeat(400), RunPosition::Middle, None));
-        let h = |pane| laid_out(&row, pane, Density::Comfortable).1.h;
+        let h = |pane| laid_out(&row, pane).1.h;
         // The height is a function of the width alone, and narrower means taller.
         assert_eq!(h(900), h(900));
         assert!(h(420) > h(600) && h(600) > h(900));
         // Above the cap the bubble no longer widens.
         assert_eq!(h(1400), h(2000));
-    }
-
-    #[test]
-    fn compact_lines_are_flat_and_short() {
-        let row = Row::Message(message("ok", RunPosition::Middle, None));
-        let flat = laid_out(&row, 600, Density::Compact).1.h;
-        let bubble = laid_out(&row, 600, Density::Comfortable).1.h;
-        assert!(flat < bubble, "{flat} < {bubble}");
-        assert_eq!(flat, 22);
     }
 }

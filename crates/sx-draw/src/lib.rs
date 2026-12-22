@@ -48,5 +48,5 @@ pub use image::{
     base64_decode, decode_data_uri, decode_image, encode_png, fit_size, hash_bytes, image_size, write_png, Bitmap,
     Fit, ImageCache, ImageKey,
 };
-pub use text::{Align, Caret, LineInfo, Span, StyledText, TextLayout, TextOptions, TextStyle};
-pub use theme::{Color, Theme};
+pub use text::{cell_count, cell_width, Align, Caret, LineInfo, Span, StyledText, TextLayout, TextOptions, TextStyle};
+pub use theme::{Color, Look, Theme};

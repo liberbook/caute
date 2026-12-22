@@ -1,24 +1,36 @@
 //! Views: functions from view models to widgets. Nothing here decides
 //! anything; `shell` says when a part is built again.
+//!
+//! * [`style`] - the interface styles (bubbles, normal, minimal) behind one
+//!   seam, each its own module tree.
+//! * [`layers`], [`unlock`], [`picture`] - what every style shares: the
+//!   layers over the window and the screens before the chats, restyled by
+//!   the theme of the style's look.
+//! * Here: what the shell and the styles share - the rows the lists draw
+//!   from, decoded pictures.
+//!
+//! Must not call the application, decide what is allowed, or word anything.
 
-pub mod chat_list;
-pub mod composer;
-pub mod conversation;
 pub mod layers;
-pub mod message;
-pub mod status;
+pub mod picture;
+pub mod style;
 pub mod unlock;
 
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
+use sx_domain::MessageId;
 use sx_presentation::chat_list::ChatRow;
 use sx_presentation::conversation::Row;
-use sx_ui::{column, spacer, ImageSource, Separator, Slot, Widget, WidgetExt};
+use sx_presentation::KeyMode;
+use sx_ui::{spacer, ImageSource, Slot, Widget, WidgetExt};
 
-use crate::msg::{Msg, CONVERSATION, PANES, SCREEN, STATUS};
-use crate::widgets::{PaneState, Panes};
+use crate::msg::{Msg, SCREEN};
+use crate::widgets::PaneState;
+
+/// Decoded-on-demand previews of the pictures in the open conversation.
+pub type Pictures = Rc<RefCell<HashMap<MessageId, ImageSource>>>;
 
 /// Any widget of this program.
 pub type W = Box<dyn Widget<Msg>>;
@@ -36,11 +48,11 @@ pub fn boxed(widget: W) -> Slot<Msg> {
 pub struct Shared {
     pub chats: Rc<RefCell<Vec<ChatRow>>>,
     pub rows: Rc<RefCell<Vec<Row>>>,
-    pub pictures: message::Pictures,
+    pub pictures: Pictures,
     pub panes: Rc<PaneState>,
     pub avatars: Rc<Avatars>,
-    /// How the conversation's rows are laid out (a setting).
-    pub density: Rc<Cell<sx_presentation::Density>>,
+    /// The key mode: rows that mark the keys of their actions read it.
+    pub keys: Rc<Cell<KeyMode>>,
 }
 
 /// The pictures of contacts and groups, decoded from their `data:` URIs
@@ -87,17 +99,4 @@ impl Avatars {
 /// The root of every screen: a slot the shell puts the current screen in.
 pub fn root() -> W {
     Slot::new(spacer::<Msg>()).with_id(SCREEN).boxed()
-}
-
-/// Chat list, conversation and status bar. `divider` is the width of the
-/// chat list in logical pixels.
-pub fn main_screen(shared: &Shared, divider: f32) -> W {
-    let conversation = Slot::new(spacer::<Msg>()).with_id(CONVERSATION);
-    let panes = Panes::new(chat_list::pane(&shared.chats, &shared.avatars), conversation, divider, Rc::clone(&shared.panes), Msg::Divider)
-        .with_id(PANES);
-    column()
-        .flex(1, panes)
-        .child(Separator::horizontal())
-        .child(Slot::new(spacer::<Msg>()).with_id(STATUS))
-        .boxed()
 }

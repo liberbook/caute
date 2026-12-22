@@ -3,7 +3,7 @@
 
 use std::rc::Rc;
 
-use sx_presentation::conversation::{ConversationView, Row, SearchView};
+use sx_presentation::conversation::{ConversationView, SearchView};
 use sx_presentation::{Focus, Intent, MessageAction};
 use sx_ui::draw::Align;
 use sx_ui::{
@@ -11,8 +11,8 @@ use sx_ui::{
     Stack, TextInput, VirtualList, WidgetExt,
 };
 
-use super::message::{message_row, Pictures};
-use super::{Avatars, Shared, W};
+use super::message::message_row;
+use crate::view::{Avatars, Shared, W};
 use crate::msg::{FieldId, Msg, BARS, CHAT_SEARCH, COMPOSER_SLOT, EMPTY, HEADER, JUMP, MESSAGES};
 use crate::widgets::{NarrowOnly, PaneState, Watch};
 
@@ -99,9 +99,9 @@ pub fn empty(text: &str) -> W {
 /// the ids of its parts.
 pub fn pane(shared: &Shared) -> W {
     let (for_list, for_pictures) = (Rc::clone(&shared.rows), Rc::clone(&shared.pictures));
-    let (avatars, density) = (Rc::clone(&shared.avatars), Rc::clone(&shared.density));
+    let avatars = Rc::clone(&shared.avatars);
     let list = VirtualList::new(shared.rows.borrow().len(), move |index| match for_list.borrow().get(index) {
-        Some(row) => message_row(row, &for_pictures, &avatars, density.get()),
+        Some(row) => message_row(row, &for_pictures, &avatars),
         None => spacer::<Msg>().boxed(),
     })
     .chat()

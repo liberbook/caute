@@ -73,6 +73,12 @@ pub enum Paint {
     Danger,
     Success,
     Code,
+    /// The faint band behind a current line ([`Theme::band`]).
+    Band,
+    /// One-pixel rules ([`Theme::rule`]).
+    Rule,
+    /// One of the theme's colours for telling people apart, by index (wraps).
+    Person(u8),
     Custom(Color),
     /// One colour in the light theme, another in the dark one.
     Themed { light: Color, dark: Color },
@@ -87,6 +93,9 @@ impl Paint {
             Paint::SurfaceHover => theme.surface_hover,
             Paint::Text => theme.text,
             Paint::Muted => theme.muted,
+            Paint::Band => theme.band,
+            Paint::Rule => theme.rule,
+            Paint::Person(index) => theme.people[usize::from(index) % theme.people.len()],
             Paint::Accent => theme.accent,
             Paint::OnAccent => theme.on_accent,
             Paint::Link => theme.link,
@@ -583,7 +592,7 @@ impl<M: 'static> Widget<M> for Panel<M> {
 
     fn paint(&mut self, cx: &mut PaintCx<'_, '_>) {
         let rect = self.base.rect;
-        let radius = cx.theme.pxf(self.radius);
+        let radius = cx.theme.radius(self.radius);
         if let Some(color) = self.background.resolve(cx.theme) {
             cx.canvas.fill_rounded(rect, radius, color);
         }

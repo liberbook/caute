@@ -16,7 +16,7 @@ enum Key<'a> {
 
 fn key(row: &Row) -> Key<'_> {
     match row {
-        Row::Day(label) => Key::Day(label),
+        Row::Day(rule) => Key::Day(&rule.label),
         Row::Unread(_) => Key::Unread,
         Row::Message(message) => Key::Message(message.id),
     }
@@ -110,7 +110,7 @@ mod tests {
     }
 
     fn day(label: &str) -> Row {
-        Row::Day(label.to_owned())
+        Row::Day(sx_presentation::conversation::DayRule { label: label.to_owned(), short: label.to_owned(), idle: None })
     }
 
     #[test]

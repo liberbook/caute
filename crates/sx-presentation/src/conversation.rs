@@ -12,7 +12,7 @@ use sx_domain::{
 };
 
 use crate::chat_list::{icon, one_line, title, ChatIcon};
-use crate::format::{day_label, duration_label, epoch_minutes, length_label, local, size_label, ClockInfo};
+use crate::format::{day_label, duration_label, epoch_minutes, idle_label, length_label, local, short_day, short_size, size_label, ClockInfo};
 use crate::intent::{Intent, MessageAction};
 use crate::text::TextInput;
 
@@ -256,6 +256,8 @@ pub enum Media {
 pub struct FileLine {
     pub name: String,
     pub size: String,
+    /// The size in a few characters, as `ls -h` writes it: `2.3M`.
+    pub size_short: String,
     pub media: Media,
     pub incoming: bool,
     pub stage: FileStage,
@@ -410,11 +412,22 @@ pub struct MessageRow {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Row {
     /// A date between messages of different days.
-    Day(String),
+    Day(DayRule),
     /// The line above the first message that was unread when the chat was
     /// opened, with its words (`3 unread messages`).
     Unread(String),
     Message(MessageRow),
+}
+
+/// The line between the messages of two days.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DayRule {
+    /// `Today`, `Yesterday`, `21 Dec 2026`.
+    pub label: String,
+    /// The terminal manner: `Tue 22 Dec`.
+    pub short: String,
+    /// How long the chat was quiet before it, when long (`20h idle`).
+    pub idle: Option<String>,
 }
 
 /// One message found by the search.
@@ -627,10 +640,21 @@ impl ConversationVm {
         let mut previous_time = String::new();
         let mut first_unread = None;
         let contact = title(chat);
+        let mut last_minutes: Option<i64> = None;
         for message in &open.messages {
             let time = local(&message.sent_at, clock);
+            let minutes = epoch_minutes(&message.sent_at);
+            let quiet = match (last_minutes, minutes) {
+                (Some(before), Some(now)) => Some(now - before),
+                _ => None,
+            };
+            last_minutes = minutes.or(last_minutes);
             if time.date != last_day {
-                rows.push(Row::Day(day_label(&time.date, clock)));
+                rows.push(Row::Day(DayRule {
+                    label: day_label(&time.date, clock),
+                    short: short_day(&time.date, clock),
+                    idle: quiet.and_then(idle_label),
+                }));
                 last_day.clone_from(&time.date);
                 previous = None;
             }
@@ -753,6 +777,7 @@ fn file_line(file: &FileTransfer, content: &Content) -> FileLine {
     FileLine {
         name: file.name.clone(),
         size: size_label(file.size),
+        size_short: short_size(file.size),
         media: match content {
             Content::Image { .. } => Media::Image,
             Content::Video { seconds, .. } => Media::Video { length: length_label(*seconds) },
@@ -950,7 +975,7 @@ mod run_tests {
         // Provisional marks: Single starts a run, Middle continues one.
         let marks = [Single, Middle, Middle, Single, Single, Middle];
         let mut rows: Vec<Row> = marks.iter().map(|run| Row::Message(MessageRow { run: *run, ..base.clone() })).collect();
-        rows.insert(4, Row::Day("Tue".to_owned()));
+        rows.insert(4, Row::Day(DayRule { label: "Tue".to_owned(), short: "Tue".to_owned(), idle: None }));
         close_runs(&mut rows);
         let got: Vec<_> = rows.iter().filter_map(|row| match row { Row::Message(m) => Some(m.run), _ => None }).collect();
         assert_eq!(got, [First, Middle, Last, Single, First, Last]);
