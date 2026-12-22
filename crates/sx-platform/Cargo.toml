@@ -1,0 +1,18 @@
+[package]
+name = "sx-platform"
+description = "Linux adapters: paths, classic settings, own preferences, instance lock, notifications, opener, clipboard"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+sx-domain.workspace = true
+sx-application.workspace = true
+# Notifications over the session bus.
+sx-dbus.workspace = true
+
+[dev-dependencies]
+sx-dbus = { workspace = true, features = ["testing"] }
+
+[lints]
+workspace = true

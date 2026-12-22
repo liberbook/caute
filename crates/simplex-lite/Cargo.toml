@@ -1,0 +1,31 @@
+[package]
+name = "simplex-lite"
+description = "Window front end of the lightweight SimpleX Chat client"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "simplex-lite"
+path = "src/main.rs"
+
+[dependencies]
+sx-domain.workspace = true
+sx-application.workspace = true
+sx-presentation.workspace = true
+sx-wiring.workspace = true
+sx-ui.workspace = true
+sx-tray.workspace = true
+
+[dev-dependencies]
+# The tests drive the shell on the in-memory backend.
+sx-application = { workspace = true, features = ["testing"] }
+
+[features]
+# `--demo` (and `--render`/`--bench`, which draw the demo data): the
+# in-memory backend and its seed data. Off by default so release builds do
+# not carry them; `cargo build --features demo` for screenshots and trying.
+demo = ["sx-application/testing"]
+
+[lints]
+workspace = true

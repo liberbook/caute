@@ -1,0 +1,15 @@
+[package]
+name = "sx-ui"
+description = "A small retained widget toolkit drawn with sx-draw: layout, virtual list, text editing, overlays, window host"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+sx-draw.workspace = true
+winit.workspace = true
+softbuffer.workspace = true
+arboard.workspace = true
+
+[lints]
+workspace = true

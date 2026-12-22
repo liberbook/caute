@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=SimpleX Lite
+GenericName=Private messenger
+Comment=A light client for SimpleX Chat
+Exec=simplex-lite
+Icon=simplex-lite
+Terminal=false
+Categories=Network;InstantMessaging;Chat;
+Keywords=chat;messenger;simplex;privacy;
+StartupNotify=true
+StartupWMClass=simplex-lite

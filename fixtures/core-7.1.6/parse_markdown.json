@@ -1,0 +1,1 @@
+{"formattedText":[{"text":"hello "},{"format":{"type":"bold","singleStar":true},"text":"bold"},{"text":" "},{"format":{"type":"italic"},"text":"italic"},{"text":" "},{"format":{"type":"snippet"},"text":"code"},{"text":" "},{"format":{"type":"mention","memberName":"alice"},"text":"@alice"},{"text":" "},{"format":{"type":"secret"},"text":"secret"}]}

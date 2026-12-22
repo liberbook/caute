@@ -1,0 +1,16 @@
+[package]
+name = "sx-presentation"
+description = "View models and intents shared by every front end. No terminal, no pixels"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+sx-domain.workspace = true
+sx-application.workspace = true
+
+[dev-dependencies]
+sx-application = { workspace = true, features = ["testing"] }
+
+[lints]
+workspace = true

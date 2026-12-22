@@ -1,0 +1,22 @@
+[package]
+name = "sx-gateway"
+description = "Implements the application's ports on the SimpleX chat core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+sx-domain.workspace = true
+sx-application.workspace = true
+sx-wire.workspace = true
+sx-ffi.workspace = true
+serde_json.workspace = true
+# Decoding and scaling of pictures for message previews; the JPEG encoder is part of its `jpeg` feature.
+image.workspace = true
+
+[dev-dependencies]
+# The in-memory platform ports, so the end-to-end test can run whole use cases on the real core.
+sx-application = { workspace = true, features = ["testing"] }
+
+[lints]
+workspace = true

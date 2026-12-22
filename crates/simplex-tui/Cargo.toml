@@ -1,0 +1,31 @@
+[package]
+name = "simplex-tui"
+description = "Terminal front end of the lightweight SimpleX Chat client"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "simplex-tui"
+path = "src/main.rs"
+
+[dependencies]
+sx-domain.workspace = true
+sx-application.workspace = true
+sx-presentation.workspace = true
+sx-wiring.workspace = true
+ratatui.workspace = true
+crossterm.workspace = true
+unicode-width.workspace = true
+
+[dev-dependencies]
+# The tests drive the interface on the in-memory backend.
+sx-application = { workspace = true, features = ["testing"] }
+
+[features]
+# `--demo`: the in-memory backend and its seed data. Off by default so
+# release builds do not carry them.
+demo = ["sx-application/testing"]
+
+[lints]
+workspace = true

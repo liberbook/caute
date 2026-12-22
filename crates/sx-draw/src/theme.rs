@@ -1,0 +1,212 @@
+//! Colours and themes as plain data.
+
+/// An opaque sRGB colour.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct Color(pub u8, pub u8, pub u8);
+
+impl Color {
+    pub const BLACK: Color = Color(0, 0, 0);
+    pub const WHITE: Color = Color(255, 255, 255);
+
+    /// From `0xRRGGBB`.
+    pub const fn hex(rgb: u32) -> Color {
+        Color((rgb >> 16) as u8, (rgb >> 8) as u8, rgb as u8)
+    }
+
+    /// Pack as `0x00RRGGBB`, the pixel format of the canvas.
+    pub const fn to_pixel(self) -> u32 {
+        ((self.0 as u32) << 16) | ((self.1 as u32) << 8) | self.2 as u32
+    }
+
+    /// Linear blend towards `other`; `amount` 0 keeps `self`, 255 gives `other`.
+    pub const fn mix(self, other: Color, amount: u8) -> Color {
+        const fn channel(a: u8, b: u8, t: u8) -> u8 {
+            ((a as u32 * (255 - t as u32) + b as u32 * t as u32 + 127) / 255) as u8
+        }
+        Color(
+            channel(self.0, other.0, amount),
+            channel(self.1, other.1, amount),
+            channel(self.2, other.2, amount),
+        )
+    }
+
+    /// Perceived brightness, 0..=255.
+    pub const fn luma(self) -> u8 {
+        ((self.0 as u32 * 54 + self.1 as u32 * 183 + self.2 as u32 * 19) / 256) as u8
+    }
+}
+
+/// The colours and sizes of the interface.
+///
+/// Sizes that widgets use are in logical pixels; [`Theme::px`] converts
+/// them with the display's scale factor, so one number scales everything.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Theme {
+    pub dark: bool,
+    /// Physical pixels per logical pixel (1.0 on ordinary displays).
+    pub scale: f32,
+    /// Size of ordinary interface text, in logical pixels.
+    pub font_size: f32,
+    /// Window background (the conversation area).
+    pub background: Color,
+    /// Panels, bars, menus, dialogs, input fields.
+    pub surface: Color,
+    /// A surface under the pointer or otherwise raised.
+    pub surface_hover: Color,
+    pub text: Color,
+    /// Secondary text: times, previews, placeholders.
+    pub muted: Color,
+    pub accent: Color,
+    /// Text and icons on top of `accent`.
+    pub on_accent: Color,
+    pub link: Color,
+    pub bubble_sent: Color,
+    pub bubble_received: Color,
+    /// Background of selected text and of the selected row in a list.
+    pub selection: Color,
+    pub border: Color,
+    pub danger: Color,
+    pub success: Color,
+    /// Background of inline code and code blocks.
+    pub code_background: Color,
+    /// Drawn translucently over the window under a modal dialog.
+    pub scrim: Color,
+}
+
+impl Theme {
+    pub fn light() -> Theme {
+        Theme {
+            dark: false,
+            scale: 1.0,
+            font_size: 14.0,
+            background: Color::hex(0xFFFFFF),
+            surface: Color::hex(0xF4F5F7),
+            surface_hover: Color::hex(0xE6E9EE),
+            text: Color::hex(0x1B1D21),
+            // 4.5:1 or more (WCAG AA, small text) on the background, surfaces and both bubbles.
+            muted: Color::hex(0x5F6672),
+            accent: Color::hex(0x0A6CFF),
+            on_accent: Color::hex(0xFFFFFF),
+            link: Color::hex(0x0B5ED7),
+            bubble_sent: Color::hex(0xD9ECFF),
+            bubble_received: Color::hex(0xEEF0F3),
+            selection: Color::hex(0xB5D2FB),
+            border: Color::hex(0xD5D9DF),
+            danger: Color::hex(0xD23B3B),
+            success: Color::hex(0x2E9D57),
+            code_background: Color::hex(0xE4E7EC),
+            scrim: Color::hex(0x000000),
+        }
+    }
+
+    pub fn dark() -> Theme {
+        Theme {
+            dark: true,
+            scale: 1.0,
+            font_size: 14.0,
+            background: Color::hex(0x16181C),
+            surface: Color::hex(0x1F2227),
+            surface_hover: Color::hex(0x2B2F36),
+            text: Color::hex(0xE3E5E8),
+            // 4.5:1 or more (WCAG AA, small text) on the background, surfaces and both bubbles.
+            muted: Color::hex(0xA0A7B2),
+            accent: Color::hex(0x3D8BFF),
+            on_accent: Color::hex(0xFFFFFF),
+            link: Color::hex(0x7FB4F8),
+            bubble_sent: Color::hex(0x1E3A5F),
+            bubble_received: Color::hex(0x282C33),
+            selection: Color::hex(0x2F4F7C),
+            border: Color::hex(0x353A42),
+            danger: Color::hex(0xEF6464),
+            success: Color::hex(0x4CC27A),
+            code_background: Color::hex(0x30353D),
+            scrim: Color::hex(0x000000),
+        }
+    }
+
+    pub fn with_scale(mut self, scale: f32) -> Theme {
+        self.scale = if scale.is_finite() { scale.clamp(0.5, 8.0) } else { 1.0 };
+        self
+    }
+
+    /// Logical pixels to physical pixels, rounded; never 0 for a positive size.
+    pub fn px(&self, logical: f32) -> i32 {
+        let scaled = (logical * self.scale).round() as i32;
+        if logical > 0.0 {
+            scaled.max(1)
+        } else {
+            scaled
+        }
+    }
+
+    /// Logical to physical without rounding (font sizes).
+    pub fn pxf(&self, logical: f32) -> f32 {
+        logical * self.scale
+    }
+
+    /// Size of ordinary text in physical pixels.
+    pub fn text_px(&self) -> f32 {
+        self.font_size * self.scale
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn colours_and_scale() {
+        assert_eq!(Color::hex(0x123456), Color(0x12, 0x34, 0x56));
+        assert_eq!(Color(1, 2, 3).to_pixel(), 0x010203);
+        assert_eq!(Color::BLACK.mix(Color::WHITE, 255), Color::WHITE);
+        assert_eq!(Color::BLACK.mix(Color::WHITE, 0), Color::BLACK);
+        let theme = Theme::light().with_scale(2.0);
+        assert_eq!(theme.px(10.0), 20);
+        assert_eq!(Theme::light().with_scale(0.5).px(1.0), 1, "hairlines never vanish");
+        assert_eq!(theme.text_px(), 28.0);
+        // Text must contrast with every surface it is drawn on.
+        for theme in [Theme::light(), Theme::dark()] {
+            for surface in [theme.background, theme.surface, theme.bubble_sent, theme.bubble_received] {
+                let contrast = i32::from(theme.text.luma()) - i32::from(surface.luma());
+                assert!(contrast.abs() > 120, "{theme:?}");
+            }
+        }
+    }
+
+    fn luminance(color: Color) -> f64 {
+        let channel = |c: u8| {
+            let c = f64::from(c) / 255.0;
+            if c <= 0.039_28 { c / 12.92 } else { ((c + 0.055) / 1.055).powf(2.4) }
+        };
+        0.2126 * channel(color.0) + 0.7152 * channel(color.1) + 0.0722 * channel(color.2)
+    }
+
+    /// WCAG contrast ratio of two colours.
+    fn contrast(a: Color, b: Color) -> f64 {
+        let (a, b) = (luminance(a), luminance(b));
+        (a.max(b) + 0.05) / (a.min(b) + 0.05)
+    }
+
+    #[test]
+    fn muted_text_passes_wcag_aa_where_it_is_drawn() {
+        for theme in [Theme::light(), Theme::dark()] {
+            let on = [
+                ("sent bubble", theme.bubble_sent),
+                ("received bubble", theme.bubble_received),
+                ("background", theme.background),
+            ];
+            for (name, fill) in on {
+                let ratio = contrast(theme.muted, fill);
+                println!("dark={} muted on {name}: {ratio:.2}", theme.dark);
+                assert!(ratio >= 4.5, "muted on {name} (dark: {}): {ratio:.2}", theme.dark);
+            }
+            // The selection fill stays clearly visible, so muted text does not
+            // pass on it (light 3.7, dark 3.4): views draw the small text of
+            // a marked line in the text colour instead.
+            println!("dark={} muted on selection: {:.2}", theme.dark, contrast(theme.muted, theme.selection));
+            let ratio = contrast(theme.text, theme.selection);
+            println!("dark={} text on selection: {ratio:.2}", theme.dark);
+            assert!(ratio >= 4.5);
+        }
+    }
+}

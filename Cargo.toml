@@ -1,0 +1,55 @@
+[workspace]
+resolver = "2"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "AGPL-3.0-only"
+
+[workspace.dependencies]
+sx-domain = { path = "crates/sx-domain" }
+sx-application = { path = "crates/sx-application" }
+sx-presentation = { path = "crates/sx-presentation" }
+sx-wire = { path = "crates/sx-wire" }
+sx-gateway = { path = "crates/sx-gateway" }
+sx-platform = { path = "crates/sx-platform" }
+sx-wiring = { path = "crates/sx-wiring" }
+sx-draw = { path = "crates/sx-draw" }
+sx-ui = { path = "crates/sx-ui" }
+sx-ffi = { path = "crates/sx-ffi" }
+sx-tray = { path = "crates/sx-tray" }
+sx-dbus = { path = "crates/sx-dbus" }
+
+libloading = "0.8"
+libc = "0.2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+ratatui = "0.29"
+crossterm = "0.28"
+unicode-width = "0.2"
+winit = "0.30"
+softbuffer = "0.4"
+ab_glyph = "0.2"
+# Already in the tree under ab_glyph; named here only to read the emoji font's ligature table
+# (flags, families, skin tones), which ab_glyph does not expose.
+ttf-parser = { version = "0.25", default-features = false, features = ["std", "opentype-layout"] }
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "gif", "webp"] }
+arboard = { version = "3", default-features = false }
+# Grapheme clusters for caret movement and text layout (sx-draw); no dependencies of its own.
+unicode-segmentation = "1"
+
+# `unsafe` is allowed in sx-ffi only, which has its own lint table.
+[workspace.lints.rust]
+unsafe_code = "forbid"
+missing_debug_implementations = "warn"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = true
+panic = "abort"

@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <title>Rust chat client tray icon: hash rotated 45 degrees, four grey bars</title>
+  <g transform="rotate(45 512 512)" shape-rendering="geometricPrecision">
+    <rect x="292.0" y="52" width="140" height="920" fill="#000000"/>
+    <rect x="592.0" y="52" width="140" height="920" fill="#8a8a8a"/>
+    <rect x="52" y="292.0" width="920" height="140" fill="#c4c4c4"/>
+    <rect x="52" y="592.0" width="920" height="140" fill="#505050"/>
+    <!-- over-under weave: these two crossings put the first pair of bars back on top -->
+    <rect x="292.0" y="292.0" width="140" height="140" fill="#000000"/>
+    <rect x="592.0" y="592.0" width="140" height="140" fill="#8a8a8a"/>
+  </g>
+</svg>
