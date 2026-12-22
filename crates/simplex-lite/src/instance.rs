@@ -32,6 +32,22 @@ const READ_TIMEOUT: Duration = Duration::from_secs(2);
 /// How long a start waits for another start to finish claiming.
 const LOCK_WAIT: Duration = Duration::from_secs(5);
 
+/// Who is who on this system, given by `main.rs` (the only place that may
+/// name the infrastructure crates that ask the kernel).
+#[derive(Clone, Copy)]
+pub struct Users {
+    /// The user this program runs as.
+    pub own_uid: u32,
+    /// The user at the other end of a local socket.
+    pub peer_uid: fn(&UnixStream) -> io::Result<u32>,
+}
+
+impl std::fmt::Debug for Users {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Users").field("own_uid", &self.own_uid).finish_non_exhaustive()
+    }
+}
+
 /// What a start found.
 #[derive(Debug)]
 pub enum Claim {
@@ -46,6 +62,7 @@ pub enum Claim {
 pub struct Listener {
     socket: UnixListener,
     path: PathBuf,
+    users: Users,
     /// The socket file this listener made, so dropping it never removes
     /// another copy's socket that replaced it.
     made: (u64, u64),
@@ -90,13 +107,13 @@ impl Drop for Turn {
 }
 
 /// Asks a running copy to show itself, or starts listening.
-pub fn claim(path: &Path) -> io::Result<Claim> {
+pub fn claim(path: &Path, users: Users) -> io::Result<Claim> {
     let _turn = Turn::take(path)?;
     match UnixStream::connect(path) {
         Ok(mut stream) => {
             // A socket in a private folder is ours; checked anyway, so a
             // foreign program is never told anything.
-            if sx_wiring::peer_uid(&stream)? != sx_wiring::own_uid() {
+            if (users.peer_uid)(&stream)? != users.own_uid {
                 return Err(io::Error::new(io::ErrorKind::PermissionDenied, "the instance socket belongs to another user"));
             }
             stream.set_write_timeout(Some(READ_TIMEOUT))?;
@@ -109,7 +126,7 @@ pub fn claim(path: &Path) -> io::Result<Claim> {
         // a socket of this user is replaced.
         Err(e) if e.kind() == io::ErrorKind::ConnectionRefused => {
             let meta = std::fs::symlink_metadata(path)?;
-            if !meta.file_type().is_socket() || meta.uid() != sx_wiring::own_uid() {
+            if !meta.file_type().is_socket() || meta.uid() != users.own_uid {
                 return Err(io::Error::new(io::ErrorKind::AlreadyExists, "something that is not our socket is in its place"));
             }
             std::fs::remove_file(path)?;
@@ -119,12 +136,12 @@ pub fn claim(path: &Path) -> io::Result<Claim> {
     }
     let socket = UnixListener::bind(path)?;
     let meta = std::fs::symlink_metadata(path)?;
-    Ok(Claim::First(Listener { socket, path: path.to_owned(), made: (meta.dev(), meta.ino()) }))
+    Ok(Claim::First(Listener { socket, path: path.to_owned(), users, made: (meta.dev(), meta.ino()) }))
 }
 
 /// Whether `stream` carries a `show` from this user.
-fn is_show_request(stream: &mut UnixStream) -> bool {
-    if !sx_wiring::peer_uid(stream).is_ok_and(|uid| uid == sx_wiring::own_uid()) {
+fn is_show_request(stream: &mut UnixStream, users: Users) -> bool {
+    if !(users.peer_uid)(stream).is_ok_and(|uid| uid == users.own_uid) {
         return false;
     }
     if stream.set_read_timeout(Some(READ_TIMEOUT)).is_err() {
@@ -160,7 +177,7 @@ impl Listener {
         std::thread::Builder::new().name("instance".to_owned()).spawn(move || {
             for stream in self.socket.incoming() {
                 let Ok(mut stream) = stream else { continue };
-                if is_show_request(&mut stream) && !show() {
+                if is_show_request(&mut stream, self.users) && !show() {
                     break;
                 }
             }
@@ -205,21 +222,21 @@ impl Drop for SocketFile {
 /// The folder for the socket: `$XDG_RUNTIME_DIR`, else a private folder in
 /// this program's state folder; `None` when neither is safe to use (the
 /// feature is then off: every start is a first start).
-pub fn runtime_dir(env: impl Fn(&str) -> Option<String>) -> Option<PathBuf> {
+pub fn runtime_dir(env: impl Fn(&str) -> Option<String>, own_uid: u32) -> Option<PathBuf> {
     let set = |name: &str| env(name).filter(|dir| dir.starts_with('/'));
     if let Some(dir) = set("XDG_RUNTIME_DIR") {
         let dir = PathBuf::from(dir);
-        return is_private(&dir).then_some(dir);
+        return is_private(&dir, own_uid).then_some(dir);
     }
     let state = match set("XDG_STATE_HOME") {
         Some(state) => PathBuf::from(state),
         None => PathBuf::from(set("HOME")?).join(".local/state"),
     };
-    private_dir(&state.join("simplex-lite").join("run"))
+    private_dir(&state.join("simplex-lite").join("run"), own_uid)
 }
 
 /// Makes `dir` (mode 0700; parents with the usual mode) and checks it.
-fn private_dir(dir: &Path) -> Option<PathBuf> {
+fn private_dir(dir: &Path, own_uid: u32) -> Option<PathBuf> {
     if let Some(parent) = dir.parent() {
         DirBuilder::new().recursive(true).create(parent).ok()?;
     }
@@ -228,13 +245,13 @@ fn private_dir(dir: &Path) -> Option<PathBuf> {
         Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {}
         Err(_) => return None,
     }
-    is_private(dir).then(|| dir.to_owned())
+    is_private(dir, own_uid).then(|| dir.to_owned())
 }
 
 /// A real folder (not a link), owned by this user, closed to everyone else.
-fn is_private(dir: &Path) -> bool {
+fn is_private(dir: &Path, own_uid: u32) -> bool {
     std::fs::symlink_metadata(dir)
-        .is_ok_and(|meta| meta.is_dir() && meta.uid() == sx_wiring::own_uid() && meta.mode() & 0o077 == 0)
+        .is_ok_and(|meta| meta.is_dir() && meta.uid() == own_uid && meta.mode() & 0o077 == 0)
 }
 
 /// The data folder as the core will use it, as the key of the socket.
@@ -255,6 +272,21 @@ mod tests {
     use std::os::unix::fs::PermissionsExt;
     use std::sync::mpsc;
 
+    /// This process's user, read from `/proc` so the tests need no kernel
+    /// calls of their own.
+    fn self_uid() -> u32 {
+        std::fs::metadata("/proc/self").unwrap().uid()
+    }
+
+    /// Every peer of these tests is this process.
+    fn users() -> Users {
+        Users { own_uid: self_uid(), peer_uid: |_| Ok(self_uid()) }
+    }
+
+    fn runtime_dir_for(env: impl Fn(&str) -> Option<String>) -> Option<PathBuf> {
+        runtime_dir(env, self_uid())
+    }
+
     fn scratch(name: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!("simplex-lite-instance-{}-{name}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
@@ -265,19 +297,19 @@ mod tests {
     #[test]
     fn a_second_start_asks_the_first_to_show_itself() {
         let path = socket_path(&scratch("show"), "/data/a");
-        let Claim::First(listener) = claim(&path).unwrap() else { panic!("nobody listens yet") };
+        let Claim::First(listener) = claim(&path, users()).unwrap() else { panic!("nobody listens yet") };
         let (tx, rx) = mpsc::channel();
         listener.serve(move || tx.send(()).is_ok()).unwrap();
-        assert!(matches!(claim(&path).unwrap(), Claim::Shown));
+        assert!(matches!(claim(&path, users()).unwrap(), Claim::Shown));
         rx.recv_timeout(Duration::from_secs(5)).expect("the first copy heard it");
-        assert!(matches!(claim(&path).unwrap(), Claim::Shown));
+        assert!(matches!(claim(&path, users()).unwrap(), Claim::Shown));
         rx.recv_timeout(Duration::from_secs(5)).unwrap();
     }
 
     #[test]
     fn only_the_exact_word_is_heard() {
         let path = socket_path(&scratch("words"), "/data/w");
-        let Claim::First(listener) = claim(&path).unwrap() else { panic!() };
+        let Claim::First(listener) = claim(&path, users()).unwrap() else { panic!() };
         let (tx, rx) = mpsc::channel();
         listener.serve(move || tx.send(()).is_ok()).unwrap();
         for wrong in [&b"show\nshow\n"[..], b"shoW\n", b"sh", b"", &[b'x'; 4096]] {
@@ -301,7 +333,7 @@ mod tests {
         // Bound and closed without removing the file: nobody accepts on it.
         drop(UnixListener::bind(&path).unwrap());
         assert!(path.exists());
-        let Claim::First(listener) = claim(&path).unwrap() else { panic!("a dead socket is not a copy") };
+        let Claim::First(listener) = claim(&path, users()).unwrap() else { panic!("a dead socket is not a copy") };
         drop(listener);
         assert!(!path.exists(), "the socket goes with the listener");
     }
@@ -310,16 +342,16 @@ mod tests {
     fn a_file_that_is_not_a_socket_is_left_alone() {
         let path = socket_path(&scratch("file"), "/data/c");
         std::fs::write(&path, "mine").unwrap();
-        assert!(claim(&path).is_err());
+        assert!(claim(&path, users()).is_err());
         assert_eq!(std::fs::read_to_string(&path).unwrap(), "mine");
     }
 
     #[test]
     fn a_listener_does_not_remove_a_socket_that_replaced_it() {
         let path = socket_path(&scratch("replaced"), "/data/d");
-        let Claim::First(old) = claim(&path).unwrap() else { panic!() };
+        let Claim::First(old) = claim(&path, users()).unwrap() else { panic!() };
         std::fs::remove_file(&path).unwrap();
-        let Claim::First(new) = claim(&path).unwrap() else { panic!() };
+        let Claim::First(new) = claim(&path, users()).unwrap() else { panic!() };
         drop(old);
         assert!(path.exists(), "the newer socket stays");
         drop(new);
@@ -333,7 +365,7 @@ mod tests {
         let starts: Vec<_> = (0..8)
             .map(|_| {
                 let (path, tx) = (path.clone(), tx.clone());
-                std::thread::spawn(move || match claim(&path).unwrap() {
+                std::thread::spawn(move || match claim(&path, users()).unwrap() {
                     Claim::First(listener) => {
                         let tx = tx.clone();
                         listener.serve(move || tx.send(()).is_ok()).unwrap();
@@ -361,24 +393,24 @@ mod tests {
             }
         };
         // No runtime folder: one is made in the state folder, mode 0700.
-        let made = runtime_dir(env_with(None, base.join("home"))).unwrap();
+        let made = runtime_dir_for(env_with(None, base.join("home"))).unwrap();
         assert_eq!(made, base.join("home/.local/state/simplex-lite/run"));
         assert_eq!(std::fs::metadata(&made).unwrap().mode() & 0o777, 0o700);
         // Opened to others since: refused, not repaired.
         std::fs::set_permissions(&made, std::fs::Permissions::from_mode(0o755)).unwrap();
-        assert_eq!(runtime_dir(env_with(None, base.join("home"))), None);
+        assert_eq!(runtime_dir_for(env_with(None, base.join("home"))), None);
         // A runtime folder open to others, or a relative one, is not used either.
         let open = base.join("open");
         std::fs::create_dir(&open).unwrap();
         std::fs::set_permissions(&open, std::fs::Permissions::from_mode(0o777)).unwrap();
-        assert_eq!(runtime_dir(env_with(Some(open), base.join("home"))), None);
-        assert_eq!(runtime_dir(env_with(Some(base.clone()), base.join("home"))), Some(base.clone()));
+        assert_eq!(runtime_dir_for(env_with(Some(open), base.join("home"))), None);
+        assert_eq!(runtime_dir_for(env_with(Some(base.clone()), base.join("home"))), Some(base.clone()));
         let relative = |name: &str| (name == "XDG_RUNTIME_DIR" || name == "HOME").then(|| "rel".to_owned());
-        assert_eq!(runtime_dir(relative), None);
+        assert_eq!(runtime_dir_for(relative), None);
         // A link to a private folder is not a private folder.
         let link = base.join("link");
         std::os::unix::fs::symlink(&base, &link).unwrap();
-        assert_eq!(runtime_dir(env_with(Some(link), base.join("home"))), None);
+        assert_eq!(runtime_dir_for(env_with(Some(link), base.join("home"))), None);
     }
 
     #[test]

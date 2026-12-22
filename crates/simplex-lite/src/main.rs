@@ -471,7 +471,8 @@ fn run(args: Args, started: Instant, output: &CoreOutput) -> ExitCode {
         let env = |name: &str| std::env::var(name).ok();
         let key = if args.demo { "demo".to_owned() } else { instance::data_key(args.data_dir.as_deref(), env) };
         // No private folder for the socket: every start is a first start.
-        let claimed = instance::runtime_dir(env).map(|dir| instance::claim(&instance::socket_path(&dir, &key)));
+        let users = instance::Users { own_uid: sx_wiring::own_uid(), peer_uid: sx_wiring::peer_uid };
+        let claimed = instance::runtime_dir(env, users.own_uid).map(|dir| instance::claim(&instance::socket_path(&dir, &key), users));
         match claimed.unwrap_or_else(|| Err(std::io::Error::other("no private folder for it"))) {
             Ok(instance::Claim::Shown) => {
                 print(output, "simplex-lite: already running on this data; its window was shown");
