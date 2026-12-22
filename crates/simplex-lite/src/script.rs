@@ -55,7 +55,7 @@ pub const SHOWABLE: &[&str] = &[
     "new-chat", "connect", "address", "new-group", "chat-info", "chat-menu", "message-menu", "message-info", "forward",
     "react", "reply", "select", "receive", "search", "attach", "timer", "settings", "profiles", "tags", "menu", "help",
     "chat-list", "quit", "reports", "network", "servers", "database", "delete-database", "delete-profile", "privacy",
-    "picture", "link",
+    "picture", "link", "current",
 ];
 
 /// Where the script's complaints go: the terminal the program was started
@@ -391,6 +391,10 @@ fn show(presenter: &mut Presenter, what: &str) -> Result<(), String> {
                 }
                 None => return Ok(()),
             }
+        }
+        "current" => {
+            select_newest(presenter);
+            return Ok(());
         }
         "message-menu" | "message-info" | "forward" | "react" | "reply" | "select" => {
             select_newest(presenter);
