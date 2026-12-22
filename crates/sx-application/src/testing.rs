@@ -453,6 +453,7 @@ impl FakeBackend {
         let now = world.seconds();
         seed::fill(&mut world, now);
         seed::standard_conversation(&mut world, now);
+        seed::reading_group(&mut world, now);
         world.passphrase = "demo".into();
         world.step = Duration::from_millis(700);
         Self::from_world(world)

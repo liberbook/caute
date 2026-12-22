@@ -450,3 +450,62 @@ pub(crate) fn standard_conversation(world: &mut World, now: i64) {
     }
     world.members.insert(GroupId(9), members);
 }
+
+/// The designs' sample conversation (docs/design/*-chat-concept.html): the
+/// group "reading-group" of 34 members, a day with two files and a quoted
+/// reply, then the next day after 20 hours of quiet with an offered file
+/// and two unread messages. Relative to `now` so it is the newest chat and
+/// its second day is today. Only in the demo.
+pub(crate) fn reading_group(world: &mut World, now: i64) {
+    let group = ChatRef::Group(GroupId(77));
+    let members = vec![
+        member(771, "anna", Role::Owner, MemberStatus::Active),
+        member(772, "mira", Role::Member, MemberStatus::Active),
+    ];
+    world.add_chat(ids::ALICE, group, ChatKind::Group { my_role: Role::Member, member: true, invited: false, members: 34 }, "reading-group");
+    world.groups.insert(GroupId(77), GroupDetails { display_name: "reading-group".to_owned(), ..GroupDetails::default() });
+    // Minutes before `now`: mira's message 4 minutes ago (10:31 in the
+    // mock-up), the first day's last message 20 h 9 min before it (14:22),
+    // anna 78 minutes before that (13:04).
+    const MIRA: i64 = 4;
+    const ME: i64 = MIRA + 20 * 60 + 9;
+    const ANNA: i64 = ME + 78;
+    let audiobook = file(world, "critique-of-pure-reason-audiobook.rar", 188 * 1024 * 1024, TransferDirection::Receiving, TransferState::Complete);
+    let anna_file = say(world, now, group, from(&members[0]), "", ANNA);
+    amend(world, group, |m| {
+        m.content = Content::File;
+        m.file = Some(audiobook);
+    });
+    say(world, now, group, from(&members[0]), "Audiobook version, for anyone who prefers listening.", ANNA);
+    say(
+        world,
+        now,
+        group,
+        Sender::Me,
+        "I grabbed it too. Lately I re-encode audiobooks to Opus at 32 kbps: the loss is barely audible and it takes a quarter of the space.",
+        ME,
+    );
+    amend(world, group, |m| {
+        m.quote = Some(Quote { message: Some(anna_file.id), author: "anna".to_owned(), text: "critique-of-pure-reason-audiobook.rar".to_owned() });
+        m.delivery = Delivery::Delivered;
+    });
+    let opus = file(world, "critique-opus.zip", 345 * 1024 * 1024, TransferDirection::Sending, TransferState::Complete);
+    say(world, now, group, Sender::Me, "", ME);
+    amend(world, group, |m| {
+        m.content = Content::File;
+        m.file = Some(opus);
+        m.delivery = Delivery::Delivered;
+    });
+    say(world, now, group, from(&members[1]), "*Next session*: Sunday 27 December, 12:00", MIRA);
+    amend(world, group, |m| m.delivery = Delivery::Unread);
+    let pdf = file(world, "kant-session-27-12.pdf", 2_411_724, TransferDirection::Receiving, TransferState::Offered);
+    say(world, now, group, from(&members[1]), "", MIRA);
+    amend(world, group, |m| {
+        m.content = Content::File;
+        m.file = Some(pdf);
+        m.delivery = Delivery::Unread;
+    });
+    say(world, now, group, Sender::Me, "Thanks, see you Sunday.", MIRA - 1);
+    amend(world, group, |m| m.delivery = Delivery::Delivered);
+    world.members.insert(GroupId(77), members);
+}
