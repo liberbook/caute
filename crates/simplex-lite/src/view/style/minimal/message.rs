@@ -14,7 +14,7 @@ use sx_ui::{column, row, CrossAlign, Image, Label, Paint, Pressable, RichSpan, R
 
 use super::file;
 use super::grid::{Col, Grid, Lines};
-use super::runs::{linked, runs, LinkTarget};
+use super::runs::{linked, runs, LinkTarget, INK};
 use crate::msg::Msg;
 use crate::view::{boxed, Pictures, W};
 
@@ -117,7 +117,7 @@ fn body(message: &MessageRow, pictures: &Pictures) -> W {
     }
     if has_text || message.file.is_none() {
         let mut links = Vec::new();
-        let mut spans = runs(&message.text, message.revealed, &message.matches, &mut links);
+        let mut spans = runs(&message.text, message.revealed, &message.matches, &INK, &mut links);
         spans.extend(marks(message));
         let text = rich(spans, links, message);
         lines = lines.child(if message.deleted.is_some() { text.color(Paint::Muted) } else { text });
