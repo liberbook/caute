@@ -8,7 +8,7 @@
 
 use sx_presentation::keymode::KeyHint;
 use sx_presentation::{Intent, StatusLine};
-use sx_ui::{Label, Paint, Pressable, RichSpan, RichText, WidgetExt};
+use sx_ui::{Label, Paint, Panel, Pressable, RichSpan, RichText, WidgetExt};
 
 use super::grid::{Col, Grid};
 use super::Status;
@@ -46,7 +46,8 @@ pub fn bar(status: &Status) -> W {
     grid = match line.mode {
         Some(mode) => {
             // Inverted, one cell of the accent on each side.
-            let mode = Grid::new().sides(1, 1).background(Paint::Accent).col(Col::Fit, Label::new(mode).size(SIZE).bold().color(Paint::OnAccent));
+            // A panel, not a nested grid: a grid takes all the width it is given.
+            let mode = Panel::new(Label::new(mode).size(SIZE).bold().color(Paint::OnAccent)).padding((7.0, 0.0)).background(Paint::Accent);
             grid.sides(0, 2).col(Col::Fit, mode)
         }
         None => grid.sides(2, 2),
