@@ -114,12 +114,13 @@ fn meta_segs(row: &MessageRow) -> Vec<Seg> {
     if let Some(timed) = &row.timed {
         segs.push((format!(" ◷{timed}"), theme::warning()));
     }
+    let glyph = row.delivery.glyph();
     match &row.delivery {
         DeliveryMark::None => {}
-        DeliveryMark::Pending => segs.push((" …".to_owned(), theme::dim())),
-        DeliveryMark::Sent => segs.push((" ✓".to_owned(), theme::dim())),
-        DeliveryMark::Delivered => segs.push((" ✓✓".to_owned(), theme::good())),
-        DeliveryMark::Failed(reason) => segs.push((format!(" ✗ {reason}"), theme::danger())),
+        DeliveryMark::Pending | DeliveryMark::Sent => segs.push((format!(" {glyph}"), theme::dim())),
+        DeliveryMark::Delivered => segs.push((format!(" {glyph}"), theme::good())),
+        // The message menu offers "Send again" (MessageAction::Retry).
+        DeliveryMark::Failed(reason) => segs.push((format!(" {glyph} {reason}"), theme::danger())),
     }
     if row.unread {
         segs.push((" •".to_owned(), theme::accent()));
@@ -132,7 +133,8 @@ fn message_block(row: &MessageRow, max: usize) -> Vec<Vec<Seg>> {
     let mut lines: Vec<Vec<Seg>> = Vec::new();
     if let Some(sender) = &row.sender {
         let style = Style::default().fg(theme::name_colour(sender)).add_modifier(Modifier::BOLD);
-        lines.push(vec![(truncate(sender, max), style)]);
+        // A name too long for the line keeps both ends, as on the grid.
+        lines.push(vec![(sx_presentation::grid::middle_cut(sender, max), style)]);
     }
     if row.forwarded {
         lines.push(vec![("↪ forwarded".to_owned(), theme::dim().add_modifier(Modifier::ITALIC))]);

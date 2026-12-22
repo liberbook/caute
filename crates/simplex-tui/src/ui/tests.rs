@@ -593,3 +593,42 @@ fn messages_are_read_as_they_are_drawn_not_as_they_are_loaded() {
     }
     assert_eq!(last, 0, "scrolling to the end reads everything");
 }
+
+/// A long member name keeps both ends when the pane is narrow, and a
+/// message that could not be sent shows `!` and offers "Send again".
+#[test]
+fn long_names_are_cut_in_the_middle_and_a_failed_message_offers_sending_again() {
+    use sx_application::events::DomainEvent;
+    let mut rig = rig();
+    rig.act(Intent::OpenChat(ids::RUST));
+    let mut long = rig.backend.messages(ids::RUST).into_iter().last().unwrap();
+    long.id = sx_domain::MessageId(70_001);
+    long.sender = sx_domain::Sender::Member { id: sx_domain::MemberId(70_001), name: "alexander-pavlovsky-the-younger-of-the-reading-group-from-tallinn".into(), role: sx_domain::Role::Member };
+    long.text = sx_domain::FormattedText::plain("notes, anyone?");
+    long.file = None;
+    long.content = sx_domain::Content::Text;
+    rig.backend.push(DomainEvent::MessagesAdded { chat: ids::RUST, messages: vec![long] });
+    let mut mine = rig.backend.messages(ids::RUST).into_iter().find(|m| m.sender == sx_domain::Sender::Me).unwrap();
+    mine.delivery = sx_domain::Delivery::Failed("no server".into());
+    mine.file = None;
+    mine.content = sx_domain::Content::Text;
+    let failed = mine.id;
+    rig.backend.push(DomainEvent::MessageChanged { chat: ids::RUST, message: mine });
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    let screen = loop {
+        rig.ui.wait_idle();
+        rig.ui.sync();
+        let screen = rig.text(60, 200);
+        if screen.contains("notes, anyone?") && screen.contains("! no server") {
+            break screen;
+        }
+        assert!(std::time::Instant::now() < deadline, "{screen}");
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    };
+    assert!(!screen.contains("alexander-pavlovsky-the-younger-of-the-reading-group-from-tallinn"), "too long for the pane: cut");
+    let line = screen.lines().find(|line| line.contains("alexander-pav")).expect("the name, cut");
+    assert!(line.contains('…') && line.trim_end().ends_with("from-tallinn"), "both ends kept: {line}");
+    rig.act(Intent::SelectMessage(failed));
+    rig.act(Intent::ShowMessageMenu);
+    assert!(rig.text(60, 200).contains("Send again"));
+}
