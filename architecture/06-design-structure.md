@@ -506,9 +506,13 @@ classDiagram
         Attach ...
     }
     class Folders {
-        <<interface>>
+        <<port>>
+        sx-application ports/folders.rs
     }
-    class LocalFolders { <<adapter>> }
+    class LocalFolders {
+        <<adapter>>
+        sx-platform folders.rs
+    }
     Presenter *-- ChatListVm
     Presenter *-- ConversationVm
     Presenter *-- ComposerVm
@@ -516,7 +520,7 @@ classDiagram
     Presenter *-- Inbox
     Inbox o-- "*" Reply
     Presenter ..> Intent : handles
-    Presenter --> Folders
+    Presenter --> Folders : App folders
     Folders <|.. LocalFolders
 ```
 
@@ -807,3 +811,157 @@ string returned by the core is copied and `free()`d inside the facade.
 
 *Pattern:* **Facade**, and **Wrapper Facade** in POSA terms (p. 127, "adaptation and
 extension"): pointers, `free` and the runtime start are hidden behind a safe handle.
+
+## 6.8 The window client's interface styles and the Folders port
+
+(Added on the `ui-styles` branch; the diagrams above describe `master`.)
+
+The window client draws its main screen in one of three **interface styles**. `Style`
+(`simplex-lite/src/view/style/mod.rs`) is one trait whose methods build every part of the
+main screen (panes, chat-list rows, filters, conversation rows, header, bars, composer,
+status line). `for_setting` picks the implementation once, from the setting `UiStyle`, and
+`Shell` holds it as `Rc<dyn Style>`; the theme follows the style's `Look`. When the
+presenter's `Appearance` changes (style, key mode, colours), the shell builds the screen again
+with the new style (`simplex-lite/src/appearance.rs`). A style draws view models and emits
+`Msg`s only: words, widths in cells, colour slots, button labels per key mode and which
+actions exist come from `sx-presentation` (`grid.rs`, `keymode::ActionWords`,
+`StatusLine`, `ChatListView::filters`, `MessageRow::{grid_name, name_cells, colour}`).
+
+```mermaid
+classDiagram
+    direction LR
+    class Shell {
+        simplex-lite shell.rs
+        -style: Rc~dyn Style~
+        -reconcile_appearance(ui)
+    }
+    class Style {
+        <<interface>>
+        +look() Look
+        +main_screen(shared, divider) W
+        +chips(chips, words, width) W
+        +conversation_pane(shared) W
+        +header(view, panes, avatars) W
+        +composer(view, prompt) W
+        +send_label(action, words) String
+        +status(status) W
+    }
+    class Normal { view/style/normal }
+    class Minimal {
+        view/style/minimal
+        grid, chat_list, message, file, composer, status
+    }
+    class Bubbles { view/style/bubbles }
+    class for_setting {
+        <<factory>>
+        for_setting(UiStyle) Rc~dyn Style~
+    }
+    class Presenter { <<view model>> }
+    class Appearance {
+        <<value object>>
+        style: UiStyle
+        keys: KeyMode
+        dark: bool
+    }
+    class ActionWords {
+        <<value object>>
+        sx-presentation keymode.rs
+        +new_chat() String
+        +attach() String
+        +submit(action) String
+        +file(action) String
+    }
+    class grid {
+        sx-presentation grid.rs
+        +name_cells(names) usize
+        +middle_cut(name, max) String
+        +sender_colour(name) u8
+        +prompt(user, chat) String
+    }
+    class Look {
+        <<enumeration>>
+        sx-draw theme.rs
+        Classic
+        Soft
+        Terminal
+    }
+    Style <|.. Normal
+    Style <|.. Minimal
+    Style <|.. Bubbles
+    for_setting ..> Style : creates
+    Shell --> Style
+    Shell --> Presenter
+    Presenter ..> Appearance
+    Presenter ..> ActionWords : StatusLine words
+    Presenter ..> grid : rows, prompt
+    Style ..> Look
+    note for Style "Strategy and Abstract Factory: one value builds the whole family of widgets"
+```
+
+*Patterns:* **Strategy** with **Abstract Factory** (`Style`, `for_setting`), **Null object**
+(a style without a part returns an empty widget), **State** for the vim key mode
+(`keymode::step`, the mode following the presenter's focus), **Command + registry** for the
+slash commands (`commands::COMMANDS`) and the NORMAL key table (`keymode::NORMAL_KEYS`). A
+fourth style is a module beside these, a `UiStyle` variant and one arm in `for_setting`.
+
+The **Folders port** moved the file browser's reading of folders and `$HOME` out of the
+presentation layer (it was finding 6 of [12-assessment.md](12-assessment.md)). The trait is
+declared in the application layer, implemented in the platform crate, put into `Ports` at the
+composition root and handed to the presenter by `App::folders()`; the presenter's file
+browser and `~` expansion use only the trait. It only reads.
+
+```mermaid
+classDiagram
+    direction LR
+    class Folders {
+        <<port>>
+        sx-application ports/folders.rs
+        +list(path) Result~Vec~FolderEntry~~
+        +home() PathBuf
+        +is_dir(path) bool
+        +is_file(path) bool
+    }
+    class FolderEntry {
+        <<value object>>
+        name: String
+        is_dir: bool
+        size: u64
+    }
+    class LocalFolders {
+        <<adapter>>
+        sx-platform folders.rs
+    }
+    class FakeBackend {
+        <<fake>>
+        sx-application testing/folders.rs
+    }
+    class Ports {
+        +folders: Arc~dyn Folders~
+    }
+    class App {
+        <<facade>>
+        +folders() Arc~dyn Folders~
+    }
+    class Presenter {
+        <<view model>>
+        +with_folders(folders) Presenter
+    }
+    class FileBrowser {
+        <<view model>>
+        sx-presentation files.rs
+    }
+    class build {
+        <<composition root>>
+        sx_wiring::build
+    }
+    Folders <|.. LocalFolders
+    Folders <|.. FakeBackend
+    Folders ..> FolderEntry
+    Ports o-- Folders
+    App *-- Ports
+    build ..> LocalFolders : creates
+    Presenter --> App
+    Presenter --> Folders : from App folders
+    FileBrowser ..> Folders : list
+```
+

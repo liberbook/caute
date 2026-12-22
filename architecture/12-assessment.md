@@ -60,7 +60,8 @@ The statements below are facts that can be checked in the files named.
 
 ### Architecture
 
-6. **IO in the presentation layer.** `sx-presentation/src/files.rs:44-63` (`LocalFolders`,
+6. **IO in the presentation layer.** *(Resolved on `ui-styles`: the `Folders` port, see
+   [6.8](06-design-structure.md#68-the-window-clients-interface-styles-and-the-folders-port).)* `sx-presentation/src/files.rs:44-63` (`LocalFolders`,
    implementing `Folders`) reads directories with `std::fs::read_dir` and `std::fs::metadata`,
    and reads `$HOME`. `sx-presentation/src/composer.rs:138` and `:532` read `$HOME` too. The
    seam exists, because `Folders` is a trait and tests use `FakeFolders`. But the real adapter
@@ -109,7 +110,7 @@ The statements below are facts that can be checked in the files named.
    belongs in [08-design-behaviour.md](08-design-behaviour.md) before it is merged.
 2. **Name tests after scenarios**, or add the scenario id in a doc comment (`/// UC4`), so the
    matrix can be generated instead of maintained by hand.
-3. **Move `LocalFolders` out of `sx-presentation`.** Put it in `sx-platform` and inject it at the
+3. *(Done on `ui-styles`.)* **Move `LocalFolders` out of `sx-presentation`.** Put it in `sx-platform` and inject it at the
    composition root through `Presenter::with_folders`, which exists already. Pass the home
    folder in the same way.
 4. **Make `AppState`'s mutators `pub(crate)`** (tests can use `apply` instead).

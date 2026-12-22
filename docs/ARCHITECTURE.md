@@ -327,9 +327,19 @@ terminal client can adopt it:
 | Chat numbers, kind prefix, short age | `ChatRow::{number, prefix, age}` (`chat_list.rs`), `format::short_age` | `Intent::GoToChat(ChatJump::{Number, Next, Previous})`; stepping onto a request opens it quietly (`presenter/chat_jump.rs`) |
 | Day rule with idle time | `Row::Day(DayRule { label, short, idle })` | `format::idle_label`: from 4 hours of silence |
 | Short file size | `FileLine::size_short` (`format::short_size`) | `188M`, `2.3M` |
+| Grid rules | `sx-presentation/src/grid.rs` | The name column's width (`name_cells`: the longest shown name, 6 to 16), the middle cut (`middle_cut`: first 8, `…`, last 7), the sender colour from the name (`sender_colour`, one of six; `colour_slot(name, 4)` for the four-colour palettes), prompt names (`prompt`: `sam@reading-group`). `MessageRow::{grid_name, name_cells, colour}` carry them per row, so the row diff rebuilds every row when a longer name arrives |
+| Button words per key mode | `keymode::ActionWords` (in `StatusLine::words`) | `[+ new]` / `[n]ew`, `[+ attach]` / `[a]ttach`, `submit(action)` → `[send ↵]` / `[↵] send`, `file(action)` → `[open]` / `[o]pen`, `retry` |
+| Terminal-worded hints | `keymode::terminal_hints(keys, place)`, `terminal_words`, `normal_prompt_words` (in `StatusLine::terminal_hints`) | Two or three per place and mode (`ctrl+k find`, `gt next chat`) |
+| Current message's author | `StatusLine::author` | The full name, for a view that cuts names in its rows |
+| New-messages rule | `Row::Unread(UnreadRule { label, short })` | `3 unread messages` / `3 new` |
+| Filter words | `ChatListView::filters` | `all unread groups contacts notes`, then `favourites`, `businesses`, tags (only where such chats exist); each with its intent |
+| Delivery mark | `DeliveryMark::glyph`, `failed` | `✓` `✓✓` `!` `…`; a failed text message offers `MessageAction::Retry` |
+| Send a failed message again | `Message::can_retry` (domain), `usecases::messages::RetrySend` (application, `App::retry_send`) | Sends the same text (as a reply to the same message, with the same timer) and deletes the failed copy for the user |
 
-The terminal client keeps its behaviour: it reads `DayRule::label` and offers no styles or vim
-mode (it does not call `offer_appearance`).
+The terminal client keeps its behaviour: it reads `DayRule::label` and `UnreadRule::label` and
+offers no styles or vim mode (it does not call `offer_appearance`). It does use the middle cut
+for a sender name too long for its line and `DeliveryMark::glyph` (`!` for a failed message,
+whose menu offers "Send again").
 
 In the window client, `crates/simplex-lite/src/view/style/` is the seam. `Style` (in
 `style/mod.rs`) is a Strategy and an Abstract Factory: one value builds the family of widgets
@@ -345,10 +355,20 @@ style through the theme: `Theme::corners` scales every radius (0 in the terminal
 (`sx_draw::TextOptions::cell`; wide characters take two cells and a glyph from a fallback
 font is centred in its cells), and the palette.
 
+The `Style` trait passes the chat list's filters both ways (`chips`: the labelled chips the
+normal and bubbles styles draw, and the short `words` the minimal style draws) and asks the
+style for the send button's words (`send_label`, by default the composer's action; the
+minimal style returns `ActionWords::submit`). The minimal style's `grid.rs` lays a line out in
+whole cells; its optional columns have tiers (`optional_at`), so the status line drops the
+hints first, then the author, then the key switch, and never the clock. `Ui::find_text`
+(sx-ui) finds shown words for the headless tests, which click `[get]`, `[+ attach]`,
+`[send ↵]`, the filters and `[+ new]` by what is on screen.
+
 Shared view helpers that every style needs live beside the styles, not in one of them:
 `view/formatted.rs` (a message's formatted text as styled runs with its link targets, secret
 reveal and search highlights; a style passes only its `Ink`: how links, snippets and small
-text look) and `view/person_paint.rs` (the stable person colour of a name). No style imports
+text look) and `view/person_paint.rs` (the stable person colour of a name, one of four, from
+`sx_presentation::grid::colour_slot`). No style imports
 another style's modules.
 
 Patterns, where they solve something and where to find them:

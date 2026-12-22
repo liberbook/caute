@@ -395,11 +395,13 @@ designs are in `docs/design/`.
 | Style | What it looks like |
 |---|---|
 | `normal` (default) | The soft terminal design: avatars (round for a person, a rounded square for a group or the notes), sans-serif names and messages, monospace only for times, sizes, file names, keys and the status line; flat message blocks, one header per run of one author; files as a bordered row with Open / Save / Get; the current message on a faint band with an accent edge; a bordered composer; a status line with the chat, unread count, servers and key hints |
-| `minimal` | The terminal design: one monospace face on a character grid, two panes and a status line. Chat rows `index  #name  +2  age` with a legend; messages `time  name │ text` (5, 6 and at most 84 characters; a run leaves time and name blank; long text wraps under the text column); files `▸ name 188M [o]pen [s]ave`, `▾ name 2.3M [g]et`; a prompt `you@chat ❯` with the command hints above it. No rounded corners, icons, avatars or bubbles |
+| `minimal` | The terminal design (`docs/design/terminal-chat-design-update.html`): one monospace face on a character grid, two panes and a status line. A chat list 38 characters wide: `chats 6  [+ new]`, the filter words `all unread groups contacts notes` (then `favourites`, businesses and your tags where they exist), rows of two lines (`index  #Name  +2  age`, then the last message, dim), newest first, and a legend. Messages `time  name │ text`: 5 characters of time, a name column as wide as the longest name in the chat (6 to 16; a longer name is cut in the middle, `alexande…vlovsky`, and keeps its own of six sender colours; the status line shows the current message's author in full), at most 84 of text; a run leaves time and name blank; long text wraps under the text column. Files `- name 188M [open] [save]` on this device, `↓ name 2.3M [get]` to fetch (vim keys: `[o]pen [s]ave [g]et`). `✓` sent, `✓✓` delivered, `!` failed with `[retry]` in the warning colour. A `2 new` rule above the first unread message. The prompt `you@chat >` ends with `[+ attach]` and `[send ↵]`; the command hints above it. The status line: `srv 4/4`, unread, two or three hints, the key switch `keys std·vim` and the clock (the hints give way first when the window is narrow; the clock is never cut). Green only for unread, a file to fetch and send; orange only for failures. No rounded corners, icons, avatars or bubbles; the only non-ASCII glyphs are `↓ ✓ ↵ … ·` |
 | `bubbles` | Messages in bubbles, as before (the time and ticks on the last line of the text; in groups the sender's name and picture once per run; a bubble at most 70 % of the pane, no wider than 640 px) |
 
 Both new styles have a light and a dark palette (the designs' colour tokens; where a dim grey
-did not reach 4.5:1 against the background and the band its lightness was moved slightly).
+did not reach the design's contrast its lightness was moved one step: the minimal style's dim
+text is 6.28:1 dark and 6.26:1 light on the background, its six sender colours at least 5.5:1
+even on the band of the current message).
 F8 or `/theme light|dark` switches.
 
 The choice is kept in the preference `gui.ui_style` (`normal`, `minimal`, `bubbles`). Without
@@ -409,11 +411,14 @@ setting.
 
 ### Key modes (window client)
 
-Settings → Appearance → "Keys", `/keys vim|standard`, `--keys`, or a click on `keys: vim ·
-standard` in the status line of the normal style. Kept in `gui.key_mode`. Either mode works
-with either style and theme. Vim mode shows NORMAL or INSERT in the status line: INSERT
-while the message field has the keys, NORMAL otherwise. The status-line hints change with
-the mode.
+Settings → Appearance → "Keys", `/keys vim|standard`, `--keys`, or a click on the key switch
+in the status line (`keys: vim · standard` in the normal style, `keys std·vim` in the minimal
+style). Kept in `gui.key_mode`; standard keys are the default. Either mode works with either
+style and theme. Vim mode shows NORMAL or INSERT in the status line: INSERT while the message
+field has the keys, NORMAL otherwise; with standard keys there is no mode label. The
+status-line hints change with the mode. The minimal style writes its buttons in the mode's
+manner: standard keys bracket the whole word (`[+ new]`, `[+ attach]`, `[open]`), vim keys
+the key that does it (`[n]ew`, `[a]ttach`, `[o]pen`).
 
 | Action | Standard | Vim |
 |---|---|---|
@@ -421,7 +426,7 @@ the mode.
 | Send | Enter | Enter (in INSERT) |
 | New line | Shift+Enter | Shift+Enter |
 | Leave the field | Esc | Esc → NORMAL |
-| Move between messages | ↑ ↓ in the thread | `j` / `k` |
+| Move between messages | ↑ ↓ in the thread (↑ in an empty field selects the newest; Esc goes back to the field) | `j` / `k` |
 | Newest / oldest | End / Home in the thread (Ctrl+End / Ctrl+Home anywhere) | `G` / `gg` (they make the newest / oldest message the current one) |
 | Reply to the current message | Ctrl+R (or `r` in the thread) | `r` |
 | Open / save / get a file | click the action (`o` `s` in the thread) | `o` / `s` / `g` |
@@ -429,6 +434,9 @@ the mode.
 | Next / previous chat | Alt+↓ / Alt+↑ | `gt` / `gT` (a contact request is opened without popping its accept/reject menu; Enter answers it) |
 | Go to chat by number | Alt+1…9 | `1…9` then Enter (more digits work) |
 | Commands | `/` in the field | `:` |
+| New chat | Ctrl+N (`n` in the chat list) | `n` |
+| Attach a file | Ctrl+O | `a` (in the conversation) |
+| Send a failed message again | the message menu → "Send again", or `[retry]` (minimal style) | the same |
 
 In vim mode every other key of the standard map still works where vim names nothing (`e`
 edit, `d` delete, `f` forward, `+` react, Space mark, `m` menu, ...). Where the two disagree,
