@@ -392,10 +392,14 @@ mod tests {
         Setup { notifier, streams, clicks }
     }
 
-    /// Accepts a connection: Hello, AddMatch and GetCapabilities.
-    fn open(setup: &Setup, capabilities: &[&str]) -> FakeBus {
+    /// Sends a notification over a new connection and accepts it: Hello,
+    /// AddMatch and GetCapabilities. The connection is offered before the
+    /// notification, so the notifier cannot try to connect first, find
+    /// nothing, and leave the bus waiting forever (the old hang).
+    fn notify_on_new_bus(setup: &Setup, title: &str, body: &str, capabilities: &[&str]) -> FakeBus {
         let (ours, theirs) = UnixStream::pair().unwrap();
         setup.streams.send(theirs).unwrap();
+        setup.notifier.notify(title, body);
         let mut bus = FakeBus::new(ours);
         bus.accept(":1.7");
         let add_match = bus.expect_call("AddMatch");
@@ -418,8 +422,7 @@ mod tests {
     #[test]
     fn a_notify_call_has_the_spec_shape() {
         let setup = setup(NotifySend::with_tool(None));
-        setup.notifier.notify("Alice\nSmith", " <b>1 & 2</b> ");
-        let mut bus = open(&setup, &ALL);
+        let mut bus = notify_on_new_bus(&setup, "Alice\nSmith", " <b>1 & 2</b> ", &ALL);
         let call = bus.expect_call("Notify");
         assert_eq!(call.signature(), "susssasa{sv}i");
         assert_eq!(call.interface.as_deref(), Some(SERVICE));
@@ -453,8 +456,7 @@ mod tests {
     #[test]
     fn one_chat_replaces_its_bubble_until_it_is_closed() {
         let setup = setup(NotifySend::with_tool(None));
-        setup.notifier.notify("Alice", "1");
-        let mut bus = open(&setup, &ALL);
+        let mut bus = notify_on_new_bus(&setup, "Alice", "1", &ALL);
         let first = bus.expect_call("Notify");
         bus.reply(&first, vec![Value::U32(41)]);
         setup.notifier.notify("Alice", "2");
@@ -479,8 +481,7 @@ mod tests {
     #[test]
     fn a_click_on_our_notification_calls_the_hook() {
         let setup = setup(NotifySend::with_tool(None));
-        setup.notifier.notify("Alice", "hi");
-        let mut bus = open(&setup, &ALL);
+        let mut bus = notify_on_new_bus(&setup, "Alice", "hi", &ALL);
         let call = bus.expect_call("Notify");
         bus.reply(&call, vec![Value::U32(7)]);
         // Someone else's notification, another action, another path: ignored.
@@ -496,14 +497,12 @@ mod tests {
     #[test]
     fn a_lost_bus_is_reconnected_on_the_next_notification() {
         let setup = setup(NotifySend::with_tool(None));
-        setup.notifier.notify("Alice", "1");
-        let mut bus = open(&setup, &ALL);
+        let mut bus = notify_on_new_bus(&setup, "Alice", "1", &ALL);
         let call = bus.expect_call("Notify");
         bus.reply(&call, vec![Value::U32(3)]);
         bus.close();
         // The next one goes over a new connection, as a new bubble.
-        setup.notifier.notify("Alice", "2");
-        let mut bus = open(&setup, &["body"]);
+        let mut bus = notify_on_new_bus(&setup, "Alice", "2", &["body"]);
         let call = bus.expect_call("Notify");
         assert_eq!(call.body[1], Value::U32(0));
         assert_eq!(call.body[4], Value::str("2"));
@@ -516,9 +515,9 @@ mod tests {
         let dir = scratch_dir("notifier-noserver");
         let tool = script(&dir, "notify-send", &format!("printf '%s\\n' \"$@\" >> '{}'", dir.join("calls").display()));
         let setup = setup(NotifySend::with_tool(Some(tool)));
-        setup.notifier.notify("Alice", "1");
         let (ours, theirs) = UnixStream::pair().unwrap();
         setup.streams.send(theirs).unwrap();
+        setup.notifier.notify("Alice", "1");
         let mut bus = FakeBus::new(ours);
         bus.accept(":1.7");
         let add_match = bus.expect_call("AddMatch");
