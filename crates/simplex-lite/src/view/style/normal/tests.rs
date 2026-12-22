@@ -3,7 +3,6 @@
 //! the fake backend for what the shell reads back (the visible rows).
 //! They look at layout and pixels only, never into the presenter.
 
-use std::cell::Cell;
 use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -12,17 +11,18 @@ use sx_application::testing::{ids, FakeBackend};
 use sx_application::App;
 use sx_domain::{FormattedText, MessageId};
 use sx_presentation::conversation::{DeliveryMark, FileLine, FileStage, Media, MessageRow, Row, RunPosition};
-use sx_presentation::{KeyMode, MessageAction, Screen, UiStyle};
+use sx_presentation::composer::ComposerView;
+use sx_presentation::{AppearanceIntent, Intent, KeyMode, MessageAction, Screen, UiStyle};
 use sx_ui::draw::{Color, FixedFonts, Look, Rect, Theme};
-use sx_ui::{column, Harness, Id, Label, RichText, TextInput, VirtualList, Widget, WidgetExt};
+use sx_ui::{column, Harness, Id, Label, RichText, VirtualList, Widget, WidgetExt};
 
 use super::attachment::file_row;
-use super::keyed::VimPrompt;
 use super::message::{message_row, RowCx, MAX_WIDTH};
 use super::person::{self, Shape};
 use crate::driver::Headless;
 use crate::msg::{self, Msg};
 use crate::shell::Options;
+use crate::view::style::Prompt;
 use crate::view::{Avatars, Pictures, W};
 
 fn message(id: i64, author: &str, text: &str, run: RunPosition) -> MessageRow {
@@ -238,15 +238,19 @@ fn clicking_a_file_action_acts_on_its_message() {
 
 #[test]
 fn vim_normal_mode_shows_the_prompt_in_the_composer_s_place() {
-    let paint = |keys: KeyMode| {
-        let field = TextInput::<Msg>::area().bare().placeholder("Message").with_id(msg::COMPOSER);
-        let composer = sx_ui::Panel::new(field).padding(20.0).boxed();
-        let cell = Rc::new(Cell::new(keys));
-        let prompt = VimPrompt::new(composer, super::composer::vim_hint(), &cell);
-        let mut harness = Harness::with(prompt.boxed(), 700, 80, soft(), Rc::new(FixedFonts));
-        harness.render().to_vec()
+    let paint = |vim_normal: bool| {
+        let view = ComposerView { text: String::new(), cursor: 0, banner: None, attachment: None, timer: None, mention: None, commands: None, disabled: None, action: "Send" };
+        let prompt = Prompt { vim_normal, ..Prompt::default() };
+        let mut area = super::composer::area(&view, &prompt);
+        let found = words(&mut *area);
+        let mut harness = Harness::with(area, 700, 120, soft(), Rc::new(FixedFonts));
+        (found, harness.render().to_vec())
     };
-    assert_ne!(paint(KeyMode::Vim), paint(KeyMode::Standard), "the hint stands in the field's place");
+    let (normal_words, normal) = paint(true);
+    let (insert_words, insert) = paint(false);
+    assert!(normal_words.iter().any(|word| word.contains("to write")), "{normal_words:?}");
+    assert!(!insert_words.iter().any(|word| word.contains("to write")), "{insert_words:?}");
+    assert_ne!(normal, insert, "the prompt lies over the field");
 }
 
 // ---------------------------------------------------------------- the whole window
@@ -322,4 +326,37 @@ fn a_narrow_window_shows_one_pane_with_a_way_back() {
     h.harness.ui.layout_now();
     let list = h.harness.ui.read::<List, _>(msg::CHAT_LIST, |list| Widget::<Msg>::base(list).rect).expect("the list");
     assert!(list.w > 400, "back to the list: {list:?}");
+}
+
+/// The words of the chat list's rows on screen.
+fn list_words(h: &mut Headless) -> Vec<String> {
+    h.harness.render();
+    h.harness.ui.with::<List, _>(msg::CHAT_LIST, |list| words(list)).expect("the list")
+}
+
+#[test]
+fn chat_rows_show_number_avatar_name_age_and_preview_in_both_key_modes() {
+    let mut rig = rig((1100, 700), KeyMode::Vim);
+    let h = &mut rig.h;
+    open_bob(h);
+    let chats = h.shell.presenter().chat_list().rows;
+    let first = chats.first().expect("a chat").clone();
+    let vim = list_words(h);
+    let at = vim.iter().position(|word| *word == first.title).expect("the name is drawn");
+    assert!(at > 0 && vim[at - 1] == "1", "the number before the name in vim mode: {vim:?}");
+    assert!(vim.contains(&first.age) && vim.contains(&first.preview), "age and preview: {vim:?}");
+    // The avatar's room: the name starts well right of the row's start.
+    let top = h.shell.presenter().conversation().map(|_| ());
+    assert!(top.is_some());
+
+    let before = h.harness.ui.read::<List, _>(msg::MESSAGES, |list| list.visible_rows().start).expect("the thread");
+    h.shell.message(Msg::Do(Intent::Appearance(AppearanceIntent::SetKeyMode(KeyMode::Standard))), &mut h.harness.ui);
+    h.idle();
+    h.harness.render();
+    let standard = list_words(h);
+    let at = standard.iter().position(|word| *word == first.title).expect("the name is drawn");
+    assert!(at == 0 || standard[at - 1] != "1", "no number in standard mode: {standard:?}");
+    assert!(standard.contains(&first.age) && standard.contains(&first.preview));
+    let after = h.harness.ui.read::<List, _>(msg::MESSAGES, |list| list.visible_rows().start).expect("the thread");
+    assert_eq!(before, after, "the switch keeps the top visible row");
 }

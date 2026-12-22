@@ -224,7 +224,6 @@ impl Presenter {
                     self.handle(Intent::Quit);
                 }
             }
-            S::ShowKeyModeMenu => self.appearance_intent(crate::intent::AppearanceIntent::ShowKeyModeMenu),
 
             S::ShowProxyForm => {
                 let current = self.network().and_then(|settings| settings.socks_proxy).unwrap_or_default();

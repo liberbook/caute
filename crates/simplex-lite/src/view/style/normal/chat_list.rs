@@ -15,7 +15,6 @@ use sx_ui::{
     Stack, TextInput, VirtualList, Widget, WidgetExt,
 };
 
-use super::keyed::ByKeys;
 use super::parts::{marked, radius, Mark, SMALL};
 use super::person::{self, Shape};
 use crate::msg::{FieldId, Msg, CHAT_CHIPS, CHAT_EMPTY, CHAT_LIST, LIST_SEARCH};
@@ -75,14 +74,17 @@ pub fn chat_row(chat: &ChatRow, avatars: &Avatars, keys: &Rc<Cell<KeyMode>>) -> 
     }
     first = first.child(Label::new(&chat.age).size(SMALL).mono().muted());
 
-    let number = Label::new(chat.number.to_string()).size(SMALL).mono().muted();
-    let number = ByKeys::new(spacer::<Msg>().boxed(), Panel::new(number).width(15.0).align_x(Place::End).boxed(), keys);
+    // The numbers are vim's; the row is built again when the key mode changes.
+    let number = match keys.get() {
+        KeyMode::Vim => Panel::new(Label::new(chat.number.to_string()).size(SMALL).mono().muted()).width(15.0).align_x(Place::End).boxed(),
+        KeyMode::Standard => spacer::<Msg>().boxed(),
+    };
     let shape = Shape::of_prefix(chat.prefix);
     let face = person::avatar(&chat.title, shape, person::colour(&chat.title), avatars.get(chat.image.as_deref()));
     let content = row::<Msg>()
         .gap(9.0)
         .align(CrossAlign::Center)
-        .child(number)
+        .child(boxed(number))
         .child(face)
         .flex(1, column::<Msg>().gap(1.0).child(first).child(boxed(second_line(chat))));
     let mark = if chat.open {
@@ -137,22 +139,28 @@ pub fn empty(text: &str) -> W {
 /// The search row: `/ search` with vim keys, `Search [Ctrl K]` with
 /// standard ones; the menu and "new chat" as quiet buttons at its ends.
 fn search_row(keys: &Rc<Cell<KeyMode>>) -> W {
+    let vim = keys.get() == KeyMode::Vim;
     let field = TextInput::field()
         .bare()
-        .placeholder("search")
+        .placeholder(if vim { "search" } else { "Search" })
         .on_change(|_| Msg::Text(FieldId::ListSearch))
         .with_id(LIST_SEARCH);
     let slash = Label::new("/").size(SMALL).mono().muted();
-    let before = ByKeys::new(spacer::<Msg>().boxed(), Panel::new(slash).padding([0.0, 0.0, 2.0, 0.0]).boxed(), keys);
-    let after = ByKeys::new(key_cap("Ctrl K").boxed(), spacer::<Msg>().boxed(), keys);
+    // `/ search` with vim keys, `Search  Ctrl K` with standard ones; the
+    // row is built again when the key mode changes.
+    let (before, after) = if vim {
+        (Panel::new(slash).padding([0.0, 0.0, 2.0, 0.0]).boxed(), spacer::<Msg>().boxed())
+    } else {
+        (spacer::<Msg>().boxed(), key_cap("Ctrl K").boxed())
+    };
     row::<Msg>()
         .gap(4.0)
         .padding([6.0, 5.0, 6.0, 5.0])
         .align(CrossAlign::Center)
         .child(Button::icon(Icon::Menu).on_click(|| Msg::Do(Intent::ShowMainMenu)))
-        .child(before)
+        .child(boxed(before))
         .flex(1, Watch::new(field, || Msg::FieldPressed(FieldId::ListSearch)))
-        .child(after)
+        .child(boxed(after))
         .child(Button::icon(Icon::Plus).on_click(|| Msg::Do(Intent::ShowNewChat)))
         .boxed()
 }

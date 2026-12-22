@@ -10,11 +10,12 @@ use sx_presentation::composer::ComposerView;
 use sx_presentation::Intent;
 use sx_ui::draw::Align;
 use sx_ui::{
-    column, key_cap, row, spacer, Button, CrossAlign, Icon, Label, Paint, Panel, Pressable, Slot, TextInput,
+    column, key_cap, row, spacer, Button, CrossAlign, Icon, Label, Paint, Panel, Place, Pressable, Slot, Stack, TextInput,
     WidgetExt,
 };
 
 use super::parts::{radius, SMALL};
+use super::super::Prompt;
 use crate::msg::{FieldId, Msg, COMPOSER, COMPOSER_EXTRAS, SEND, TIMER};
 use crate::view::{boxed, W};
 use crate::widgets::Watch;
@@ -104,7 +105,7 @@ pub fn timer(view: &ComposerView) -> W {
 
 /// The composer of a chat one can write in: built once, then changed
 /// through the ids of its parts.
-pub fn area(view: &ComposerView) -> W {
+pub fn area(view: &ComposerView, prompt: &Prompt) -> W {
     let field = TextInput::area()
         .bare()
         .placeholder("Message")
@@ -119,7 +120,7 @@ pub fn area(view: &ComposerView) -> W {
     let send = row::<Msg>()
         .gap(2.0)
         .align(CrossAlign::Center)
-        .child(Button::new(view.action).flat().on_click(|| Msg::Send).with_id(SEND))
+        .child(Button::new(view.action).flat().ink(Paint::Accent).on_click(|| Msg::Send).with_id(SEND))
         .child(key_cap("↵"));
     let line = row()
         .gap(10.0)
@@ -128,9 +129,17 @@ pub fn area(view: &ComposerView) -> W {
         .flex(1, Watch::new(field, || Msg::FieldPressed(FieldId::Composer)))
         .child(Slot::new(spacer::<Msg>()).with_id(TIMER))
         .child(send);
+    // Full width, own height: a filling child would take the whole pane.
+    let mut boxed_field = Stack::new().placed(Place::Fill, Place::Start, boxed_line(line));
+    if prompt.vim_normal && view.text.is_empty() {
+        // Vim NORMAL with nothing written: the design's prompt lies over the
+        // field (which stays, with its ids); a click on it writes.
+        let hint = Pressable::new(boxed(vim_hint())).no_highlight().on_click(|| Msg::FieldPressed(FieldId::Composer));
+        boxed_field = boxed_field.placed(Place::Fill, Place::Center, hint);
+    }
     column()
         .child(Slot::new(spacer::<Msg>()).with_id(COMPOSER_EXTRAS))
-        .child(Panel::new(boxed_line(line)).padding(MARGIN))
+        .child(Panel::new(boxed_field).padding(MARGIN))
         .boxed()
 }
 
@@ -148,10 +157,7 @@ pub fn vim_hint() -> W {
         .child(words("to search,"))
         .child(key_cap(":"))
         .child(words("for commands"));
-    column::<Msg>()
-        .align(CrossAlign::Stretch)
-        .padding(MARGIN)
-        .flex(1, spacer::<Msg>())
-        .child(boxed_line(line).background(Paint::Background))
-        .boxed()
+    // Over the field's own box: inset by its border, the field's words
+    // hidden under the background.
+    Panel::new(Panel::new(line).padding((11.0, 4.0)).background(Paint::Background)).padding((1.0, 0.0)).boxed()
 }

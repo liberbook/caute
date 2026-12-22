@@ -16,8 +16,6 @@ use sx_ui::{
     TextInput, VirtualList, WidgetExt,
 };
 
-use super::composer;
-use super::keyed::VimPrompt;
 use super::message::{message_row, RowCx};
 use super::parts::{radius, SMALL};
 use super::person::{self, Shape};
@@ -138,7 +136,7 @@ pub fn pane(shared: &Shared) -> W {
         .child(Panel::new(list).padding((0.0, 6.0)))
         .placed(Place::Center, Place::Center, Slot::new(spacer::<Msg>()).with_id(EMPTY))
         .placed(Place::End, Place::End, Panel::new(jump).padding(16.0));
-    let composer = VimPrompt::new(Slot::new(spacer::<Msg>()).with_id(COMPOSER_SLOT).boxed(), composer::vim_hint(), &shared.keys);
+    let composer = Slot::new(spacer::<Msg>()).with_id(COMPOSER_SLOT);
     column()
         .child(Slot::new(spacer::<Msg>()).with_id(HEADER))
         .child(Separator::horizontal())

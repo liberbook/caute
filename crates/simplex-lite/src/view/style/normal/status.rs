@@ -5,7 +5,7 @@
 //! Draws the `Status` view model; the hints and words come worded from the
 //! presentation layer, the key mode is changed only through an intent.
 
-use sx_presentation::{Intent, KeyMode, SettingsIntent};
+use sx_presentation::{AppearanceIntent, Intent, KeyMode};
 use sx_ui::{column, row, CrossAlign, Label, Paint, Panel, Pressable, Separator, WidgetExt};
 
 use super::wrappers::FitOrHide;
@@ -45,7 +45,7 @@ fn keys(mode: KeyMode) -> W {
         .child(word("standard", mode == KeyMode::Standard));
     Pressable::new(Panel::new(line).padding((4.0, 0.0)))
         .no_highlight()
-        .on_click(|| Msg::Do(Intent::Settings(SettingsIntent::ShowKeyModeMenu)))
+        .on_click(|| Msg::Do(Intent::Appearance(AppearanceIntent::ShowKeyModeMenu)))
         .boxed()
 }
 

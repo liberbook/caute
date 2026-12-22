@@ -69,7 +69,7 @@ fn header(message: &MessageRow) -> W {
     let mut line = row::<Msg>()
         .gap(8.0)
         .align(CrossAlign::Center)
-        .child(Label::new(&message.author).bold().color(ink(message)))
+        .child(Label::new(message.display_author()).bold().color(ink(message)))
         .child(Label::new(&message.time).size(SMALL).mono().muted());
     if let Some(timed) = &message.timed {
         line = line.child(Label::new(format!("⏱ {timed}")).size(SMALL).mono().muted());
@@ -156,7 +156,7 @@ fn block(message: &MessageRow, cx: &RowCx<'_>) -> W {
     let starts = message.run.starts();
     let face: W = if starts {
         let image = cx.avatars.get(message.avatar.as_deref());
-        person::avatar(&message.author, Shape::Person, ink(message), image).boxed()
+        person::avatar(message.display_author(), Shape::Person, ink(message), image).boxed()
     } else {
         Panel::new(spacer::<Msg>()).width(AVATAR).boxed()
     };

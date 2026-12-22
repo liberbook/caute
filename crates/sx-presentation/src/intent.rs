@@ -159,10 +159,6 @@ pub enum SettingsIntent {
     AskOnClose { remember: bool },
     /// The answer to that question.
     AnswerClose { keep: bool, remember: bool },
-    /// Forwards to [`AppearanceIntent::ShowKeyModeMenu`]. Kept only until
-    /// the normal style's status bar (owned elsewhere) switches to that;
-    /// do not use it in new code.
-    ShowKeyModeMenu,
 
     // ---- console
     SetConsoleRecording(bool),

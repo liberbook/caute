@@ -8,7 +8,7 @@
 
 use sx_domain::MessageId;
 use sx_presentation::conversation::{FileLine, FileStage, MessageRow};
-use sx_presentation::keymode::file_letter;
+use sx_presentation::keymode::short_label;
 use sx_presentation::{Intent, KeyMode, MessageAction};
 use sx_ui::{
     row, CrossAlign, Image, ImageSource, Label, Paint, Panel, Pressable, ProgressBar, RichSpan, RichText, Widget,
@@ -16,23 +16,8 @@ use sx_ui::{
 };
 
 use super::parts::{radius, SMALL};
-use super::wrappers::Inert;
 use crate::msg::{self, Msg};
 use crate::view::W;
-
-/// The short word of a file action as the design writes it.
-///
-/// Stop-gap: the presentation layer has only the long labels ("Receive
-/// file"); see the report (`MessageAction::short_label` wanted there).
-fn word(action: MessageAction) -> String {
-    match action {
-        MessageAction::OpenFile => "Open".to_owned(),
-        MessageAction::SaveFile => "Save".to_owned(),
-        MessageAction::ReceiveFile => "Get".to_owned(),
-        MessageAction::CancelFile => "Stop".to_owned(),
-        other => other.label().split_whitespace().next().unwrap_or_default().to_owned(),
-    }
-}
 
 /// One action: `Open` with standard keys; `open` with the letter
 /// underlined with vim keys. Getting a file is the one to do: accent, bold.
@@ -51,20 +36,21 @@ fn action_word(action: MessageAction, keys: KeyMode) -> RichText<Msg> {
     if action == MessageAction::CancelFile {
         spans.push(style(RichSpan::new("× ")));
     }
-    let word = word(action);
-    match (keys, file_letter(action)) {
-        (KeyMode::Vim, Some(letter)) => {
+    // The word and its letter are the presentation layer's (one table with
+    // the NORMAL keys); this only draws them: lower case with the letter
+    // underlined in vim mode, as written in standard mode.
+    let label = short_label(action);
+    let word = label.map_or_else(|| action.label().to_owned(), |label| label.word.to_owned());
+    match (keys, label.and_then(|label| label.at)) {
+        (KeyMode::Vim, Some(at)) => {
             let word = word.to_lowercase();
-            match word.find(letter) {
-                Some(at) => {
-                    let end = at + letter.len_utf8();
-                    spans.push(style(RichSpan::new(&word[..at])));
-                    let letter = style(RichSpan::new(&word[at..end])).underline();
-                    spans.push(if hot { letter } else { letter.color(Paint::Text) });
-                    spans.push(style(RichSpan::new(&word[end..])));
-                }
-                None => spans.push(style(RichSpan::new(word))),
-            }
+            let chars: Vec<char> = word.chars().collect();
+            let before: String = chars[..at].iter().collect();
+            let after: String = chars[at + 1..].iter().collect();
+            spans.push(style(RichSpan::new(before)));
+            let letter = style(RichSpan::new(chars[at].to_string())).underline();
+            spans.push(if hot { letter } else { letter.color(Paint::Text) });
+            spans.push(style(RichSpan::new(after)));
         }
         (KeyMode::Vim, None) => spans.push(style(RichSpan::new(word.to_lowercase()))),
         (KeyMode::Standard, _) => spans.push(style(RichSpan::new(word))),
@@ -112,7 +98,7 @@ pub fn file_row(id: MessageId, file: &FileLine, picture: bool, keys: KeyMode) ->
     let mut actions = row::<Msg>().gap(12.0).align(CrossAlign::Center);
     for action in file.actions.iter().filter(shown) {
         let action = *action;
-        let word = Pressable::new(Inert::new(action_word(action, keys).boxed())).no_highlight().on_click(move || Msg::MessageAction(id, action));
+        let word = Pressable::new(action_word(action, keys)).no_highlight().on_click(move || Msg::MessageAction(id, action));
         actions = actions.child(word);
     }
     line = line.child(actions.with_id(msg::file_buttons(id)));

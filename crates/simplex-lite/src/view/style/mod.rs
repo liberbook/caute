@@ -64,6 +64,9 @@ pub struct Prompt {
     pub user: String,
     /// The chat's kind prefix (`#`, `@`, `*`) and name.
     pub chat: (char, String),
+    /// Vim keys in NORMAL mode (the presenter's mode, from the status
+    /// line): a style may put a "press i to write" line in the composer's place.
+    pub vim_normal: bool,
 }
 
 /// One interface style: the family of widgets of the main screen.

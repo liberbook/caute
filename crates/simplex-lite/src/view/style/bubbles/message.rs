@@ -2,13 +2,13 @@
 //! or a message in its bubble.
 
 
-use sx_domain::{Format, FormattedText, MessageId};
+use sx_domain::MessageId;
 use sx_presentation::conversation::{DeliveryMark, FileLine, FileStage, Media, MessageRow, Row};
 use sx_presentation::{Intent, MessageAction};
 use sx_ui::draw::{Align, Color};
 use sx_ui::{
     column, row, spacer, Avatar, Button, CrossAlign, Flex, Icon, IconView, Image, ImageSource, Label, Paint, Panel,
-    Place, Pressable, ProgressBar, RichSpan, RichText, Separator, TrailingMeta, Widget, WidgetExt,
+    Place, Pressable, ProgressBar, RichText, Separator, TrailingMeta, Widget, WidgetExt,
 };
 
 use crate::view::{boxed, Avatars, Pictures, W};
@@ -405,7 +405,7 @@ mod tests {
             sender: sender.map(str::to_owned),
             time: "12:34".to_owned(),
             event: false,
-            text: FormattedText::plain(text),
+            text: sx_domain::FormattedText::plain(text),
             link: None,
             report: None,
             quote: None,

@@ -14,7 +14,6 @@ mod chat_list;
 mod composer;
 mod conversation;
 mod edge;
-mod keyed;
 mod message;
 mod parts;
 mod person;
@@ -90,8 +89,8 @@ impl Style for Normal {
         composer::disabled(reason, prompt)
     }
 
-    fn composer(&self, view: &ComposerView, _prompt: &Prompt) -> W {
-        composer::area(view)
+    fn composer(&self, view: &ComposerView, prompt: &Prompt) -> W {
+        composer::area(view, prompt)
     }
 
     fn composer_extras(&self, view: &ComposerView) -> W {

@@ -126,6 +126,8 @@ struct ComposerDrawn {
     /// Why nothing can be written, with the chat's prompt; `None` when one can write.
     closed: Option<(String, Option<(String, Intent)>)>,
     extras: ComposerView,
+    /// The prompt the composer was built with (a style may draw it).
+    prompt: Prompt,
 }
 
 /// What the widgets show now: the view models as they were last drawn.
@@ -945,7 +947,7 @@ impl Shell {
                     self.fields.remove(&FieldId::Composer);
                     self.fields.remove(&FieldId::ChatSearch);
                     // Marks the placeholder as drawn.
-                    self.drawn.composer = Some(ComposerDrawn { closed: None, extras: blank_composer() });
+                    self.drawn.composer = Some(ComposerDrawn { closed: None, extras: blank_composer(), prompt: Prompt::default() });
                 }
             }
         }
@@ -1230,20 +1232,21 @@ impl Shell {
             if self.drawn.composer.as_ref().map(|drawn| &drawn.closed) != Some(&closed) {
                 let (reason, prompt) = closed.clone().unwrap_or_default();
                 set_slot(ui, msg::COMPOSER_SLOT, self.style.composer_closed(&reason, prompt.as_ref()));
-                self.drawn.composer = Some(ComposerDrawn { closed, extras: blank_composer() });
+                self.drawn.composer = Some(ComposerDrawn { closed, extras: blank_composer(), prompt: Prompt::default() });
             }
             return;
         };
         let closed = view.disabled.clone().map(|reason| (reason, prompt));
         let before = self.drawn.composer.take();
-        let rebuilt = before.as_ref().map(|drawn| &drawn.closed) != Some(&closed);
+        let prompt = self.prompt();
+        let rebuilt = before.as_ref().map(|drawn| (&drawn.closed, &drawn.prompt)) != Some((&closed, &prompt));
         if rebuilt {
             self.fields.remove(&FieldId::Composer);
             let content = match &closed {
                 Some((reason, prompt)) => self.style.composer_closed(reason, prompt.as_ref()),
                 None => {
                     self.fields.insert(FieldId::Composer, TextInput::with_text(view.text.as_str()));
-                    self.style.composer(&view, &self.prompt())
+                    self.style.composer(&view, &prompt)
                 }
             };
             set_slot(ui, msg::COMPOSER_SLOT, content);
@@ -1263,13 +1266,13 @@ impl Shell {
             }
             self.pull_text(FieldId::Composer, &view.text, ui);
         }
-        self.drawn.composer = Some(ComposerDrawn { closed, extras: view });
+        self.drawn.composer = Some(ComposerDrawn { closed, extras: view, prompt });
     }
 
     /// Who writes where, for a composer that says so.
     fn prompt(&self) -> Prompt {
         let line = self.presenter.status_line();
-        Prompt { user: line.profile, chat: line.chat.unwrap_or((' ', String::new())) }
+        Prompt { user: line.profile, chat: line.chat.unwrap_or((' ', String::new())), vim_normal: line.mode == Some("NORMAL") }
     }
 
     fn show_jump(&mut self, show: bool, ui: &mut Ui<Msg>) {

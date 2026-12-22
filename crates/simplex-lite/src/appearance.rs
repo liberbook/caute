@@ -30,7 +30,9 @@ impl Shell {
         if before == now {
             return;
         }
-        if before.style != now.style {
+        if before.style != now.style || before.keys != now.keys {
+            // A key mode changes what rows and fields are built with
+            // (numbers, letters, the search row): build them again.
             self.style = style::for_setting(now.style);
             let top = ui.read::<List, _>(msg::MESSAGES, |list| list.visible_rows().start);
             self.apply_theme(now, ui);
@@ -43,12 +45,6 @@ impl Shell {
         }
         if before.dark != now.dark {
             self.apply_theme(now, ui);
-        }
-        if before.keys != now.keys {
-            self.shared.keys.set(now.keys);
-            ui.with::<List, _>(msg::MESSAGES, List::invalidate_all);
-            self.drawn.composer = None;
-            self.drawn.status = None;
         }
     }
 
