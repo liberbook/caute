@@ -1,7 +1,9 @@
-//! The chat list pane: the title row (`chats  6`, then `new` and `menu`),
-//! the filters as a line of words, numbered rows
-//! (`2ch index | prefix+name | 3ch unread | 4ch age`), the search field
-//! at the bottom (`/ find`), and the legend of the prefixes.
+//! The chat list pane: the title row (`chats 6`, then `[+ new]` and
+//! `menu`), the filters as a line of words (`all unread groups contacts
+//! notes`, the active one underlined), numbered rows of two lines
+//! (`2ch index | prefix+name | 3ch unread | 4ch age`, then the dim
+//! preview under the name), the search field at the bottom (`/ find`),
+//! and the legend of the prefixes.
 //!
 //! It draws `ChatRow`s and emits `Msg`s; the number, prefix, age and
 //! counts come worded from the presentation layer.
@@ -10,11 +12,12 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use sx_presentation::chat_list::{ChatRow, FilterChip, RowMark};
+use sx_presentation::keymode::ActionWords;
 use sx_presentation::Intent;
 use sx_ui::draw::{Align, Size};
 use sx_ui::{
-    column, spacer, Base, Constraints, Label, LayoutCx, Paint, PaintCx, Panel, Place, Pressable,
-    Separator, Slot, Stack, TextInput, VirtualList, Widget, WidgetExt,
+    column, spacer, Base, Constraints, Label, LayoutCx, Paint, PaintCx, Panel, Place, Pressable, RichSpan,
+    RichText, Separator, Slot, Stack, TextInput, VirtualList, Widget, WidgetExt,
 };
 
 use super::grid::{Bleed, Col, Grid};
@@ -23,11 +26,13 @@ use crate::view::W;
 use crate::widgets::Watch;
 
 /// The list is this many cells wide in the design.
-pub const WIDTH_CELLS: f32 = 30.0;
-/// The cell of 13 px monospace (DejaVu Sans Mono, Noto Sans Mono: 0.602
+pub const WIDTH_CELLS: f32 = 38.0;
+/// The cell of 14 px monospace (DejaVu Sans Mono, Noto Sans Mono: 0.602
 /// em), in logical pixels: what the pane's width is set from, since
 /// `Panes` takes logical pixels and not cells.
-pub const CELL_ESTIMATE: f32 = 13.0 * 0.602;
+pub const CELL_ESTIMATE: f32 = 14.0 * 0.602;
+/// Hints, previews, filters and the legend.
+pub const SMALL: f32 = 12.5;
 
 /// The padding a bare text field keeps inside itself (the toolkit's
 /// `TextInput` padding), pulled back onto the grid by `Bleed`.
@@ -38,16 +43,19 @@ pub fn action(word: &str, msg: Msg) -> Pressable<Msg> {
     Pressable::new(Label::new(word).muted()).no_highlight().on_click(move || msg.clone())
 }
 
-/// One chat: marker, index, prefix and name, unread, age.
+/// One chat: marker, index, prefix and name, unread, age; under the
+/// name, the last message.
 pub fn chat_row(chat: &ChatRow) -> W {
-    let name_paint = match chat.mark {
-        RowMark::Normal => Paint::Text,
-        RowMark::NeedsAnswer => Paint::Accent,
-        RowMark::Pending => Paint::Muted,
+    // A chat waiting for the user's answer stands out by weight: the
+    // accent is kept for unread messages, files to fetch and sending.
+    let name = Label::new(&chat.title);
+    let name = match chat.mark {
+        RowMark::Normal => name,
+        RowMark::NeedsAnswer => name.bold(),
+        RowMark::Pending => name.muted(),
     };
-    // The name is cut on a cell with an ellipsis (a label does not wrap).
-    let name = Label::new(&chat.title).color(name_paint);
     let mut name_col = Grid::new().gap(0).col(Col::Cells(1), Label::new(chat.prefix.to_string()).muted());
+    // The name is cut on a cell with an ellipsis (a label does not wrap).
     name_col = name_col.col(Col::Fill(None), if chat.open { name.bold() } else { name });
     if chat.reports > 0 {
         // Reports wait for the user as a moderator.
@@ -55,19 +63,24 @@ pub fn chat_row(chat: &ChatRow) -> W {
     }
     let unread = if chat.unread > 0 {
         format!("+{}", chat.unread)
-    } else if chat.mention || chat.attention {
-        "●".to_owned()
+    } else if chat.mention {
+        "@".to_owned()
+    } else if chat.attention {
+        "+".to_owned()
     } else {
         String::new()
     };
     let unread_paint = if chat.muted { Paint::Muted } else { Paint::Accent };
-    let mut grid = Grid::new()
+    let first = Grid::new()
         .sides(2, 2)
-        .pad(2.0, 2.0)
         .col(Col::Cells(2), Label::new(chat.number.to_string()).muted())
         .col(Col::Fill(None), name_col)
         .col_end(Col::Cells(3), Label::new(unread).bold().color(unread_paint))
         .col_end(Col::Cells(4), Label::new(&chat.age).muted());
+    let preview = Label::new(chat.preview_line()).size(SMALL).muted();
+    let preview = if chat.event { preview.italic() } else { preview };
+    let second = Grid::new().sides(2, 2).blank(2).col(Col::Fill(None), preview);
+    let mut grid = Grid::new().pad(4.0, 4.0).col(Col::Fill(None), column::<Msg>().child(first).child(second));
     if chat.open {
         grid = grid.background(Paint::Band).marker(0, Paint::Accent);
     } else if chat.selected {
@@ -81,28 +94,31 @@ pub fn chat_row(chat: &ChatRow) -> W {
         .boxed()
 }
 
-/// The filters as one or more lines of words; the active one inverted.
-/// `width`: the pane's width in logical pixels (never more than the
-/// list's 30 cells in this style).
-pub fn chips(chips: &[FilterChip], width: f32) -> W {
+/// The filters as one or more lines of short words: the active one in the
+/// text colour, bold and underlined, the others dim. `width`: the pane's
+/// width in logical pixels (never more than the list's 38 cells here).
+pub fn chips(words: &[FilterChip], width: f32) -> W {
+    if words.is_empty() {
+        return spacer::<Msg>().boxed();
+    }
     let cells = (width / CELL_ESTIMATE).floor().min(WIDTH_CELLS) as usize;
+    let new_line = || Grid::new().sides(2, 2).gap(1).pad(3.0, 3.0);
     let mut lines = column::<Msg>();
-    let mut line = Grid::new().sides(2, 2).gap(2).pad(2.0, 2.0);
+    let mut line = new_line();
     let mut used = 4;
-    for chip in chips {
-        let wide = chip.label.chars().count() + 2;
+    for chip in words {
+        // Small text takes about 0.9 of a cell per character.
+        let wide = (chip.label.chars().count() * 9).div_ceil(10) + 1;
         if used > 4 && used + wide > cells {
-            lines = lines.child(std::mem::replace(&mut line, Grid::new().sides(2, 2).gap(2).pad(2.0, 2.0)));
+            lines = lines.child(std::mem::replace(&mut line, new_line()));
             used = 4;
         }
         used += wide;
-        let label = Label::new(&chip.label).size(12.0);
-        let label = if chip.active { Panel::new(label.color(Paint::OnAccent).bold()).background(Paint::Accent) } else { Panel::new(label.muted()) };
+        let span = RichSpan::new(chip.label.clone()).size(SMALL / 14.0);
+        let span = if chip.active { span.bold().underline() } else { span.color(Paint::Muted) };
+        let label = RichText::<Msg>::new(vec![span]).max_lines(1);
         let intent = chip.intent.clone();
         line = line.col(Col::Fit, Pressable::new(label).no_highlight().on_click(move || Msg::Do(intent.clone())));
-    }
-    if chips.is_empty() {
-        return spacer::<Msg>().boxed();
     }
     lines.child(line).child(Separator::horizontal()).boxed()
 }
@@ -162,8 +178,9 @@ impl Widget<Msg> for Count {
     }
 }
 
-/// The pane: built once, then changed through the ids of its parts.
-pub fn pane(rows: &Rc<RefCell<Vec<ChatRow>>>) -> W {
+/// The pane: built once (again for another key mode), then changed
+/// through the ids of its parts.
+pub fn pane(rows: &Rc<RefCell<Vec<ChatRow>>>, words: ActionWords) -> W {
     let for_list = Rc::clone(rows);
     let list = VirtualList::new(rows.borrow().len(), move |index| match for_list.borrow().get(index) {
         Some(chat) => chat_row(chat),
@@ -172,11 +189,12 @@ pub fn pane(rows: &Rc<RefCell<Vec<ChatRow>>>) -> W {
     .with_id(CHAT_LIST);
     let title = Grid::new()
         .sides(2, 2)
-        .gap(2)
+        .gap(1)
         .pad(6.0, 6.0)
         .col(Col::Fit, Label::new("chats").bold())
-        .col(Col::Fill(None), Count::new(rows))
-        .col(Col::Fit, action("new", Msg::Do(Intent::ShowNewChat)))
+        .col(Col::Fit, Count::new(rows))
+        .col(Col::Fill(None), spacer::<Msg>())
+        .col(Col::Fit, action(&words.new_chat(), Msg::Do(Intent::ShowNewChat)))
         .col(Col::Fit, action("menu", Msg::Do(Intent::ShowMainMenu)));
     let search = TextInput::field().bare().placeholder("/ find").on_change(|_| Msg::Text(FieldId::ListSearch)).with_id(LIST_SEARCH);
     let search = Grid::new().sides(2, 2).pad(2.0, 2.0).col(
@@ -184,13 +202,13 @@ pub fn pane(rows: &Rc<RefCell<Vec<ChatRow>>>) -> W {
         Bleed::new(Watch::new(search, || Msg::FieldPressed(FieldId::ListSearch)), FIELD_PAD.0, FIELD_PAD.1),
     );
     let legend = Grid::new()
-        .sides(1, 1)
+        .sides(2, 2)
         .gap(2)
         .pad(6.0, 6.0)
         .col(Col::Fit, legend_word('#', "group"))
         .col(Col::Fit, legend_word('@', "contact"))
         .col(Col::Fit, legend_word('*', "notes"));
-    let body = Stack::new().child(Panel::new(list).padding((0.0, 6.0))).placed(
+    let body = Stack::new().child(Panel::new(list).padding((0.0, 4.0))).placed(
         Place::Center,
         Place::Center,
         Slot::new(spacer::<Msg>()).with_id(CHAT_EMPTY),
@@ -207,5 +225,5 @@ pub fn pane(rows: &Rc<RefCell<Vec<ChatRow>>>) -> W {
 }
 
 fn legend_word(prefix: char, word: &str) -> Label {
-    Label::new(format!("{prefix} {word}")).size(12.0).muted()
+    Label::new(format!("{prefix} {word}")).size(SMALL).muted()
 }

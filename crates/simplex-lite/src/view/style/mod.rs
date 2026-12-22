@@ -41,6 +41,7 @@ use std::rc::Rc;
 use sx_presentation::chat_list::FilterChip;
 use sx_presentation::composer::ComposerView;
 use sx_presentation::conversation::{ConversationView, SearchView};
+use sx_presentation::keymode::ActionWords;
 use sx_presentation::{Intent, StatusLine, StatusView, UiStyle};
 use sx_ui::draw::Look;
 
@@ -67,6 +68,10 @@ pub struct Prompt {
     /// Vim keys in NORMAL mode (the presenter's mode, from the status
     /// line): a style may put a "press i to write" line in the composer's place.
     pub vim_normal: bool,
+    /// The prompt as a shell writes it (`sam@reading-group`).
+    pub line: String,
+    /// The words of the buttons in the key mode's manner.
+    pub words: ActionWords,
 }
 
 /// One interface style: the family of widgets of the main screen.
@@ -80,8 +85,10 @@ pub trait Style {
     /// `divider` is the width of the list the user last dragged it to.
     fn main_screen(&self, shared: &Shared, divider: f32) -> W;
 
-    /// The filters above the chat list, for a pane `width` logical pixels wide.
-    fn chips(&self, chips: &[FilterChip], width: f32) -> W;
+    /// The filters above the chat list, for a pane `width` logical pixels
+    /// wide: `chips` as labelled for buttons, `words` as short words for a
+    /// line of text (see `ChatListView::filters`); a style draws one of them.
+    fn chips(&self, chips: &[FilterChip], words: &[FilterChip], width: f32) -> W;
 
     /// What the chat list says when it has no rows.
     fn list_empty(&self, text: &str) -> W;
@@ -117,6 +124,12 @@ pub trait Style {
 
     /// The timer control of the composer.
     fn timer(&self, view: &ComposerView) -> W;
+
+    /// The words on the send button for the composer's `action` (`Send`,
+    /// `Save`, `Forward`), as the style writes them.
+    fn send_label(&self, action: &'static str, _words: ActionWords) -> String {
+        action.to_owned()
+    }
 
     /// The status line at the bottom of the window.
     fn status(&self, status: &Status) -> W;

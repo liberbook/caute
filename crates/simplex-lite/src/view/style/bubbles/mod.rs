@@ -42,7 +42,7 @@ impl Style for Bubbles {
             .boxed()
     }
 
-    fn chips(&self, chips: &[FilterChip], width: f32) -> W {
+    fn chips(&self, chips: &[FilterChip], _words: &[FilterChip], width: f32) -> W {
         chat_list::chips(chips, width)
     }
 

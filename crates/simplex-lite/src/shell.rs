@@ -135,6 +135,7 @@ struct ComposerDrawn {
 struct Drawn {
     screen: ScreenKind,
     chips: Vec<FilterChip>,
+    filters: Vec<FilterChip>,
     chips_width: f32,
     list_empty: Option<String>,
     list_cursor: Option<usize>,
@@ -1033,9 +1034,10 @@ impl Shell {
         // The chips break into lines by the width of the pane.
         let window = ui.size().w as f32 / ui.theme().scale.max(0.1);
         let width = if window < crate::widgets::NARROW { window } else { self.options.divider.clamp(220.0, (window - 340.0).max(220.0)) };
-        if list.chips != self.drawn.chips || width != self.drawn.chips_width {
-            set_slot(ui, msg::CHAT_CHIPS, self.style.chips(&list.chips, width));
+        if (&list.chips, &list.filters) != (&self.drawn.chips, &self.drawn.filters) || width != self.drawn.chips_width {
+            set_slot(ui, msg::CHAT_CHIPS, self.style.chips(&list.chips, &list.filters, width));
             self.drawn.chips = list.chips;
+            self.drawn.filters = list.filters;
             self.drawn.chips_width = width;
         }
         let empty = (new_len == 0).then_some(list.empty);
@@ -1262,7 +1264,8 @@ impl Shell {
                 set_slot(ui, msg::TIMER, self.style.timer(&view));
             }
             if old.is_some_and(|old| old.action != view.action) {
-                ui.with::<Button<Msg>, _>(msg::SEND, |button| button.set_label(view.action));
+                let label = self.style.send_label(view.action, prompt.words);
+                ui.with::<Button<Msg>, _>(msg::SEND, |button| button.set_label(label));
             }
             self.pull_text(FieldId::Composer, &view.text, ui);
         }
@@ -1272,7 +1275,13 @@ impl Shell {
     /// Who writes where, for a composer that says so.
     fn prompt(&self) -> Prompt {
         let line = self.presenter.status_line();
-        Prompt { user: line.profile, chat: line.chat.unwrap_or((' ', String::new())), vim_normal: line.mode == Some("NORMAL") }
+        Prompt {
+            user: line.profile,
+            chat: line.chat.unwrap_or((' ', String::new())),
+            vim_normal: line.mode == Some("NORMAL"),
+            line: line.prompt,
+            words: line.words,
+        }
     }
 
     fn show_jump(&mut self, show: bool, ui: &mut Ui<Msg>) {

@@ -247,6 +247,14 @@ pub struct ChatRow {
     pub tags: Vec<String>,
 }
 
+impl ChatRow {
+    /// The preview as one line of a grid view: an unsent draft says so
+    /// (`draft: reading list`).
+    pub fn preview_line(&self) -> String {
+        if self.draft { format!("draft: {}", self.preview) } else { self.preview.clone() }
+    }
+}
+
 /// A filter the user can switch, shown above the list.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FilterChip {

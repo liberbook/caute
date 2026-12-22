@@ -53,7 +53,7 @@ impl Style for Normal {
         column().flex(1, panes).child(Slot::new(spacer::<Msg>()).with_id(STATUS)).boxed()
     }
 
-    fn chips(&self, chips: &[FilterChip], width: f32) -> W {
+    fn chips(&self, chips: &[FilterChip], _words: &[FilterChip], width: f32) -> W {
         chat_list::chips(chips, width)
     }
 

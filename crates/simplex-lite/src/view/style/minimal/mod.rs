@@ -1,9 +1,16 @@
-//! The minimal style: a careful terminal program. One monospace face on a
+//! The minimal style: a careful terminal program, after
+//! `docs/design/terminal-chat-design-update.html`. One monospace face on a
 //! character grid (the theme sets every text on it under `Look::Terminal`),
-//! two panes with a one-pixel rule between them, a numbered chat list 30
-//! cells wide, message rows `time | name | rule | text`, a shell-like
-//! prompt and a status line. No rounded corners, shadows, icons, avatars
-//! or bubbles; the only glyphs are ▸ ▾ ↳ ✓ ● ❯.
+//! two panes with a one-pixel rule between them, a numbered chat list 38
+//! cells wide with a preview line per chat, message rows
+//! `time | name | rule | text` with the name column as wide as the
+//! chat's longest name, a shell-like prompt with attach and send, and a
+//! status line. No rounded corners, shadows, icons, avatars or bubbles;
+//! the only non-ASCII glyphs are ↓ ✓ ↵ … · (and ↑ in a hint).
+//!
+//! Every word, name, width in cells and colour slot comes from the
+//! presentation layer (`sx_presentation::grid`, `keymode::ActionWords`,
+//! the view models); this module maps them to cells and paints.
 //!
 //! This file is the `Style` implementation only: it hands each part to the
 //! module that draws it. The modules: `grid` (columns in cells), `chat_list`,
@@ -26,6 +33,7 @@ use std::rc::Rc;
 use sx_presentation::chat_list::FilterChip;
 use sx_presentation::composer::ComposerView;
 use sx_presentation::conversation::{ConversationView, SearchView};
+use sx_presentation::keymode::ActionWords;
 use sx_presentation::Intent;
 use sx_ui::draw::Look;
 use sx_ui::{column, spacer, Separator, Slot, WidgetExt};
@@ -44,13 +52,13 @@ impl Style for Minimal {
         Look::Terminal
     }
 
-    /// The list is 30 cells wide, as the design has it, whatever width the
+    /// The list is 38 cells wide, as the design has it, whatever width the
     /// divider was dragged to in another style.
     fn main_screen(&self, shared: &Shared, _divider: f32) -> W {
         let conversation = Slot::new(spacer::<Msg>()).with_id(CONVERSATION);
-        let list = chat_list::pane(&shared.chats);
+        let list = chat_list::pane(&shared.chats, ActionWords::new(shared.keys.get()));
         let width = (chat_list::WIDTH_CELLS * chat_list::CELL_ESTIMATE).round();
-        let panes = Panes::new(boxed(list), conversation, width, Rc::clone(&shared.panes), Msg::Divider).cells(30).with_id(PANES);
+        let panes = Panes::new(boxed(list), conversation, width, Rc::clone(&shared.panes), Msg::Divider).cells(chat_list::WIDTH_CELLS as u16).with_id(PANES);
         column()
             .flex(1, panes)
             .child(Separator::horizontal())
@@ -58,8 +66,9 @@ impl Style for Minimal {
             .boxed()
     }
 
-    fn chips(&self, chips: &[FilterChip], width: f32) -> W {
-        chat_list::chips(chips, width)
+    /// The short words: `all unread groups contacts notes`.
+    fn chips(&self, _chips: &[FilterChip], words: &[FilterChip], width: f32) -> W {
+        chat_list::chips(words, width)
     }
 
     fn list_empty(&self, text: &str) -> W {
@@ -105,6 +114,10 @@ impl Style for Minimal {
 
     fn timer(&self, view: &ComposerView) -> W {
         composer::timer(view)
+    }
+
+    fn send_label(&self, action: &'static str, words: ActionWords) -> String {
+        words.submit(action)
     }
 
     fn status(&self, status: &Status) -> W {

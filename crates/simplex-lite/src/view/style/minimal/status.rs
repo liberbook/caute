@@ -1,71 +1,74 @@
-//! The status line: `INSERT` inverted (vim mode only), the pending keys,
-//! the open chat, `unread 2`, `srv ●●●● 4/4`, the latest notice, the key
-//! hints written terminal-style (`ctrl+k find`; left out when the line is
-//! too narrow) and the clock, on the band.
+//! The status line on the band: with vim keys the mode inverted
+//! (`NORMAL`), the pending keys and the current message's author in full;
+//! then `srv 4/4` (plain text), `unread 3`, the latest notice, two or
+//! three hints (`ctrl+k find`), the key switch `keys std·vim` and the
+//! clock. When the line is short of room the hints go first, then the
+//! author, then the key switch; the clock always stays.
 //!
 //! It draws `StatusLine` / `StatusView`; it holds no key-mode state (the
-//! mode and hints come in the line).
+//! mode, hints and words come in the line).
 
-use sx_presentation::keymode::KeyHint;
-use sx_presentation::{Intent, StatusLine};
+use sx_presentation::{AppearanceIntent, Intent, KeyMode, StatusLine};
 use sx_ui::{Label, Paint, Panel, Pressable, RichSpan, RichText, WidgetExt};
 
+use super::chat_list::SMALL;
 use super::grid::{Col, Grid};
 use super::Status;
 use crate::msg::Msg;
 use crate::view::W;
 
-const SIZE: f32 = 12.0;
-
-/// A hint as a terminal writes it: `Ctrl K` → `ctrl+k`, keys apart by a space.
-pub fn hint_words(hint: &KeyHint) -> String {
-    let keys: Vec<String> = hint.keys.iter().map(|keys| keys.to_lowercase().replace(' ', "+")).collect();
-    format!("{} {}", keys.join(" "), hint.words)
-}
+/// Which columns give way first, as tiers of `Grid::optional_at`.
+const HINTS: u8 = 1;
+const AUTHOR: u8 = 2;
+const SWITCH: u8 = 3;
 
 fn text(spans: Vec<RichSpan>) -> RichText<Msg> {
-    RichText::new(spans.into_iter().map(|span| span.size(SIZE / 13.0)).collect()).max_lines(1)
+    RichText::new(spans.into_iter().map(|span| span.size(SMALL / 14.0)).collect()).max_lines(1)
 }
 
-/// The servers: one dot each, accent for those answering.
-fn servers(line: &StatusLine) -> RichText<Msg> {
-    let (up, total) = line.servers;
-    let up = up.min(total) as usize;
-    let down = total as usize - up;
-    text(vec![
-        RichSpan::new("srv "),
-        RichSpan::new("●".repeat(up)).color(Paint::Accent).bold(),
-        RichSpan::new("●".repeat(down)).color(Paint::Muted),
-        RichSpan::new(format!(" {}/{}", line.servers.0, line.servers.1)),
-    ])
+/// `keys std·vim`, the mode in use bold; a click switches to the other.
+fn key_switch(keys: KeyMode) -> Pressable<Msg> {
+    let word = |mode: KeyMode| {
+        let span = RichSpan::new(mode.short());
+        if mode == keys { span.bold() } else { span.color(Paint::Muted) }
+    };
+    let words = text(vec![
+        RichSpan::new("keys ").color(Paint::Muted),
+        word(KeyMode::Standard),
+        RichSpan::new("·").color(Paint::Muted),
+        word(KeyMode::Vim),
+    ]);
+    let other = keys.other();
+    Pressable::new(words).no_highlight().on_click(move || Msg::Do(Intent::Appearance(AppearanceIntent::SetKeyMode(other))))
 }
 
 pub fn bar(status: &Status) -> W {
-    let line = &status.line;
+    let line: &StatusLine = &status.line;
     let mut grid = Grid::new().gap(2).pad(3.0, 3.0).background(Paint::Band);
     grid = match line.mode {
         Some(mode) => {
-            // Inverted, one cell of the accent on each side.
+            // Inverted, one cell on each side.
             // A panel, not a nested grid: a grid takes all the width it is given.
-            let mode = Panel::new(Label::new(mode).size(SIZE).bold().color(Paint::OnAccent)).padding((7.0, 0.0)).background(Paint::Accent);
+            let mode = Panel::new(Label::new(mode).size(SMALL).bold().color(Paint::Background)).padding((7.0, 0.0)).background(Paint::Text);
             grid.sides(0, 2).col(Col::Fit, mode)
         }
         None => grid.sides(2, 2),
     };
     if !line.pending.is_empty() {
-        grid = grid.col(Col::Fit, Label::new(&line.pending).size(SIZE).bold().color(Paint::Accent));
+        grid = grid.col(Col::Fit, Label::new(&line.pending).size(SMALL).bold());
     }
-    if let Some((prefix, chat)) = &line.chat {
-        let words = text(vec![RichSpan::new(prefix.to_string()).color(Paint::Muted), RichSpan::new(chat.clone())]);
-        grid = grid.col(Col::Fit, Pressable::new(words).no_highlight().on_click(|| Msg::Do(Intent::ShowChatInfo(None))));
+    if let Some(author) = &line.author {
+        grid = grid.optional_at(AUTHOR, Label::new(author).size(SMALL));
     }
-    grid = grid
-        .col(Col::Fit, text(vec![RichSpan::new("unread "), RichSpan::new(line.unread.to_string()).color(Paint::Accent).bold()]))
-        .col(Col::Fit, servers(line));
+    let (up, total) = line.servers;
+    grid = grid.col(Col::Fit, Label::new(format!("srv {up}/{total}")).size(SMALL)).col(
+        Col::Fit,
+        text(vec![RichSpan::new("unread "), RichSpan::new(line.unread.to_string()).color(Paint::Accent).bold()]),
+    );
     let notice = status.view.notice.clone().or_else(|| line.notice.clone()).unwrap_or_default();
-    grid = grid.col(Col::Fill(None), Label::new(notice).size(SIZE));
-    for hint in &line.hints {
-        grid = grid.optional(Label::new(hint_words(hint)).size(SIZE).muted());
+    grid = grid.col(Col::Fill(None), Label::new(notice).size(SMALL));
+    for hint in &line.terminal_hints {
+        grid = grid.optional_at(HINTS, Label::new(hint).size(SMALL).muted());
     }
-    grid.col(Col::Fit, Label::new(&line.clock).size(SIZE)).boxed()
+    grid.optional_at(SWITCH, key_switch(line.keys)).col(Col::Fit, Label::new(&line.clock).size(SMALL)).boxed()
 }

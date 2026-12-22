@@ -331,7 +331,14 @@ impl ActionWords {
 
     /// Send what was written (Enter sends in both modes).
     pub fn send(self) -> String {
-        if self.vim() { "[↵] send".to_owned() } else { "[send ↵]".to_owned() }
+        self.submit("Send")
+    }
+
+    /// The composer's button for its action (`Send`, `Save` while
+    /// editing, `Forward`), which Enter does: `[save ↵]` or `[↵] save`.
+    pub fn submit(self, action: &str) -> String {
+        let word = action.to_lowercase();
+        if self.vim() { format!("[↵] {word}") } else { format!("[{word} ↵]") }
     }
 
     /// A file action as a button: `[open]` or `[o]pen`; an action
@@ -505,6 +512,8 @@ mod tests {
         assert_eq!((std.new_chat(), vim.new_chat()), ("[+ new]".to_owned(), "[n]ew".to_owned()));
         assert_eq!((std.attach(), vim.attach()), ("[+ attach]".to_owned(), "[a]ttach".to_owned()));
         assert_eq!(std.send(), "[send ↵]");
+        assert_eq!(std.submit("Save"), "[save ↵]");
+        assert_eq!(vim.submit("Save"), "[↵] save");
         assert!(vim.send().contains("[↵]"));
         assert_eq!(std.file(MessageAction::OpenFile), "[open]");
         assert_eq!(std.file(MessageAction::SaveFile), "[save]");

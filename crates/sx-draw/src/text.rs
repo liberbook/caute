@@ -402,7 +402,8 @@ impl Builder<'_> {
 
         let kind = match first {
             '\t' => Kind::Tab,
-            _ if first.is_whitespace() => Kind::Space,
+            // A no-break space keeps its neighbours on one line.
+            _ if first.is_whitespace() && first != '\u{a0}' => Kind::Space,
             _ if is_emoji_cluster(text) => Kind::Emoji,
             _ => Kind::Text,
         };
@@ -967,6 +968,14 @@ mod tests {
         // Exactly fitting text is not broken.
         assert_eq!(layout("hello", 25.0).line_count(), 1);
         assert_eq!(layout("hello", 24.0).line_count(), 2);
+    }
+
+    #[test]
+    fn a_no_break_space_keeps_its_neighbours_together() {
+        let text = "- abcdef";
+        assert_eq!(lines(&layout(text, 30.0), text), ["- ", "abcdef"]);
+        let text = "-\u{a0}abcdef";
+        assert_eq!(lines(&layout(text, 30.0), text), ["-\u{a0}abcd", "ef"], "split only as a long word is");
     }
 
     #[test]

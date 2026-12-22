@@ -37,9 +37,10 @@ pub enum Side {
 struct Column {
     col: Col,
     side: Side,
-    /// Left out, all such columns together, when the line is too narrow
-    /// for everything (the status line's hints).
-    optional: bool,
+    /// Left out when the line is too narrow for everything: the columns
+    /// of the lowest tier first, all of a tier together (the status
+    /// line's hints, then less needed words); `None`: always kept.
+    optional: Option<u8>,
     child: Option<W>,
     /// Where it starts and how many cells it got, after layout.
     at: u16,
@@ -60,8 +61,9 @@ pub struct Grid {
     /// The cell (from the left edge) painted as a marker, and its paint.
     marker: Option<(u16, Paint)>,
     cell: f32,
-    /// Whether the optional columns were left out at the last layout.
-    dropped: bool,
+    /// The optional columns of this tier and below were left out at the
+    /// last layout (0: none).
+    dropped: u8,
 }
 
 impl std::fmt::Debug for Grid {
@@ -88,38 +90,40 @@ impl Grid {
             background: Paint::None,
             marker: None,
             cell: 1.0,
-            dropped: false,
+            dropped: 0,
         }
     }
 
-    fn push(mut self, col: Col, side: Side, optional: bool, child: Option<W>) -> Self {
+    fn push(mut self, col: Col, side: Side, optional: Option<u8>, child: Option<W>) -> Self {
         self.columns.push(Column { col, side, optional, child, at: 0, cells: 0 });
         self
     }
 
     /// A column of `col`'s width with `child` at its start.
     pub fn col(self, col: Col, child: impl Widget<Msg> + 'static) -> Self {
-        self.push(col, Side::Start, false, Some(Box::new(child)))
+        self.push(col, Side::Start, None, Some(Box::new(child)))
     }
 
     /// A column with `child` right-aligned on whole cells.
     pub fn col_end(self, col: Col, child: impl Widget<Msg> + 'static) -> Self {
-        self.push(col, Side::End, false, Some(Box::new(child)))
+        self.push(col, Side::End, None, Some(Box::new(child)))
     }
 
-    /// A column that is left out when the line is too narrow.
-    pub fn optional(self, child: impl Widget<Msg> + 'static) -> Self {
-        self.push(Col::Fit, Side::Start, true, Some(Box::new(child)))
+    /// A column that is left out when the line is too narrow even
+    /// without the optional columns of the tiers below `tier` (from 1:
+    /// the first to go).
+    pub fn optional_at(self, tier: u8, child: impl Widget<Msg> + 'static) -> Self {
+        self.push(Col::Fit, Side::Start, Some(tier.max(1)), Some(Box::new(child)))
     }
 
     /// An empty column (a blank time or name of a run's later line).
     pub fn blank(self, cells: u16) -> Self {
-        self.push(Col::Cells(cells), Side::Start, false, None)
+        self.push(Col::Cells(cells), Side::Start, None, None)
     }
 
     /// A one-pixel rule between the columns before and after it.
     pub fn rule(self) -> Self {
-        self.push(Col::Rule, Side::Start, false, None)
+        self.push(Col::Rule, Side::Start, None, None)
     }
 
     pub fn gap(mut self, cells: u16) -> Self {
@@ -162,7 +166,7 @@ impl Grid {
     pub fn spans(&self) -> Vec<Option<(u16, u16)>> {
         self.columns
             .iter()
-            .map(|column| (!(column.optional && self.dropped)).then_some((column.at, column.cells)))
+            .map(|column| (!gone(column, self.dropped)).then_some((column.at, column.cells)))
             .collect()
     }
 
@@ -172,9 +176,9 @@ impl Grid {
         self.columns.get(index).and_then(|column| column.child.as_deref())
     }
 
-    /// Lay the columns out, leaving out the optional ones when `drop`.
-    /// Returns the cells used and the height of the tallest child.
-    fn arrange(&mut self, cx: &mut LayoutCx<'_>, total: Option<u16>, drop: bool) -> (u16, i32) {
+    /// Lay the columns out, leaving out the optional ones of tier `drop`
+    /// and below. Returns the cells used and the height of the tallest child.
+    fn arrange(&mut self, cx: &mut LayoutCx<'_>, total: Option<u16>, drop: u8) -> (u16, i32) {
         let cell = self.cell;
         let line = total.map_or(UNBOUNDED, |total| (f32::from(total) * cell) as i32);
         let mut columns = std::mem::take(&mut self.columns);
@@ -193,7 +197,7 @@ impl Grid {
         }
         // A column takes part (and gets a gap before it) unless left out
         // or fitted to nothing (a back button outside a narrow window).
-        let present = |column: &Column| !(drop && column.optional) && !(column.col == Col::Fit && column.cells == 0);
+        let present = |column: &Column| !gone(column, drop) && !(column.col == Col::Fit && column.cells == 0);
         let shown = columns.iter().filter(|column| present(column)).count() as u16;
         let fixed: u16 = columns.iter().filter(|column| present(column)).map(|column| column.cells).sum();
         let used = self.left + self.right + fixed + shown.saturating_sub(1) * self.gap;
@@ -238,6 +242,11 @@ impl Grid {
     }
 }
 
+/// The column is left out when the optional tiers up to `dropped` are.
+fn gone(column: &Column, dropped: u8) -> bool {
+    column.optional.is_some_and(|tier| tier <= dropped)
+}
+
 /// The whole cells a width in pixels takes (text widths are rounded up
 /// to whole pixels, so up to one pixel over is still the same cells).
 fn cells_of(width: i32, cell: f32) -> u16 {
@@ -256,19 +265,21 @@ impl Widget<Msg> for Grid {
     fn layout(&mut self, cx: &mut LayoutCx<'_>, bc: Constraints) -> Size {
         self.cell = grid_cell(cx.fonts.metrics(), cx.theme);
         let total = bc.is_width_bounded().then(|| (bc.max.w as f32 / self.cell).floor().min(f32::from(u16::MAX)) as u16);
-        let mut drop = false;
-        let (mut used, mut height) = self.arrange(cx, total, false);
-        if total.is_some_and(|total| used > total) && self.columns.iter().any(|column| column.optional) {
-            drop = true;
-            (used, height) = self.arrange(cx, total, true);
+        let mut drop = 0;
+        let (mut used, mut height) = self.arrange(cx, total, 0);
+        let top = self.columns.iter().filter_map(|column| column.optional).max().unwrap_or(0);
+        while total.is_some_and(|total| used > total) && drop < top {
+            drop += 1;
+            (used, height) = self.arrange(cx, total, drop);
         }
         self.dropped = drop;
         let (top, bottom) = (cx.theme.px(self.pad.0), cx.theme.px(self.pad.1));
         // Move the children below the top padding.
         let dropped = self.dropped;
         for column in self.columns.iter_mut() {
+            let gone = gone(column, dropped);
             if let Some(child) = column.child.as_deref_mut() {
-                if dropped && column.optional {
+                if gone {
                     child.base_mut().rect = Rect::ZERO;
                     continue;
                 }
@@ -299,10 +310,7 @@ impl Widget<Msg> for Grid {
             }
         }
         let dropped = self.dropped;
-        for column in self.columns.iter_mut() {
-            if dropped && column.optional {
-                continue;
-            }
+        for column in self.columns.iter_mut().filter(|column| !gone(column, dropped)) {
             if let Some(child) = column.child.as_deref_mut() {
                 cx.child(child);
             }
@@ -311,10 +319,7 @@ impl Widget<Msg> for Grid {
 
     fn for_each_child(&mut self, f: &mut dyn FnMut(&mut dyn Widget<Msg>)) {
         let dropped = self.dropped;
-        for column in self.columns.iter_mut() {
-            if dropped && column.optional {
-                continue;
-            }
+        for column in self.columns.iter_mut().filter(|column| !gone(column, dropped)) {
             if let Some(child) = column.child.as_deref_mut() {
                 f(child);
             }

@@ -1,4 +1,4 @@
-//! The conversation pane: the title row (`#reading-group  34 members`,
+//! The conversation pane: the title row (`#Reading group  34 members`,
 //! then `find` and `menu`), the search and selection bars as lines of
 //! words, the virtualised list of message rows, the jump to the newest.
 //!
@@ -8,6 +8,7 @@
 use std::rc::Rc;
 
 use sx_presentation::conversation::{ConversationView, SearchView};
+use sx_presentation::keymode::ActionWords;
 use sx_presentation::{Focus, Intent, MessageAction};
 use sx_ui::draw::Align;
 use sx_ui::{
@@ -26,7 +27,7 @@ use crate::widgets::{NarrowOnly, PaneState, Watch};
 pub fn placeholder() -> W {
     let words = column::<Msg>()
         .child(Label::new("no chat open").muted().align(Align::Center))
-        .child(Label::new("alt+1…9 or a click opens one").muted().align(Align::Center));
+        .child(Label::new("alt+1-9 or a click opens one").muted().align(Align::Center));
     Panel::new(words).align(Place::Center, Place::Center).boxed()
 }
 
@@ -37,7 +38,7 @@ pub fn header(view: &ConversationView, panes: &Rc<PaneState>) -> W {
         RichSpan::new(view.title.clone()).bold(),
     ];
     if !view.subtitle.is_empty() {
-        spans.push(RichSpan::new(format!("  {}", view.subtitle)).color(Paint::Muted));
+        spans.push(RichSpan::new(format!(" {}", view.subtitle)).color(Paint::Muted));
     }
     let title = Pressable::new(RichText::<Msg>::new(spans).max_lines(1)).no_highlight().on_click(|| Msg::Do(Intent::ShowChatInfo(None)));
     let chat = view.chat;
@@ -67,7 +68,7 @@ pub fn bars(search: Option<&SearchView>, marked: usize) -> W {
             .gap(2)
             .pad(3.0, 3.0)
             .background(Paint::Band)
-            .col(Col::Fit, Label::new("find ❯").bold().color(Paint::Accent))
+            .col(Col::Fit, Label::new("find >").bold().color(Paint::Accent))
             .col(Col::Fill(None), Bleed::new(Watch::new(field, || Msg::FieldPressed(FieldId::ChatSearch)), FIELD_PAD.0, FIELD_PAD.1))
             .col(Col::Fit, Label::new(&search.status).muted())
             .col(Col::Fit, action("next", Msg::Do(Intent::SearchNext)))
@@ -91,9 +92,9 @@ pub fn bars(search: Option<&SearchView>, marked: usize) -> W {
     bars.boxed()
 }
 
-/// `▾ newest` over the corner of the list while it is scrolled up.
+/// `↓ newest` over the corner of the list while it is scrolled up.
 pub fn jump_button() -> W {
-    let words = Panel::new(Label::new(" ▾ newest ").color(Paint::Accent)).background(Paint::Band).border(Paint::Rule);
+    let words = Panel::new(Label::new(" ↓ newest ").color(Paint::Accent)).background(Paint::Band).border(Paint::Rule);
     Pressable::new(words).no_highlight().on_click(|| Msg::JumpToEnd).boxed()
 }
 
@@ -106,8 +107,10 @@ pub fn empty(text: &str) -> W {
 /// the ids of its parts.
 pub fn pane(shared: &Shared) -> W {
     let (for_list, for_pictures) = (Rc::clone(&shared.rows), Rc::clone(&shared.pictures));
+    // The screen is built again when the key mode changes.
+    let words = ActionWords::new(shared.keys.get());
     let list = VirtualList::new(shared.rows.borrow().len(), move |index| match for_list.borrow().get(index) {
-        Some(row) => message_row(row, &for_pictures),
+        Some(row) => message_row(row, &for_pictures, words),
         None => spacer::<Msg>().boxed(),
     })
     .chat()
