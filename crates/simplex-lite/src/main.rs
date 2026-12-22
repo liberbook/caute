@@ -27,6 +27,8 @@ mod script;
 mod shell;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_keys;
 mod text_sync;
 mod view;
 mod widgets;
