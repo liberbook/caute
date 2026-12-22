@@ -174,8 +174,8 @@ pub fn step(pending: Pending, press: KeyPress, place: Place) -> (Pending, Outcom
     }
     match (pending, press.key) {
         (Pending::G, Key::Char('g')) => (Pending::None, Outcome::Do(vec![Intent::Top])),
-        (Pending::G, Key::Char('t')) => (Pending::None, Outcome::Do(vec![Intent::NextChat])),
-        (Pending::G, Key::Char('T')) => (Pending::None, Outcome::Do(vec![Intent::PrevChat])),
+        (Pending::G, Key::Char('t')) => (Pending::None, Outcome::Do(vec![Intent::GoToChat(crate::intent::ChatJump::Next)])),
+        (Pending::G, Key::Char('T')) => (Pending::None, Outcome::Do(vec![Intent::GoToChat(crate::intent::ChatJump::Previous)])),
         (Pending::G | Pending::Number(_), Key::Escape) => (Pending::None, Outcome::Wait),
         (Pending::G, _) => {
             // `g` alone gets the file; the key after it counts as well.
@@ -192,7 +192,7 @@ pub fn step(pending: Pending, press: KeyPress, place: Place) -> (Pending, Outcom
             let number = (number * 10 + digit.to_digit(10).unwrap_or(0)).min(9999);
             (Pending::Number(number), Outcome::Wait)
         }
-        (Pending::Number(number), Key::Enter) => (Pending::None, Outcome::Do(vec![Intent::OpenChatNumber(number as usize)])),
+        (Pending::Number(number), Key::Enter) => (Pending::None, Outcome::Do(vec![Intent::GoToChat(crate::intent::ChatJump::Number(number as usize))])),
         (Pending::Number(_), _) => step(Pending::None, press, place),
         (Pending::None, Key::Char(digit @ '1'..='9')) => (Pending::Number(digit.to_digit(10).unwrap_or(1)), Outcome::Wait),
         (Pending::None, Key::Char(ch)) => match NORMAL_KEYS.iter().find(|binding| binding.key == Some(ch)) {
@@ -320,12 +320,12 @@ mod tests {
         assert_eq!(last(&chars("/"), Place::Thread), does(&[Intent::StartChatSearch]));
         assert_eq!(last(&chars("/"), Place::List), does(&[Intent::StartListSearch]));
         // Next / previous chat: gt / gT.
-        assert_eq!(last(&chars("gt"), Place::Thread), does(&[Intent::NextChat]));
-        assert_eq!(last(&chars("gT"), Place::List), does(&[Intent::PrevChat]));
+        assert_eq!(last(&chars("gt"), Place::Thread), does(&[Intent::GoToChat(crate::intent::ChatJump::Next)]));
+        assert_eq!(last(&chars("gT"), Place::List), does(&[Intent::GoToChat(crate::intent::ChatJump::Previous)]));
         // Go to chat by number: 1…9 then Enter (more digits too).
         let mut keys = chars("12");
         keys.push(KeyPress::key(Key::Enter));
-        assert_eq!(run(&keys, Place::List), (Pending::None, vec![Outcome::Wait, Outcome::Wait, does(&[Intent::OpenChatNumber(12)])]));
+        assert_eq!(run(&keys, Place::List), (Pending::None, vec![Outcome::Wait, Outcome::Wait, does(&[Intent::GoToChat(crate::intent::ChatJump::Number(12))])]));
         // Commands: `:` opens the composer with a slash.
         assert_eq!(last(&chars(":"), Place::Thread), does(&[Intent::Focus(Focus::Composer), Intent::Edit(TextEdit::Insert("/".into()))]));
     }

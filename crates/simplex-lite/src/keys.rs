@@ -99,9 +99,9 @@ fn global(key: &KeyEvent, context: Context, hints: Hints) -> Option<KeyAction> {
         Key::Char('k') if ctrl && main => Do(Intent::StartListSearch),
         Key::Char('g') if ctrl && main => Do(Intent::ShowChatInfo(None)),
         // The visible shortcuts of the soft design, beside the keys above.
-        Key::Up if alt && panes => Do(Intent::PrevChat),
-        Key::Down if alt && panes => Do(Intent::NextChat),
-        Key::Char(digit @ '1'..='9') if alt && main && panes => Do(Intent::OpenChatNumber(digit as usize - '0' as usize)),
+        Key::Up if alt && panes => Do(Intent::GoToChat(sx_presentation::intent::ChatJump::Previous)),
+        Key::Down if alt && panes => Do(Intent::GoToChat(sx_presentation::intent::ChatJump::Next)),
+        Key::Char(digit @ '1'..='9') if alt && main && panes => Do(Intent::GoToChat(sx_presentation::intent::ChatJump::Number(digit as usize - '0' as usize))),
         Key::Char('r') if ctrl && panes && hints.conversation => Do(Intent::Message(MessageAction::Reply)),
         Key::Char(',') if ctrl && main => Do(Intent::ShowSettings),
         Key::Escape => Do(Intent::Back),

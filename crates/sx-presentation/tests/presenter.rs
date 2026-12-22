@@ -2214,13 +2214,13 @@ fn chats_have_numbers_and_can_be_switched_by_them() {
     assert!(list.rows.iter().enumerate().all(|(index, row)| row.number == index + 1));
     assert!(list.rows.iter().all(|row| matches!(row.prefix, '#' | '@' | '*')));
     let (first, second) = (list.rows[0].chat, list.rows[1].chat);
-    rig.act(Intent::OpenChatNumber(2));
+    rig.act(Intent::GoToChat(sx_presentation::intent::ChatJump::Number(2)));
     assert_eq!(rig.ui.conversation().map(|c| c.chat), Some(second));
-    rig.act(Intent::PrevChat);
+    rig.act(Intent::GoToChat(sx_presentation::intent::ChatJump::Previous));
     assert_eq!(rig.ui.conversation().map(|c| c.chat), Some(first));
-    rig.act(Intent::NextChat);
+    rig.act(Intent::GoToChat(sx_presentation::intent::ChatJump::Next));
     assert_eq!(rig.ui.conversation().map(|c| c.chat), Some(second));
-    rig.act(Intent::OpenChatNumber(99));
+    rig.act(Intent::GoToChat(sx_presentation::intent::ChatJump::Number(99)));
     assert!(rig.notice().contains("99"));
 }
 

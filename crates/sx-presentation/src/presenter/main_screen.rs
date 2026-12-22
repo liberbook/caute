@@ -326,14 +326,14 @@ impl Presenter {
                 self.list.select(chat);
             }
             Intent::OpenChat(chat) => self.open(chat),
-            Intent::NextChat | Intent::PrevChat => {
-                let delta = if intent == Intent::NextChat { 1 } else { -1 };
+            Intent::GoToChat(jump @ (crate::intent::ChatJump::Next | crate::intent::ChatJump::Previous)) => {
+                let delta = if jump == crate::intent::ChatJump::Next { 1 } else { -1 };
                 if let Some(chat) = self.list.beside_open(&self.state, delta) {
                     self.list.select(chat);
                     self.open(chat);
                 }
             }
-            Intent::OpenChatNumber(number) => match self.list.numbered(&self.state, number) {
+            Intent::GoToChat(crate::intent::ChatJump::Number(number)) => match self.list.numbered(&self.state, number) {
                 Some(chat) => {
                     self.list.select(chat);
                     self.open(chat);

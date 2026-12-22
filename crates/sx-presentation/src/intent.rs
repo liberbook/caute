@@ -223,6 +223,17 @@ impl MessageAction {
     }
 }
 
+/// Which chat [`Intent::GoToChat`] opens.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum ChatJump {
+    /// The one below the open chat in the list.
+    Next,
+    /// The one above it.
+    Previous,
+    /// The one with this number (1 is the first).
+    Number(usize),
+}
+
 /// One request of the user.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Intent {
@@ -280,11 +291,8 @@ pub enum Intent {
     ClearFilters,
     SelectChat(ChatRef),
     OpenChat(ChatRef),
-    /// Opens the chat below (above) the open one in the list.
-    NextChat,
-    PrevChat,
-    /// Opens the chat with this number in the list (1 is the first).
-    OpenChatNumber(usize),
+    /// Opens another chat by where it is in the list.
+    GoToChat(ChatJump),
     /// The menu of a chat row; `None` is the selected row.
     ShowChatMenu(Option<ChatRef>),
     SetFavorite(ChatRef, bool),
