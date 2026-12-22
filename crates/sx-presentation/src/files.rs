@@ -18,59 +18,7 @@ pub const PREF_ATTACH_DIR: &str = "files.attach_dir";
 pub const PREF_SAVE_DIR: &str = "files.save_dir";
 pub const PREF_SHOW_HIDDEN: &str = "files.show_hidden";
 
-/// One entry of a folder.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct FolderEntry {
-    pub name: String,
-    pub is_dir: bool,
-    /// Size in bytes; 0 for folders.
-    pub size: u64,
-}
-
-/// Reading folders. The program uses [`LocalFolders`]; tests use a fake.
-pub trait Folders: Send + Sync {
-    /// The entries of a folder, in any order. The error is text for the user.
-    fn list(&self, dir: &Path) -> Result<Vec<FolderEntry>, String>;
-    /// The user's home folder.
-    fn home(&self) -> PathBuf;
-    fn is_dir(&self, path: &Path) -> bool;
-    fn is_file(&self, path: &Path) -> bool;
-}
-
-/// The folders of this computer.
-#[derive(Debug, Default, Clone, Copy)]
-pub struct LocalFolders;
-
-impl Folders for LocalFolders {
-    fn list(&self, dir: &Path) -> Result<Vec<FolderEntry>, String> {
-        let entries = std::fs::read_dir(dir).map_err(|error| format!("{} cannot be read: {error}", dir.display()))?;
-        Ok(entries
-            .filter_map(std::result::Result::ok)
-            .map(|entry| {
-                // `metadata` follows links, so a link to a folder can be entered.
-                let meta = std::fs::metadata(entry.path()).ok();
-                let is_dir = meta.as_ref().is_some_and(std::fs::Metadata::is_dir);
-                FolderEntry {
-                    name: entry.file_name().to_string_lossy().into_owned(),
-                    is_dir,
-                    size: if is_dir { 0 } else { meta.map_or(0, |m| m.len()) },
-                }
-            })
-            .collect())
-    }
-
-    fn home(&self) -> PathBuf {
-        std::env::var_os("HOME").map_or_else(|| PathBuf::from("/"), PathBuf::from)
-    }
-
-    fn is_dir(&self, path: &Path) -> bool {
-        path.is_dir()
-    }
-
-    fn is_file(&self, path: &Path) -> bool {
-        path.is_file()
-    }
-}
+pub use sx_application::ports::{FolderEntry, Folders};
 
 /// What the browser is open for.
 #[derive(Debug, Clone, PartialEq, Eq)]

@@ -134,13 +134,14 @@ pub fn attachment_kind(path: &std::path::Path) -> AttachmentKind {
     }
 }
 
-/// A path as typed, with `~` standing for the home folder.
-pub fn expand_path(typed: &str) -> PathBuf {
+/// A path as typed, with `~` standing for `home` (the user's home folder,
+/// from [`sx_application::ports::Folders::home`]).
+pub fn expand_path(typed: &str, home: &std::path::Path) -> PathBuf {
     let typed = typed.trim();
-    match (typed.strip_prefix("~/"), std::env::var_os("HOME")) {
-        (Some(rest), Some(home)) => PathBuf::from(home).join(rest),
-        _ if typed == "~" => std::env::var_os("HOME").map_or_else(|| PathBuf::from(typed), PathBuf::from),
-        _ => PathBuf::from(typed),
+    match typed.strip_prefix("~/") {
+        Some(rest) => home.join(rest),
+        None if typed == "~" => home.to_path_buf(),
+        None => PathBuf::from(typed),
     }
 }
 
@@ -534,9 +535,9 @@ mod tests {
         assert_eq!(attachment_kind(std::path::Path::new("notes")), AttachmentKind::File);
         assert_eq!(attachment_kind(std::path::Path::new("voice_20261221.m4a")), AttachmentKind::Voice);
         assert_eq!(attachment_kind(std::path::Path::new("song.mp3")), AttachmentKind::File);
-        assert_eq!(expand_path(" /tmp/x "), PathBuf::from("/tmp/x"));
-        if let Some(home) = std::env::var_os("HOME") {
-            assert_eq!(expand_path("~/x"), PathBuf::from(home).join("x"));
-        }
+        let home = std::path::Path::new("/home/someone");
+        assert_eq!(expand_path(" /tmp/x ", home), PathBuf::from("/tmp/x"));
+        assert_eq!(expand_path("~/x", home), home.join("x"));
+        assert_eq!(expand_path("~", home), home);
     }
 }

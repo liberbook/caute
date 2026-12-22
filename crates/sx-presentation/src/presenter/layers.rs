@@ -322,7 +322,7 @@ impl Presenter {
                 if first.is_empty() {
                     return self.reject(form, "Type the path of the file to send.");
                 }
-                let path = expand_path(&first);
+                let path = expand_path(&first, &self.folders.home());
                 if !self.folders.is_file(&path) {
                     let remark = if self.folders.is_dir(&path) { "That is a folder. Type the path of a file." } else { "There is no such file." };
                     return self.reject(form, remark);
@@ -334,7 +334,7 @@ impl Presenter {
                     return self.reject(form, "Type where to save the file.");
                 }
                 // A folder keeps the file's own name.
-                let mut path = expand_path(&first);
+                let mut path = expand_path(&first, &self.folders.home());
                 if self.folders.is_dir(&path) {
                     let name = self.loaded(message).and_then(|m| m.file.as_ref()).map(|file| file.name.clone());
                     match name {

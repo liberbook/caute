@@ -768,7 +768,7 @@ impl Presenter {
             }
             FormPurpose::ProfilePicture => {
                 let mut own = self.own_profile()?;
-                let path = expand_path(&first);
+                let path = expand_path(&first, &self.folders.home());
                 self.ask(move |app, inbox| {
                     own.image = Some(app.queries().avatar(&path)?);
                     app.update_own_profile().execute(&own)?;
@@ -805,7 +805,7 @@ impl Presenter {
                     self.push(Modal::Form(form));
                     return None;
                 }
-                let (app, path) = (Arc::clone(&self.app), expand_path(&first));
+                let (app, path) = (Arc::clone(&self.app), expand_path(&first, &self.folders.home()));
                 self.say("Exporting…");
                 self.ask(move |_, inbox| {
                     let problems = app.export_archive().execute(&path)?;
@@ -817,7 +817,7 @@ impl Presenter {
                 });
             }
             FormPurpose::ImportArchive => {
-                let path = expand_path(&first);
+                let path = expand_path(&first, &self.folders.home());
                 if !self.folders.is_file(&path) {
                     self.say("There is no such file.");
                     self.push(Modal::Form(form));

@@ -22,7 +22,7 @@ pub use hooks::{Hook, Hooks};
 pub use sx_ffi::{own_uid, peer_uid};
 pub use output::{capture_core_output, CoreOutput};
 use sx_platform::{
-    ClassicProbes, ClassicSettings, CommandClipboard, DataLock, DataPaths, DesktopNotifier, FilePreferences,
+    ClassicProbes, ClassicSettings, CommandClipboard, DataLock, DataPaths, DesktopNotifier, FilePreferences, LocalFolders,
     Osc52Clipboard, PathOverrides, RoutedPreferences, SystemOpener,
 };
 
@@ -186,5 +186,6 @@ pub fn build_with(options: &Options, clipboard: Option<Arc<dyn Clipboard>>, hook
         opening: core.opening,
         profile_control: core.profile_control,
         reset: core.reset,
+        folders: Arc::new(LocalFolders),
     })
 }

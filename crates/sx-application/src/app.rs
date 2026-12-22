@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use crate::events::DomainEvent;
 use crate::ports::{
-    CallHandler, ChatOpening, ChatPreferences, ChatRepository, Clipboard, Connections, Console, Contacts, CoreControl, DataReset, Database,
+    CallHandler, ChatOpening, ChatPreferences, ChatRepository, Clipboard, Connections, Console, Contacts, CoreControl, DataReset, Database, Folders,
     EventStream, FileTransfers, GroupLinks, GroupMembers, Groups, InstanceGuard, LocalFiles, Markdown,
     MessageLifetimes, Messaging, NetworkControl, Notifier, Opener, PassphraseSource, PreparedConnections,
     Preferences, Privacy, ProfileControl, ProfileEditor, Profiles, ReactionDetails, Reports, Servers, Session, TagEditor,
@@ -65,6 +65,7 @@ pub struct Ports {
     pub opening: Arc<dyn ChatOpening>,
     pub profile_control: Arc<dyn ProfileControl>,
     pub reset: Arc<dyn DataReset>,
+    pub folders: Arc<dyn Folders>,
 }
 
 impl std::fmt::Debug for Ports {
@@ -122,6 +123,12 @@ impl App {
     #[cfg(feature = "testing")]
     pub fn ports_for_tests(&self) -> &Ports {
         &self.ports
+    }
+
+    /// The user's folders, for a file browser. Listing them blocks briefly;
+    /// a front end may call it from its own thread.
+    pub fn folders(&self) -> Arc<dyn Folders> {
+        Arc::clone(&self.ports.folders)
     }
 
     /// Read-only questions (details, settings, who reacted, ...). Call them

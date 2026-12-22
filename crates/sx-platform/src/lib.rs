@@ -6,6 +6,7 @@
 //! - [`ClassicSettings`]: read-only view of the classic app's `settings.properties`.
 //! - [`FilePreferences`]: this program's own settings (`Preferences`).
 //! - [`DataLock`]: one program per data folder (`InstanceGuard`).
+//! - [`LocalFolders`]: the user's folders, for the file browser (`Folders`).
 //! - [`DesktopNotifier`], [`SystemOpener`], [`CommandClipboard`], [`Osc52Clipboard`].
 //!
 //! Only the standard library and `sx-dbus` are used; external tools are started as processes.
@@ -15,6 +16,7 @@ mod classic_probe;
 mod classic_settings;
 mod clipboard;
 mod core_log;
+mod folders;
 mod lock;
 mod notifier;
 mod opener;
@@ -27,6 +29,7 @@ pub use classic_probe::{ClassicAppProbe, ClassicProbes, LockTableProbe, ProcessS
 pub use classic_settings::{ClassicSettings, StoredPassphrase};
 pub use clipboard::{ClipboardTool, CommandClipboard, Osc52Clipboard};
 pub use core_log::{core_log_file, trim_core_log, CORE_LOG_LIMIT};
+pub use folders::LocalFolders;
 pub use lock::DataLock;
 pub use notifier::{ActivateHook, DesktopNotifier};
 pub use opener::SystemOpener;

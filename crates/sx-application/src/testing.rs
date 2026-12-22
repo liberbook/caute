@@ -9,6 +9,7 @@
 mod reports;
 mod markdown;
 mod settings;
+mod folders;
 mod ports;
 mod seed;
 
@@ -544,7 +545,8 @@ impl FakeBackend {
             reports: this.clone(),
             opening: this.clone(),
             profile_control: this.clone(),
-            reset: this,
+            reset: this.clone(),
+            folders: this,
         }
     }
 

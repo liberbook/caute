@@ -377,6 +377,7 @@ impl CallHandler for NoCalls {
 
 mod console;
 mod database;
+mod folders;
 mod linking;
 mod members;
 mod network;
@@ -392,6 +393,7 @@ pub use database::{
     settings_keys, CoreControl, Database, OwnProfile, Privacy, PrivacyChange, PrivacySettings, ProfileEditor,
     StorageUsage,
 };
+pub use folders::{FolderEntry, Folders};
 pub use linking::{LinkPreview, PlannedLink, PreparedConnections};
 pub use members::{GroupLinkDetails, GroupLinks, GroupMembers, MemberDetails, ReactionDetails, Reactor, TagEditor};
 pub use network::{

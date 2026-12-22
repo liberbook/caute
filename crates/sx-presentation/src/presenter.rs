@@ -39,7 +39,7 @@ use sx_domain::{Chat, ChatRef, ContactId, GroupId, Member, Message, MessageId, P
 use crate::chat_list::{ChatListView, ChatListVm};
 use crate::composer::{ComposerMode, ComposerView, ComposerVm};
 use crate::conversation::{ConversationView, ConversationVm};
-use crate::files::{Folders, LocalFolders};
+use crate::files::Folders;
 use crate::appearance::{Appearance, KeyMode, UiStyle, PREF_KEY_MODE, PREF_MESSAGE_DENSITY, PREF_UI_STYLE};
 use crate::format::ClockInfo;
 use crate::keymode::{self, KeyHint, KeyPress, Outcome, Pending, Place};
@@ -353,6 +353,7 @@ impl Presenter {
     /// show. It must only wake the front end's loop.
     pub fn new(app: Arc<App>, clock: ClockInfo, wake: impl Fn() + Send + Sync + 'static) -> Self {
         let wake: Arc<dyn Fn() + Send + Sync> = Arc::new(wake);
+        let folders = app.folders();
         let changed = Arc::new(AtomicBool::new(true));
         let (flag, waker) = (Arc::clone(&changed), Arc::clone(&wake));
         app.store().subscribe(move |_| {
@@ -381,7 +382,7 @@ impl Presenter {
             pending_select: None,
             page: 10,
             new_database: None,
-            folders: Arc::new(LocalFolders),
+            folders,
             client: String::new(),
             close_behavior: None,
             close_answer: None,

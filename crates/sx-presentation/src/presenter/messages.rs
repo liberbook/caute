@@ -309,7 +309,7 @@ impl Presenter {
     /// A path pasted into the browser: a folder is shown, a file is the choice.
     pub(crate) fn paste_path(&mut self, text: &str) {
         let folders = std::sync::Arc::clone(&self.folders);
-        let path = expand_path(text);
+        let path = expand_path(text, &self.folders.home());
         let Some(browser) = self.browser() else {
             return;
         };

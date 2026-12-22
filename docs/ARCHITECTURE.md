@@ -81,6 +81,13 @@ the chat's notification setting allows it.
 | Ports | `App::ports()`, `pub(crate)` | Only use cases and queries call them. `ports_for_tests()` (feature `testing`) for tests that set up the backend |
 | Presenter | `sx-presentation` | The only thing front ends talk to |
 
+One port is handed out on purpose: `Folders` (`sx-application/src/ports/folders.rs`:
+`list(&Path) -> Result<Vec<FolderEntry>, String>` with name, `is_dir` and size, `home()`,
+`is_dir`, `is_file`). `App::folders()` returns it so the presenter's file browser and `~`
+expansion never touch the disk or `$HOME` themselves; it only reads. `sx_platform::LocalFolders`
+implements it, `sx_wiring::build` puts it in `Ports`, and `FakeBackend` answers with a small
+made-up home folder. Tests pass their own tree with `Presenter::with_folders`.
+
 Use cases are grouped by concept, not by size: one type with `execute`, or a small cohesive
 set of methods where the action has a few forms (`ManageAddress { create, delete,
 set_auto_accept }`, `GroupMembership { join, leave }`, `ManageGroupLink { create, delete }`,
