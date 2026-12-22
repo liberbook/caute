@@ -30,7 +30,7 @@ pub fn key_word(action: MessageAction) -> String {
             let word = word(words);
             match word.strip_prefix(letter) {
                 Some(rest) => format!("[{letter}]{rest}"),
-                None => format!("[{letter}] {word}"),
+                None => format!("[{letter}]{word}"),
             }
         }
         None => format!("[{}]", word(action.label())),
@@ -99,7 +99,7 @@ mod tests {
         assert_eq!(key_word(MessageAction::OpenFile), "[o]pen");
         assert_eq!(key_word(MessageAction::SaveFile), "[s]ave");
         assert_eq!(key_word(MessageAction::ReceiveFile), "[g]et");
-        assert_eq!(key_word(MessageAction::CancelFile), "[cancel]");
+        assert_eq!(key_word(MessageAction::CancelFile), "[x]stop", "as the design writes it");
     }
 
     #[test]
