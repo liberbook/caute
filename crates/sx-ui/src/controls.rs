@@ -164,6 +164,11 @@ impl<M> Button<M> {
         self.enabled = enabled;
     }
 
+    /// The words on the button.
+    pub fn label(&self) -> &str {
+        &self.label
+    }
+
     pub fn set_label(&mut self, label: impl Into<String>) {
         self.label = label.into();
     }

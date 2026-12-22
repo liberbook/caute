@@ -3,7 +3,7 @@
 
 use std::ops::Range;
 
-use sx_draw::{segment, Align, FontMetrics, Point, Size, Span, TextLayout, TextOptions, TextStyle, Theme};
+use sx_draw::{segment, Align, FontMetrics, Point, Rect, Size, Span, TextLayout, TextOptions, TextStyle, Theme};
 
 use crate::core::{
     measure, place, Base, Constraints, Cursor, Event, EventCx, LayoutCx, PaintCx, PointerButton, Widget, UNBOUNDED,
@@ -115,6 +115,13 @@ impl Label {
         &self.text
     }
 
+    /// Where `needle` is in the laid-out text, in physical pixels of the
+    /// window (its first line); `None` when absent or not laid out.
+    pub(crate) fn find(&self, needle: &str) -> Option<Rect> {
+        let (_, _, layout) = self.cache.as_ref()?;
+        locate(layout, &self.text, needle, self.base.rect)
+    }
+
     pub fn set_text(&mut self, text: impl Into<String>) {
         let text = text.into();
         if text != self.text {
@@ -156,11 +163,18 @@ impl Label {
     }
 }
 
+/// The first line of `needle` in `text` laid out as `layout` at `rect`.
+fn locate(layout: &TextLayout, text: &str, needle: &str, rect: Rect) -> Option<Rect> {
+    let start = text.find(needle)?;
+    let first = *layout.selection_rects(start..start + needle.len()).first()?;
+    Some(Rect::new(rect.x + first.x, rect.y + first.y, first.w, first.h))
+}
+
 /// Text under a theme that sets everything on a character grid
 /// ([`Theme::grid`]): the monospace face, clusters on cells of the width of
 /// its `0` at the theme's text size (one grid for the whole window, so
-/// columns line up across sizes), no text larger than that size, and
-/// taller lines. Every text widget of
+/// columns line up across sizes; a text that is smaller throughout takes
+/// cells of its own size), no text larger than that size, and taller lines. Every text widget of
 /// this crate lays its text out through here.
 pub(crate) fn fit_to_theme(fonts: &dyn FontMetrics, theme: &Theme, spans: &mut [Span], options: &mut TextOptions) {
     if !theme.grid {
@@ -169,11 +183,16 @@ pub(crate) fn fit_to_theme(fonts: &dyn FontMetrics, theme: &Theme, spans: &mut [
     // One face at one size: larger text (dialog titles, headings) would
     // not fit its cells and is set apart by weight only.
     let most = theme.text_px();
+    let mut biggest: f32 = 0.0;
     for span in spans.iter_mut() {
         span.style.mono = true;
         span.style.size = span.style.size.min(most);
+        biggest = biggest.max(span.style.size);
     }
-    options.cell = Some(grid_cell(fonts, theme));
+    // Text that is all smaller (hints, previews) takes cells of its own
+    // size, so it is not spaced out; a grid view starts it on a whole cell.
+    let scale = if biggest > 0.0 { biggest / most } else { 1.0 };
+    options.cell = Some(grid_cell(fonts, theme) * scale);
     options.line_height = GRID_LINE_HEIGHT;
 }
 
@@ -382,6 +401,13 @@ impl<M> RichText<M> {
 
     pub fn text(&self) -> &str {
         &self.text
+    }
+
+    /// Where `needle` is in the laid-out text, in physical pixels of the
+    /// window (its first line); `None` when absent or not laid out.
+    pub(crate) fn find(&self, needle: &str) -> Option<Rect> {
+        let (_, _, layout) = self.cache.as_ref()?;
+        locate(layout, &self.text, needle, self.base.rect)
     }
 
     pub fn set_runs(&mut self, runs: Vec<RichSpan>) {

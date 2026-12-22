@@ -93,7 +93,9 @@ pub struct Theme {
     /// One-pixel rules between panes and around boxes.
     pub rule: Color,
     /// A small palette for telling people apart (their names, avatars).
-    pub people: [Color; 4],
+    /// The classic and soft looks use the first four; the terminal look
+    /// all six.
+    pub people: [Color; 6],
     /// Corner radii are multiplied by this (0: square corners).
     pub corners: f32,
     /// All interface text in the monospace face, on a character grid.
@@ -127,7 +129,14 @@ impl Theme {
             scrim: Color::hex(0x000000),
             band: Color::hex(0xE6E9EE),
             rule: Color::hex(0xD5D9DF),
-            people: [Color::hex(0x0969DA), Color::hex(0x8250DF), Color::hex(0x9A6700), Color::hex(0xCF222E)],
+            people: [
+                Color::hex(0x0969DA),
+                Color::hex(0x8250DF),
+                Color::hex(0x9A6700),
+                Color::hex(0xCF222E),
+                Color::hex(0x0F6A70),
+                Color::hex(0x99286E),
+            ],
             corners: 1.0,
             grid: false,
             look: Look::Classic,
@@ -159,7 +168,14 @@ impl Theme {
             scrim: Color::hex(0x000000),
             band: Color::hex(0x2B2F36),
             rule: Color::hex(0x353A42),
-            people: [Color::hex(0x79C0FF), Color::hex(0xD2A8FF), Color::hex(0xE3B341), Color::hex(0xFFA198)],
+            people: [
+                Color::hex(0x79C0FF),
+                Color::hex(0xD2A8FF),
+                Color::hex(0xE3B341),
+                Color::hex(0xFFA198),
+                Color::hex(0x56D4DD),
+                Color::hex(0xF778BA),
+            ],
             corners: 1.0,
             grid: false,
             look: Look::Classic,
@@ -183,7 +199,7 @@ impl Theme {
         Theme {
             dark: p.dark,
             scale: 1.0,
-            font_size: if terminal { 13.0 } else { 14.0 },
+            font_size: 14.0,
             background: p.background,
             surface: p.background,
             surface_hover: p.band,
@@ -196,9 +212,9 @@ impl Theme {
             bubble_received: p.band,
             selection: p.background.mix(p.accent, if p.dark { 70 } else { 60 }),
             border: p.rule,
-            danger: p.people[3],
+            danger: p.warn.unwrap_or(p.people[3]),
             success: p.accent,
-            warning: p.people[2],
+            warning: p.warn.unwrap_or(p.people[2]),
             code_background: p.band,
             scrim: Color::hex(0x000000),
             band: p.band,
@@ -252,38 +268,59 @@ struct FlatPalette {
     rule: Color,
     band: Color,
     accent: Color,
-    people: [Color; 4],
+    people: [Color; 6],
+    /// Failures only (the terminal design's warning token); without it
+    /// the fourth and third person colours stand for danger and warning.
+    warn: Option<Color>,
 }
 
 /// Terminal light, terminal dark, soft light, soft dark: the colour
-/// tokens of `docs/design/terminal-chat-concept.html` and
-/// `docs/design/soft-terminal-chat-concept.html`. Where a token does not
-/// reach WCAG AA (4.5:1) for small text on the background and on the band,
-/// its lightness was moved just enough, keeping its hue (tested below):
-/// terminal dim 6E7681 → 7A838E (dark), 6E7781 → 666E78 (light); soft dim
-/// 737B86 → 7C848E (dark), 6E7781 → 676F79 (light); terminal light accent
-/// 1A7F37 → 1A7D36. The terminal design has three person colours; the
-/// fourth is the soft design's.
+/// tokens of `docs/design/terminal-chat-design-update.html` (the terminal
+/// look) and `docs/design/soft-terminal-chat-concept.html` (the soft
+/// look). The terminal dim token was moved one step, keeping its hue, so
+/// it reaches the 6.2:1 the design asks for on the background: 8B949E →
+/// 8C959F (dark, 6.20 → 6.28), 57606A → 565F69 (light, 6.16 → 6.26).
+/// Where a soft token does not reach WCAG AA (4.5:1) for small text on
+/// the background and on the band, its lightness was moved just enough
+/// (tested below): soft dim 737B86 → 7C848E (dark), 6E7781 → 676F79
+/// (light). The soft look uses four person colours; the last two of its
+/// six are the terminal light ones, unused.
 const FLAT_PALETTES: [FlatPalette; 4] = [
     FlatPalette {
         dark: false,
         background: Color::hex(0xFBFBF8),
         text: Color::hex(0x24292F),
-        dim: Color::hex(0x666E78),
+        dim: Color::hex(0x565F69),
         rule: Color::hex(0xD8DEE4),
         band: Color::hex(0xEEF0EC),
-        accent: Color::hex(0x1A7D36),
-        people: [Color::hex(0x0969DA), Color::hex(0x8250DF), Color::hex(0x9A6700), Color::hex(0xCF222E)],
+        accent: Color::hex(0x116329),
+        people: [
+            Color::hex(0x0550AE),
+            Color::hex(0x6639BA),
+            Color::hex(0x7D4E00),
+            Color::hex(0xA40E26),
+            Color::hex(0x0F6A70),
+            Color::hex(0x99286E),
+        ],
+        warn: Some(Color::hex(0x953800)),
     },
     FlatPalette {
         dark: true,
         background: Color::hex(0x0D1014),
         text: Color::hex(0xC9D1D9),
-        dim: Color::hex(0x7A838E),
+        dim: Color::hex(0x8C959F),
         rule: Color::hex(0x21262D),
         band: Color::hex(0x161B22),
         accent: Color::hex(0x7EE787),
-        people: [Color::hex(0x79C0FF), Color::hex(0xD2A8FF), Color::hex(0xE3B341), Color::hex(0xFFA198)],
+        people: [
+            Color::hex(0x79C0FF),
+            Color::hex(0xD2A8FF),
+            Color::hex(0xE3B341),
+            Color::hex(0xFFA198),
+            Color::hex(0x56D4DD),
+            Color::hex(0xF778BA),
+        ],
+        warn: Some(Color::hex(0xF0883E)),
     },
     FlatPalette {
         dark: false,
@@ -293,7 +330,15 @@ const FLAT_PALETTES: [FlatPalette; 4] = [
         rule: Color::hex(0xDEE2E6),
         band: Color::hex(0xF0F2EE),
         accent: Color::hex(0x1A7F37),
-        people: [Color::hex(0x0969DA), Color::hex(0x8250DF), Color::hex(0x9A6700), Color::hex(0xCF222E)],
+        people: [
+            Color::hex(0x0969DA),
+            Color::hex(0x8250DF),
+            Color::hex(0x9A6700),
+            Color::hex(0xCF222E),
+            Color::hex(0x0F6A70),
+            Color::hex(0x99286E),
+        ],
+        warn: None,
     },
     FlatPalette {
         dark: true,
@@ -303,7 +348,15 @@ const FLAT_PALETTES: [FlatPalette; 4] = [
         rule: Color::hex(0x232830),
         band: Color::hex(0x171C23),
         accent: Color::hex(0x7EE787),
-        people: [Color::hex(0x79C0FF), Color::hex(0xD2A8FF), Color::hex(0xE3B341), Color::hex(0xFFA198)],
+        people: [
+            Color::hex(0x79C0FF),
+            Color::hex(0xD2A8FF),
+            Color::hex(0xE3B341),
+            Color::hex(0xFFA198),
+            Color::hex(0x56D4DD),
+            Color::hex(0xF778BA),
+        ],
+        warn: None,
     },
 ];
 
@@ -388,6 +441,31 @@ mod tests {
                 // The mode label: background-coloured text on the accent.
                 assert!(contrast(theme.on_accent, theme.accent) >= 4.5, "{look:?} dark={dark}: on accent");
             }
+        }
+    }
+
+    /// The terminal design's readability rules, with the ratios printed
+    /// (`cargo test -p sx-draw -- --nocapture terminal_contrast`).
+    #[test]
+    fn terminal_contrast() {
+        for dark in [true, false] {
+            let theme = Theme::of(Look::Terminal, dark);
+            let ratio = contrast(theme.muted, theme.background);
+            println!("terminal dark={dark}: dim on background {ratio:.2}, on band {:.2}", contrast(theme.muted, theme.band));
+            assert!(ratio >= 6.2, "dim on background, dark={dark}: {ratio:.2}");
+            for (index, person) in theme.people.iter().enumerate() {
+                let (on_bg, on_band) = (contrast(*person, theme.background), contrast(*person, theme.band));
+                println!("terminal dark={dark}: sender {} {on_bg:.2} / band {on_band:.2}", index + 1);
+                assert!(on_band >= 5.5 && on_bg >= 5.5, "sender {} dark={dark}: {on_band:.2}", index + 1);
+            }
+            for (what, ink) in [("text", theme.text), ("accent", theme.accent), ("warning", theme.danger)] {
+                let (on_bg, on_band) = (contrast(ink, theme.background), contrast(ink, theme.band));
+                println!("terminal dark={dark}: {what} {on_bg:.2} / band {on_band:.2}");
+                assert!(on_band >= 4.5, "{what} dark={dark}");
+            }
+            assert_eq!(theme.danger, theme.warning, "one warning colour, for failures");
+            assert_eq!(theme.font_size, 14.0);
+            println!("terminal dark={dark}: inverted label {:.2}", contrast(theme.background, theme.text));
         }
     }
 }

@@ -216,6 +216,43 @@ impl<M: 'static> Ui<M> {
     }
 
     /// Whether a widget with this id is in the tree or in a layer.
+    /// Where `needle` is shown in a text (a label or rich text) of the
+    /// window or its layers, top layer first, in physical pixels (the
+    /// first line of the first match). For tests and tools that drive
+    /// the window by what it shows, as a person would.
+    pub fn find_text(&mut self, needle: &str) -> Option<Rect> {
+        self.layout_now();
+        fn walk<M: 'static>(widget: &mut dyn Widget<M>, needle: &str) -> Option<Rect> {
+            let any = widget.as_any_mut();
+            if let Some(label) = any.downcast_ref::<crate::text::Label>() {
+                if let Some(rect) = label.find(needle) {
+                    return Some(rect);
+                }
+            } else if let Some(rich) = any.downcast_ref::<crate::text::RichText<M>>() {
+                if let Some(rect) = rich.find(needle) {
+                    return Some(rect);
+                }
+            } else if let Some(button) = any.downcast_ref::<crate::controls::Button<M>>() {
+                if button.label().contains(needle) {
+                    return Some(Widget::<M>::base(button).rect);
+                }
+            }
+            let mut found = None;
+            widget.for_each_child(&mut |child| {
+                if found.is_none() {
+                    found = walk(child, needle);
+                }
+            });
+            found
+        }
+        for layer in self.layers.iter_mut().rev() {
+            if let Some(rect) = walk(&mut *layer.widget, needle) {
+                return Some(rect);
+            }
+        }
+        walk(&mut *self.root, needle)
+    }
+
     pub fn contains(&mut self, id: Id) -> bool {
         visit(&mut *self.root, id, &mut |_| {})
             || self.layers.iter_mut().any(|layer| visit(&mut *layer.widget, id, &mut |_| {}))

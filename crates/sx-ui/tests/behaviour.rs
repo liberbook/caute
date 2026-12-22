@@ -430,3 +430,25 @@ fn rows_columns_stacks_and_scroll_areas_place_their_children() {
     h.wheel(50, 50, -9999.0);
     assert_eq!(rect_of(&mut h, ids[0]).y, 0);
 }
+
+/// What a ticking widget holds stays clickable, and a text is found where
+/// it is drawn, also inside a button.
+#[test]
+fn a_ticker_passes_clicks_on_and_text_is_found_where_it_is_shown() {
+    let words = RichText::<Msg>::new(vec![RichSpan::new("keys "), RichSpan::new("std").bold()]);
+    let line = row::<Msg>()
+        .child(Pressable::new(words).on_click(|| Msg::Row(7)))
+        .child(Label::new("12:30"))
+        .child(Button::new("[send ↵]").on_click(|| Msg::Send("x".into())));
+    let mut h = Harness::new(sx_ui::Ticker::new(line.boxed(), Msg::Nothing), 400, 60);
+    h.render();
+    let std = h.ui.find_text("std").expect("the word is found");
+    let keys = h.ui.find_text("keys").expect("found");
+    assert!(std.x > keys.x, "where it is in the line");
+    assert!(h.ui.find_text("12:30").is_some() && h.ui.find_text("nowhere").is_none());
+    h.click(std.x + 2, std.y + 2);
+    assert_eq!(h.messages(), vec![Msg::Row(7)]);
+    let send = h.ui.find_text("send").expect("a button's words");
+    h.click(send.x + send.w / 2, send.y + send.h / 2);
+    assert_eq!(h.messages(), vec![Msg::Send("x".into())]);
+}

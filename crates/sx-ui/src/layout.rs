@@ -800,7 +800,8 @@ impl<M: Clone + 'static> Widget<M> for Ticker<M> {
             cx.emit(self.message.clone());
             return true;
         }
-        false
+        // Whatever it ticks for stays usable: a click in a status line.
+        route_to_children(self, cx, event)
     }
 
     fn for_each_child(&mut self, f: &mut dyn FnMut(&mut dyn Widget<M>)) {
@@ -813,17 +814,28 @@ impl<M: Clone + 'static> Widget<M> for Ticker<M> {
 pub struct Separator {
     base: Base,
     axis: Axis,
+    paint: Paint,
+    /// How much of the paint shows over the background (255: all of it).
+    strength: u8,
 }
 
 impl Separator {
     /// A line across a column.
     pub fn horizontal() -> Self {
-        Self { base: Base::default(), axis: Axis::Horizontal }
+        Self { base: Base::default(), axis: Axis::Horizontal, paint: Paint::Border, strength: 255 }
     }
 
     /// A line down a row.
     pub fn vertical() -> Self {
-        Self { base: Base::default(), axis: Axis::Vertical }
+        Self { base: Base::default(), axis: Axis::Vertical, paint: Paint::Border, strength: 255 }
+    }
+
+    /// The line in `paint` instead of the border colour, mixed into the
+    /// background: `strength` 255 is the paint itself.
+    pub fn color(mut self, paint: Paint, strength: u8) -> Self {
+        self.paint = paint;
+        self.strength = strength;
+        self
     }
 }
 
@@ -846,7 +858,9 @@ impl<M: 'static> Widget<M> for Separator {
     }
 
     fn paint(&mut self, cx: &mut PaintCx<'_, '_>) {
-        cx.canvas.fill_rect(self.base.rect, cx.theme.border);
+        let color = self.paint.resolve(cx.theme).unwrap_or(cx.theme.border);
+        let color = if self.strength == 255 { color } else { cx.theme.background.mix(color, self.strength) };
+        cx.canvas.fill_rect(self.base.rect, color);
     }
 }
 
