@@ -465,6 +465,8 @@ pub struct SearchView {
 pub struct ConversationView {
     pub chat: ChatRef,
     pub icon: ChatIcon,
+    /// `#` group, `@` contact, `*` notes (see `chat_list::prefix`).
+    pub prefix: char,
     pub title: String,
     /// The contact's or group's picture, a `data:image/...` URI.
     pub image: Option<String>,
@@ -736,6 +738,7 @@ impl ConversationVm {
         ConversationView {
             chat: chat.chat,
             icon: icon(chat),
+            prefix: crate::chat_list::prefix(chat),
             title: title(chat),
             image: chat.image.clone(),
             subtitle,

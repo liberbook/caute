@@ -141,6 +141,7 @@ pub const NORMAL_KEYS: &[Binding] = &[
     bind('r', "r", "reply", Act::Message(MessageAction::Reply), true),
     bind('o', "o", "open file", Act::Message(MessageAction::OpenFile), true),
     bind('s', "s", "save file", Act::Message(MessageAction::SaveFile), true),
+    bind('x', "x", "stop transfer", Act::Message(MessageAction::CancelFile), true),
     bind('/', "/", "search", Act::Search, false),
     bind('i', "i", "write", Act::Intents(&[Intent::Focus(Focus::Composer)]), false),
     bind(':', ":", "commands", Act::Commands, false),
@@ -351,7 +352,7 @@ mod tests {
         assert_eq!(file_letter(MessageAction::OpenFile), Some('o'));
         assert_eq!(file_letter(MessageAction::SaveFile), Some('s'));
         assert_eq!(file_letter(MessageAction::ReceiveFile), Some('g'));
-        assert_eq!(file_letter(MessageAction::CancelFile), None);
+        assert_eq!(file_letter(MessageAction::CancelFile), Some('x'));
         let words: Vec<&str> = vim_hints(Place::Thread).iter().map(|hint| hint.words).collect();
         assert_eq!(words, ["move", "reply", "get file", "next chat"]);
         for place in [Place::List, Place::Thread, Place::Insert] {

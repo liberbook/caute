@@ -50,7 +50,7 @@ impl Style for Minimal {
         let conversation = Slot::new(spacer::<Msg>()).with_id(CONVERSATION);
         let list = chat_list::pane(&shared.chats);
         let width = (chat_list::WIDTH_CELLS * chat_list::CELL_ESTIMATE).round();
-        let panes = Panes::new(boxed(list), conversation, width, Rc::clone(&shared.panes), Msg::Divider).with_id(PANES);
+        let panes = Panes::new(boxed(list), conversation, width, Rc::clone(&shared.panes), Msg::Divider).cells(30).with_id(PANES);
         column()
             .flex(1, panes)
             .child(Separator::horizontal())

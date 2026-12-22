@@ -614,7 +614,8 @@ impl<M> TextInput<M> {
         let cursor = self.shown_cursor();
         let scroll = self.scroll;
         let caret = self.ensure(cx, inner.w).caret(cursor);
-        let width = cx.theme.px(1.5).max(1);
+        // On a character grid the caret is a block one cell wide, as in a terminal.
+        let width = if cx.theme.grid { crate::text::grid_cell(cx.fonts.metrics(), cx.theme).round() as i32 } else { cx.theme.px(1.5).max(1) };
         Rect::new(inner.x + caret.x.round() as i32 - scroll.x, inner.y + caret.top - scroll.y, width, caret.height)
     }
 
@@ -790,7 +791,12 @@ impl<M: 'static> Widget<M> for TextInput<M> {
         }
         if focused && self.caret_visible && cx.state.window_focused {
             let caret = self.caret_rect(&layout_cx);
-            cx.canvas.fill_rect(caret, theme.text);
+            if theme.grid {
+                // See-through, so the character under the block stays readable.
+                cx.canvas.fill_rect_alpha(caret, theme.text, 150);
+            } else {
+                cx.canvas.fill_rect(caret, theme.text);
+            }
         }
         cx.canvas.pop_clip();
     }

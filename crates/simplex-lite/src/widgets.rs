@@ -88,6 +88,9 @@ pub struct Panes<M> {
     state: Rc<PaneState>,
     drag: Option<i32>,
     on_resize: Box<dyn Fn(f32) -> M>,
+    /// The list is this many cells of the character grid wide (and cannot
+    /// be dragged), not `position` logical pixels.
+    cells: Option<u16>,
 }
 
 impl<M> std::fmt::Debug for Panes<M> {
@@ -112,7 +115,15 @@ impl<M> Panes<M> {
             state,
             drag: None,
             on_resize: Box::new(on_resize),
+            cells: None,
         }
+    }
+
+    /// A list `cells` cells of the theme's character grid wide.
+    #[must_use]
+    pub fn cells(mut self, cells: u16) -> Self {
+        self.cells = Some(cells);
+        self
     }
 
     fn divider(&self) -> Rect {
@@ -155,7 +166,11 @@ impl<M: 'static> Widget<M> for Panes<M> {
         let line = cx.theme.px(1.0).max(1);
         let least = cx.theme.px(MIN_LIST);
         let most = (size.w - cx.theme.px(MIN_CONVERSATION)).max(least);
-        let width = cx.theme.px(self.position).clamp(least, most);
+        let width = match self.cells {
+            Some(cells) => (sx_ui::grid_cell(cx.fonts, cx.theme) * f32::from(cells)).round() as i32,
+            None => cx.theme.px(self.position),
+        }
+        .clamp(least, most);
         measure(&mut *self.list, cx, Constraints::tight(Size::new(width, size.h)));
         place(&mut *self.list, 0, 0);
         let rest = (size.w - width - line).max(0);
@@ -192,12 +207,12 @@ impl<M: 'static> Widget<M> for Panes<M> {
                 cx.request_layout();
                 true
             }
-            Event::PointerMove { pos, .. } if grip.contains(*pos) => {
+            Event::PointerMove { pos, .. } if self.cells.is_none() && grip.contains(*pos) => {
                 cx.set_hot(id);
                 cx.set_cursor(Cursor::ResizeHorizontal);
                 true
             }
-            Event::PointerDown { pos, button: PointerButton::Left, .. } if grip.contains(*pos) => {
+            Event::PointerDown { pos, button: PointerButton::Left, .. } if self.cells.is_none() && grip.contains(*pos) => {
                 self.drag = Some(pos.x - self.divider().x);
                 cx.capture_pointer(id);
                 true

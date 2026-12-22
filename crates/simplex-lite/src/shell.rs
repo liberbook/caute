@@ -1197,6 +1197,7 @@ impl Shell {
             let head = ConversationView {
                 chat,
                 icon: view.icon,
+                prefix: view.prefix,
                 title,
                 image,
                 subtitle,

@@ -7,7 +7,6 @@
 
 use std::rc::Rc;
 
-use sx_presentation::chat_list::ChatIcon;
 use sx_presentation::conversation::{ConversationView, SearchView};
 use sx_presentation::{Focus, Intent, MessageAction};
 use sx_ui::draw::Align;
@@ -23,15 +22,6 @@ use crate::msg::{FieldId, Msg, BARS, CHAT_SEARCH, COMPOSER_SLOT, EMPTY, HEADER, 
 use crate::view::{Shared, W};
 use crate::widgets::{NarrowOnly, PaneState, Watch};
 
-/// The kind of chat as the terminal writes it before the name.
-fn prefix(icon: ChatIcon) -> char {
-    match icon {
-        ChatIcon::Group | ChatIcon::GroupInactive | ChatIcon::GroupInvited => '#',
-        ChatIcon::Notes => '*',
-        _ => '@',
-    }
-}
-
 /// Shown in the right pane while no chat is open.
 pub fn placeholder() -> W {
     let words = column::<Msg>()
@@ -43,7 +33,7 @@ pub fn placeholder() -> W {
 /// The title row of the open chat.
 pub fn header(view: &ConversationView, panes: &Rc<PaneState>) -> W {
     let mut spans = vec![
-        RichSpan::new(prefix(view.icon).to_string()).color(Paint::Muted),
+        RichSpan::new(view.prefix.to_string()).color(Paint::Muted),
         RichSpan::new(view.title.clone()).bold(),
     ];
     if !view.subtitle.is_empty() {
