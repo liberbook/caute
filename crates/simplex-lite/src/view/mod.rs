@@ -12,6 +12,7 @@
 //! Must not call the application, decide what is allowed, or word anything.
 
 pub mod layers;
+pub mod person_paint;
 pub mod picture;
 pub mod style;
 pub mod unlock;

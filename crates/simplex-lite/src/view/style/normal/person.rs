@@ -14,13 +14,8 @@ pub const AVATAR: f32 = 30.0;
 /// theme's corner factor).
 const SQUARE: f32 = 7.0;
 
-/// The person colour of `name`: the same name gets the same colour
-/// everywhere (list, header, message names).
-pub fn colour(name: &str) -> Paint {
-    // FNV-1a: stable across runs and platforms.
-    let hash = name.bytes().fold(0x811c_9dc5_u32, |hash, byte| (hash ^ u32::from(byte)).wrapping_mul(0x0100_0193));
-    Paint::Person((hash % 4) as u8)
-}
+/// The person colour of `name` (the neutral helper every style shares).
+pub use crate::view::person_paint::person_paint as colour;
 
 /// The shape of an avatar.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

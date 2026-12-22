@@ -30,12 +30,8 @@ pub const PICTURE_LINES: u16 = 5;
 /// The widest a preview gets, in logical pixels.
 const PICTURE_WIDTH: f32 = 320.0;
 
-/// A stable colour for an author: one of the theme's four people colours.
-pub fn person(name: &str) -> Paint {
-    // FNV-1a: the same name gets the same colour on every run.
-    let hash = name.bytes().fold(0x811c_9dc5_u32, |hash, byte| (hash ^ u32::from(byte)).wrapping_mul(0x0100_0193));
-    Paint::Person((hash % 4) as u8)
-}
+/// A stable colour for an author (the neutral helper every style shares).
+pub use crate::view::person_paint::person_paint as person;
 
 /// The text of a line, `id`'s links routed to their messages.
 fn rich(spans: Vec<RichSpan>, links: Vec<LinkTarget>, row: &MessageRow) -> RichText<Msg> {
