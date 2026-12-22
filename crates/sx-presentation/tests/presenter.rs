@@ -14,7 +14,7 @@ use sx_presentation::files::{BrowsePurpose, BrowseRowKind, FileBrowser, FolderEn
 use sx_presentation::conversation::{ConversationView, DeliveryMark, FileStage, MessageRow, Row};
 use sx_presentation::modal::{Form, Menu, Sheet, SheetKind, SheetLine};
 use sx_presentation::{
-    ClockInfo, Context, Focus, Intent, MessageAction, Modal, Presenter, Screen, SettingsIntent, SettingsPage, TextEdit,
+    AppearanceIntent, ClockInfo, Context, Focus, Intent, MessageAction, Modal, Presenter, Screen, SettingsIntent, SettingsPage, TextEdit,
     UnlockStage,
 };
 
@@ -2238,7 +2238,7 @@ fn vim_keys_follow_the_focus_and_the_status_line_says_so() {
     // Standard mode: the presenter takes no key.
     assert!(!press(&mut rig, KeyPress::char('j')));
     assert_eq!(rig.ui.status_line().mode, None);
-    rig.act(Intent::Settings(SettingsIntent::SetKeyMode(KeyMode::Vim)));
+    rig.act(Intent::Appearance(AppearanceIntent::SetKeyMode(KeyMode::Vim)));
     assert_eq!(rig.ui.status_line().mode, Some("NORMAL"));
     // 2 then Enter opens the second chat; the composer has the keys: INSERT.
     let second = rig.ui.chat_list().rows[1].chat;

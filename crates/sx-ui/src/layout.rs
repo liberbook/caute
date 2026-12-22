@@ -72,6 +72,8 @@ pub enum Paint {
     Border,
     Danger,
     Success,
+    /// Partly working ([`Theme::warning`]).
+    Warning,
     Code,
     /// The faint band behind a current line ([`Theme::band`]).
     Band,
@@ -105,6 +107,7 @@ impl Paint {
             Paint::Border => theme.border,
             Paint::Danger => theme.danger,
             Paint::Success => theme.success,
+            Paint::Warning => theme.warning,
             Paint::Code => theme.code_background,
             Paint::Custom(color) => color,
             Paint::Themed { light, dark } => if theme.dark { dark } else { light },

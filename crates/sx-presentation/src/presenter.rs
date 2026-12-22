@@ -14,6 +14,7 @@
 //! query results that are not application state, through an inbox that
 //! [`Presenter::sync`] empties.
 
+mod appearance;
 mod chat_jump;
 mod chats;
 mod groups;
@@ -217,6 +218,51 @@ pub struct StatusView {
     pub unread: u32,
     /// The latest message for the user: an error or a confirmation.
     pub notice: Option<String>,
+    /// The label of the button that switches colours: `Light` while dark, `Dark` while light.
+    pub theme_toggle: &'static str,
+}
+
+/// How well the messaging servers answer, for the dot beside them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum NetworkHealth {
+    /// No servers in use.
+    NoServers,
+    /// None of them answers.
+    Offline,
+    /// Some answer, not all.
+    Partial,
+    Connected,
+}
+
+impl StatusView {
+    pub fn network_health(&self) -> NetworkHealth {
+        match self.network {
+            (_, 0) => NetworkHealth::NoServers,
+            (0, _) => NetworkHealth::Offline,
+            (connected, total) if connected < total => NetworkHealth::Partial,
+            _ => NetworkHealth::Connected,
+        }
+    }
+
+    /// `no servers`, `offline · 0/3 servers`, `2/3 servers`.
+    pub fn network_text(&self) -> String {
+        let (connected, total) = self.network;
+        match self.network_health() {
+            NetworkHealth::NoServers => "no servers".to_owned(),
+            NetworkHealth::Offline => format!("offline · 0/{total} servers"),
+            NetworkHealth::Partial | NetworkHealth::Connected => format!("{connected}/{total} servers"),
+        }
+    }
+
+    /// The profile's name, or `no profile`.
+    pub fn profile_text(&self) -> String {
+        if self.profile.is_empty() { "no profile".to_owned() } else { self.profile.clone() }
+    }
+
+    /// `3 unread`, or `None` when everything is read.
+    pub fn unread_text(&self) -> Option<String> {
+        (self.unread > 0).then(|| format!("{} unread", self.unread))
+    }
 }
 
 /// The preference behind "When the window is closed": `tray`, `quit`, or
@@ -782,6 +828,7 @@ impl Presenter {
             network: self.state.network,
             unread: self.state.unread_total(),
             notice: self.notice.clone(),
+            theme_toggle: if self.appearance().dark { "Light" } else { "Dark" },
         }
     }
 

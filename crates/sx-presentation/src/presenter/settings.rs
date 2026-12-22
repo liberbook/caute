@@ -224,28 +224,7 @@ impl Presenter {
                     self.handle(Intent::Quit);
                 }
             }
-            S::ShowStyleMenu => {
-                use crate::appearance::UiStyle;
-                let items = UiStyle::ALL.into_iter().map(|style| MenuItem::new(style.label(), Intent::Settings(S::SetStyle(style)))).collect();
-                self.push(Modal::Menu(Menu::new("Interface style", items)));
-            }
-            S::ShowKeyModeMenu => {
-                use crate::appearance::KeyMode;
-                let items = KeyMode::ALL.into_iter().map(|mode| MenuItem::new(mode.label(), Intent::Settings(S::SetKeyMode(mode)))).collect();
-                self.push(Modal::Menu(Menu::new("Keys", items)));
-            }
-            S::SetStyle(style) => self.change_appearance(crate::appearance::PREF_UI_STYLE, style.word(), move |look| look.style = style),
-            S::SetKeyMode(keys) => {
-                self.pending_keys = crate::keymode::Pending::None;
-                self.change_appearance(crate::appearance::PREF_KEY_MODE, keys.word(), move |look| look.keys = keys);
-            }
-            S::SetTheme { dark } => {
-                self.change_appearance(crate::appearance::PREF_THEME, if dark { "dark" } else { "light" }, move |look| look.dark = dark);
-            }
-            S::ToggleTheme => {
-                let dark = !self.appearance().dark;
-                self.handle(Intent::Settings(S::SetTheme { dark }));
-            }
+            S::ShowKeyModeMenu => self.appearance_intent(crate::intent::AppearanceIntent::ShowKeyModeMenu),
 
             S::ShowProxyForm => {
                 let current = self.network().and_then(|settings| settings.socks_proxy).unwrap_or_default();
@@ -868,18 +847,5 @@ impl Presenter {
             self.close_behavior = Some(choice);
             self.ask(move |app, _| app.save_setting().execute(crate::presenter::PREF_CLOSE_TO_TRAY, choice.word()));
         }
-    }
-
-    /// Changes the style, key mode or colours (only where the front end
-    /// offers them) and keeps the choice in `key`. The front end sees the
-    /// change in [`Presenter::appearance`] at its next sync, as it sees
-    /// every other change.
-    fn change_appearance(&mut self, key: &'static str, word: &'static str, change: impl FnOnce(&mut crate::appearance::Appearance)) {
-        let Some(appearance) = &mut self.appearance else {
-            return;
-        };
-        change(appearance);
-        self.refresh_sheets();
-        self.ask(move |app, _| app.save_setting().execute(key, word));
     }
 }

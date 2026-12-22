@@ -70,6 +70,21 @@ pub enum SettingsPage {
     Console,
 }
 
+/// A change to how the window looks and reads keys: the interface style,
+/// the key mode and the colours. Only front ends that offer them act on it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum AppearanceIntent {
+    /// "Interface style": normal, minimal or bubbles.
+    ShowStyleMenu,
+    SetStyle(crate::appearance::UiStyle),
+    /// "Keys": standard or vim.
+    ShowKeyModeMenu,
+    SetKeyMode(crate::appearance::KeyMode),
+    /// Light or dark colours.
+    SetTheme { dark: bool },
+    ToggleTheme,
+}
+
 /// Something asked for in the settings. One variant of [`Intent`] carries
 /// them all, so the settings can grow without crowding the main list.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -144,15 +159,10 @@ pub enum SettingsIntent {
     AskOnClose { remember: bool },
     /// The answer to that question.
     AnswerClose { keep: bool, remember: bool },
-    /// "Interface style": normal, minimal or bubbles.
-    ShowStyleMenu,
-    SetStyle(crate::appearance::UiStyle),
-    /// "Keys": standard or vim.
+    /// Forwards to [`AppearanceIntent::ShowKeyModeMenu`]. Kept only until
+    /// the normal style's status bar (owned elsewhere) switches to that;
+    /// do not use it in new code.
     ShowKeyModeMenu,
-    SetKeyMode(crate::appearance::KeyMode),
-    /// Light or dark colours.
-    SetTheme { dark: bool },
-    ToggleTheme,
 
     // ---- console
     SetConsoleRecording(bool),
@@ -461,6 +471,8 @@ pub enum Intent {
 
     // ---- settings
     Settings(SettingsIntent),
+    /// Style, keys and colours.
+    Appearance(AppearanceIntent),
     /// Starts the chat again from the "stopped" screen.
     StartChat,
 

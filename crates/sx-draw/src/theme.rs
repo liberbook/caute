@@ -82,6 +82,8 @@ pub struct Theme {
     pub border: Color,
     pub danger: Color,
     pub success: Color,
+    /// Something partly working: some servers answering, not all.
+    pub warning: Color,
     /// Background of inline code and code blocks.
     pub code_background: Color,
     /// Drawn translucently over the window under a modal dialog.
@@ -120,6 +122,7 @@ impl Theme {
             border: Color::hex(0xD5D9DF),
             danger: Color::hex(0xD23B3B),
             success: Color::hex(0x2E9D57),
+            warning: Color::hex(0xD9A021),
             code_background: Color::hex(0xE4E7EC),
             scrim: Color::hex(0x000000),
             band: Color::hex(0xE6E9EE),
@@ -151,6 +154,7 @@ impl Theme {
             border: Color::hex(0x353A42),
             danger: Color::hex(0xEF6464),
             success: Color::hex(0x4CC27A),
+            warning: Color::hex(0xE3B341),
             code_background: Color::hex(0x30353D),
             scrim: Color::hex(0x000000),
             band: Color::hex(0x2B2F36),
@@ -194,6 +198,7 @@ impl Theme {
             border: p.rule,
             danger: p.people[3],
             success: p.accent,
+            warning: p.people[2],
             code_background: p.band,
             scrim: Color::hex(0x000000),
             band: p.band,

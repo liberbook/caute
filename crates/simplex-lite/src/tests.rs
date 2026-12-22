@@ -1179,7 +1179,7 @@ fn link_confirmation_screenshot() {
 
 #[test]
 fn the_style_changes_at_run_time_and_keeps_the_open_chat_and_its_place() {
-    use sx_presentation::{Intent, SettingsIntent, UiStyle};
+    use sx_presentation::{Intent, AppearanceIntent, UiStyle};
     let mut rig = rig();
     open_chat(&mut rig.h, ids::BOB);
     let h = &mut rig.h;
@@ -1190,7 +1190,7 @@ fn the_style_changes_at_run_time_and_keeps_the_open_chat_and_its_place() {
     let visible = |h: &mut Headless| h.harness.ui.read::<List, _>(msg::MESSAGES, |list| list.visible_rows()).expect("list");
     let top = visible(h).start;
     for style in [UiStyle::Minimal, UiStyle::Normal, UiStyle::Bubbles] {
-        h.shell.message(Msg::Do(Intent::Settings(SettingsIntent::SetStyle(style))), &mut h.harness.ui);
+        h.shell.message(Msg::Do(Intent::Appearance(AppearanceIntent::SetStyle(style))), &mut h.harness.ui);
         h.idle();
         h.harness.render();
         assert_eq!(h.shell.presenter().appearance().style, style);
@@ -1214,7 +1214,7 @@ fn the_style_changes_at_run_time_and_keeps_the_open_chat_and_its_place() {
 
 #[test]
 fn vim_keys_go_through_the_presenter_and_standard_keys_stay_as_they_were() {
-    use sx_presentation::{Intent, KeyMode, SettingsIntent};
+    use sx_presentation::{Intent, KeyMode, AppearanceIntent};
     let mut rig = rig();
     open_chat(&mut rig.h, ids::BOB);
     let h = &mut rig.h;
@@ -1224,7 +1224,7 @@ fn vim_keys_go_through_the_presenter_and_standard_keys_stay_as_they_were() {
     h.idle();
     assert_eq!(h.shell.presenter().composer().unwrap().text, "j");
     press(h, Key::Backspace, Mods::NONE);
-    h.shell.message(Msg::Do(Intent::Settings(SettingsIntent::SetKeyMode(KeyMode::Vim))), &mut h.harness.ui);
+    h.shell.message(Msg::Do(Intent::Appearance(AppearanceIntent::SetKeyMode(KeyMode::Vim))), &mut h.harness.ui);
     h.idle();
     // Esc: NORMAL in the conversation; k selects; i writes again.
     press(h, Key::Escape, Mods::NONE);

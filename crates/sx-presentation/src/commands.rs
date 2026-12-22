@@ -11,7 +11,7 @@
 use sx_domain::{ChatRef, NotificationMode};
 
 use crate::appearance::{KeyMode, UiStyle};
-use crate::intent::{Intent, MessageAction, SettingsIntent};
+use crate::intent::{AppearanceIntent, Intent, MessageAction};
 use crate::text::TextEdit;
 
 /// What follows a command's name.
@@ -182,9 +182,9 @@ impl Command {
             Self::Settings => vec![Intent::ShowSettings],
             Self::Timer => vec![Intent::ShowTimerMenu],
             Self::Read => chat(&|chat| Intent::MarkChatRead(chat)),
-            Self::Style(style) => vec![Intent::Settings(SettingsIntent::SetStyle(*style))],
-            Self::Keys(mode) => vec![Intent::Settings(SettingsIntent::SetKeyMode(*mode))],
-            Self::Theme { dark } => vec![Intent::Settings(SettingsIntent::SetTheme { dark: *dark })],
+            Self::Style(style) => vec![Intent::Appearance(AppearanceIntent::SetStyle(*style))],
+            Self::Keys(mode) => vec![Intent::Appearance(AppearanceIntent::SetKeyMode(*mode))],
+            Self::Theme { dark } => vec![Intent::Appearance(AppearanceIntent::SetTheme { dark: *dark })],
             Self::Help => vec![Intent::ShowHelp],
             Self::Quit => vec![Intent::Quit],
         }

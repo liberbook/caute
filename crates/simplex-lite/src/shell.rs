@@ -24,7 +24,7 @@ use sx_presentation::modal::{Modal, SheetLine};
 use sx_presentation::{
     ClockInfo, Context, Focus, Intent, MessageAction, Presenter, Screen, StatusView, TextEdit, TextInput, UnlockStage,
 };
-use sx_ui::draw::{Point, Rect, Theme};
+use sx_ui::draw::{Point, Rect};
 use sx_ui::{
     Anchor, Button, Event, Id, ImageSource, KeyEvent, Label, LayerId, LayerKind, Mods, Pressable, RowAlign, ScrollArea,
     Slot, Ui, VirtualList, Widget,
@@ -38,6 +38,9 @@ use crate::script::Script;
 use crate::text_sync::edits;
 use crate::view::style::{self, Prompt, Status, Style};
 use crate::view::{self, Shared, W};
+
+#[path = "appearance.rs"]
+mod appearance;
 
 /// The preference keys of this front end.
 pub use sx_presentation::appearance::PREF_THEME;
@@ -496,7 +499,7 @@ impl Shell {
                     area.set_offset(area.offset() + (page * pages) as i32);
                 });
             }
-            ViewCommand::ToggleTheme => self.intent(Intent::Settings(sx_presentation::SettingsIntent::ToggleTheme)),
+            ViewCommand::ToggleTheme => self.intent(Intent::Appearance(sx_presentation::AppearanceIntent::ToggleTheme)),
         }
     }
 
@@ -511,49 +514,6 @@ impl Shell {
         for message in ui.take_messages() {
             self.on_message(message, ui);
         }
-    }
-
-    /// The style, key mode or colours changed (a setting, a command, a
-    /// key): the theme follows, and what was built for the old ones is
-    /// built again. A new style rebuilds the whole screen; the open chat
-    /// stays open and keeps the message at the top of the view.
-    fn reconcile_appearance(&mut self, ui: &mut Ui<Msg>) {
-        let now = self.presenter.appearance();
-        let Some(before) = self.appearance.replace(now) else {
-            self.style = style::for_setting(now.style);
-            self.apply_theme(now, ui);
-            return;
-        };
-        if before == now {
-            return;
-        }
-        if before.style != now.style {
-            self.style = style::for_setting(now.style);
-            let top = ui.read::<List, _>(msg::MESSAGES, |list| list.visible_rows().start);
-            self.apply_theme(now, ui);
-            self.rebuild_screen(ui);
-            self.reconcile_main_now(ui);
-            if let Some(top) = top {
-                ui.with::<List, _>(msg::MESSAGES, |list| list.scroll_to(top, RowAlign::Top));
-            }
-            return;
-        }
-        if before.dark != now.dark {
-            self.apply_theme(now, ui);
-        }
-        if before.keys != now.keys {
-            self.shared.keys.set(now.keys);
-            ui.with::<List, _>(msg::MESSAGES, List::invalidate_all);
-            self.drawn.composer = None;
-            self.drawn.status = None;
-        }
-    }
-
-    fn apply_theme(&mut self, appearance: sx_presentation::Appearance, ui: &mut Ui<Msg>) {
-        let scale = ui.theme().scale;
-        ui.set_theme(Theme::of(self.style.look(), appearance.dark).with_scale(scale));
-        self.shared.keys.set(appearance.keys);
-        self.drawn.status = None;
     }
 
     /// Forgets the screen on display and the layers, so that the next
@@ -660,7 +620,7 @@ impl Shell {
                 let value = format!("{width:.0}");
                 self.presenter.remember(PREF_DIVIDER, value);
             }
-            Msg::ToggleTheme => self.intent(Intent::Settings(sx_presentation::SettingsIntent::ToggleTheme)),
+            Msg::ToggleTheme => self.intent(Intent::Appearance(sx_presentation::AppearanceIntent::ToggleTheme)),
             // The window's own business; the shell is not asked.
             Msg::Window(_) => {}
         }

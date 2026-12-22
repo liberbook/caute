@@ -91,6 +91,6 @@ impl Style for Bubbles {
     }
 
     fn status(&self, status: &Status) -> W {
-        status::bar(&status.view, status.dark)
+        status::bar(&status.view)
     }
 }

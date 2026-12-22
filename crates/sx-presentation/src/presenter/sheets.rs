@@ -7,7 +7,7 @@ use sx_domain::{Chat, ChatKind, ChatRef, ConnectionStage, Delivery, Member, Memb
 use super::{Presenter, Reply};
 use crate::chat_list::title;
 use crate::format::{date_time, ClockInfo};
-use crate::intent::Intent;
+use crate::intent::{AppearanceIntent, Intent};
 use crate::modal::{Modal, Sheet, SheetKind, SheetLine};
 use sx_application::usecases::chats::Removal;
 
@@ -533,9 +533,9 @@ fn front_end_lines(lines: &mut Vec<SheetLine>, client: &str, close: Option<crate
         let at = lines.iter().position(|line| matches!(line, SheetLine::Header(text) if text == "Help")).unwrap_or(lines.len());
         let rows = [
             SheetLine::Header("Appearance".to_owned()),
-            SheetLine::hinted("Interface style…", appearance.style.word(), Intent::Settings(SettingsIntent::ShowStyleMenu)),
-            SheetLine::hinted("Keys…", appearance.keys.word(), Intent::Settings(SettingsIntent::ShowKeyModeMenu)),
-            SheetLine::hinted("Colours", if appearance.dark { "dark" } else { "light" }, Intent::Settings(SettingsIntent::ToggleTheme)),
+            SheetLine::hinted("Interface style…", appearance.style.word(), Intent::Appearance(AppearanceIntent::ShowStyleMenu)),
+            SheetLine::hinted("Keys…", appearance.keys.word(), Intent::Appearance(AppearanceIntent::ShowKeyModeMenu)),
+            SheetLine::hinted("Colours", if appearance.dark { "dark" } else { "light" }, Intent::Appearance(AppearanceIntent::ToggleTheme)),
         ];
         lines.splice(at..at, rows);
     }
