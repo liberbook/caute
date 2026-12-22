@@ -427,3 +427,56 @@ fn style_and_key_mode_switch_at_run_time_and_the_switch_is_clickable() {
     assert!(h.harness.ui.theme().dark);
     assert!(find(h, "alexande…trovsky").is_some());
 }
+
+#[test]
+fn all_after_unread_shows_the_whole_list_again() {
+    let mut d = demo((1130, 680), true, KeyMode::Standard);
+    let h = &mut d.h;
+    let total = h.shell.presenter().chat_list().rows.len();
+    click_text(h, "all");
+    click_text(h, "unread");
+    click_text(h, "all");
+    h.harness.render();
+    assert_eq!(h.shell.presenter().chat_list().rows.len(), total);
+    let rows = h.shell.presenter().chat_list().rows;
+    let list = h.harness.ui.read::<VirtualList<Msg>, _>(msg::CHAT_LIST, |l| Widget::<Msg>::base(l).rect).unwrap();
+    for row in rows.iter().take(9) {
+        let at = find(h, &row.title).unwrap_or_else(|| panic!("{} not drawn", row.title));
+        assert!(at.y >= list.y && at.y < list.bottom(), "{} drawn outside the list", row.title);
+    }
+    let mut ys: Vec<i32> = rows.iter().take(9).map(|r| find(h, &r.title).unwrap().y).collect();
+    let sorted = { let mut v = ys.clone(); v.sort(); v };
+    assert_eq!(ys, sorted, "in order");
+    ys.dedup();
+    assert_eq!(ys.len(), 9, "one row each");
+}
+
+#[test]
+fn all_after_unread_from_a_scrolled_list_and_an_opened_chat() {
+    for size in [(1130, 680), (1130, 400), (1130, 330), (520, 400)] {
+        let mut d = demo(size, true, KeyMode::Standard);
+        let h = &mut d.h;
+        let total = h.shell.presenter().chat_list().rows.len();
+        let list = h.harness.ui.read::<VirtualList<Msg>, _>(msg::CHAT_LIST, |l| Widget::<Msg>::base(l).rect).unwrap();
+        h.wheel(list.x + 20, list.y + 20, 20.0);
+        h.idle();
+        click_text(h, "unread");
+        let unread: Vec<_> = h.shell.presenter().chat_list().rows.iter().map(|r| r.title.clone()).collect();
+        // Open one: it is read as shown, and stays in the unread list.
+        // The lowest unread chat on screen.
+        // (One pane in a narrow window: opening a chat would hide the list.)
+        if let Some(name) = unread.iter().rev().filter(|_| size.0 > 600).find(|name| find(h, name).is_some_and(|at| at.y < list.bottom())).cloned() {
+            click_text(h, &name);
+        }
+        let after_unread = h.harness.ui.read::<VirtualList<Msg>, _>(msg::CHAT_LIST, |l| (l.len(), l.visible_rows())).unwrap();
+        click_text(h, "all");
+        h.harness.render();
+        let (len, visible) = h.harness.ui.read::<VirtualList<Msg>, _>(msg::CHAT_LIST, |l| (l.len(), l.visible_rows())).unwrap();
+        let rows = h.shell.presenter().chat_list().rows;
+        assert_eq!((rows.len(), len), (total, total), "{size:?}");
+        let _ = after_unread;
+        assert_eq!(visible.start, 0, "{size:?}: the whole list shows from its top, not scrolled to the chat opened under unread");
+        let first = &rows[visible.start].title;
+        assert!(find(h, first).is_some(), "{size:?}: {first} not drawn");
+    }
+}

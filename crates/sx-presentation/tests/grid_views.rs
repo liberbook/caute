@@ -225,3 +225,25 @@ fn delivery_glyphs() {
     assert_eq!(DeliveryMark::Failed(String::new()).glyph(), "!");
     assert!(DeliveryMark::Failed(String::new()).failed() && !DeliveryMark::Sent.failed());
 }
+
+#[test]
+fn all_after_unread_with_and_without_a_search() {
+    let mut rig = rig();
+    let total = rig.ui.chat_list().rows.len();
+    let click = |rig: &mut Rig, word: &str| {
+        let intent = rig.ui.chat_list().filters.iter().find(|f| f.label == word).unwrap().intent.clone();
+        rig.act(intent);
+    };
+    click(&mut rig, "all");
+    click(&mut rig, "unread");
+    assert!(rig.ui.chat_list().rows.len() < total);
+    click(&mut rig, "unread");
+    assert_eq!(rig.ui.chat_list().rows.len(), total, "unread toggles");
+    click(&mut rig, "unread");
+    click(&mut rig, "all");
+    assert_eq!(rig.ui.chat_list().rows.len(), total);
+    click(&mut rig, "groups");
+    click(&mut rig, "unread");
+    click(&mut rig, "all");
+    assert_eq!(rig.ui.chat_list().rows.len(), total, "all clears combined filters");
+}

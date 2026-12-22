@@ -1012,10 +1012,15 @@ impl Shell {
             let changed: Vec<usize> = (0..old.len().min(list.rows.len())).filter(|i| old[*i] != list.rows[*i]).collect();
             (changed, old.len(), list.rows.len())
         };
-        let cursor = list.selected.filter(|_| self.drawn.list_cursor != list.selected);
+        // Another filter is another list: it is shown from its top. Only a
+        // move of the cursor within one list scrolls to the cursor (a filter
+        // moves the selected chat's index too, and centring it hid the top
+        // of the list after "all").
+        let refiltered = !self.drawn.filters.is_empty() && list.filters != self.drawn.filters;
+        let cursor = list.selected.filter(|_| !refiltered && self.drawn.list_cursor != list.selected);
         self.drawn.list_cursor = list.selected;
         *self.shared.chats.borrow_mut() = list.rows;
-        if !changed.is_empty() || old_len != new_len || cursor.is_some() {
+        if !changed.is_empty() || old_len != new_len || cursor.is_some() || refiltered {
             ui.with::<List, _>(msg::CHAT_LIST, |widget| {
                 for row in &changed {
                     widget.invalidate(*row);
@@ -1026,7 +1031,9 @@ impl Shell {
                 for row in (new_len..old_len).rev() {
                     widget.remove(row);
                 }
-                if let Some(cursor) = cursor.filter(|cursor| !widget.visible_rows().contains(cursor)) {
+                if refiltered {
+                    widget.scroll_to(0, RowAlign::Top);
+                } else if let Some(cursor) = cursor.filter(|cursor| !widget.visible_rows().contains(cursor)) {
                     widget.scroll_to(cursor, RowAlign::Center);
                 }
             });
