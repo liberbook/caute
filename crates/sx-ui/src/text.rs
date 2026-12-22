@@ -159,14 +159,19 @@ impl Label {
 /// Text under a theme that sets everything on a character grid
 /// ([`Theme::grid`]): the monospace face, clusters on cells of the width of
 /// its `0` at the theme's text size (one grid for the whole window, so
-/// columns line up across sizes), and taller lines. Every text widget of
+/// columns line up across sizes), no text larger than that size, and
+/// taller lines. Every text widget of
 /// this crate lays its text out through here.
 pub(crate) fn fit_to_theme(fonts: &dyn FontMetrics, theme: &Theme, spans: &mut [Span], options: &mut TextOptions) {
     if !theme.grid {
         return;
     }
+    // One face at one size: larger text (dialog titles, headings) would
+    // not fit its cells and is set apart by weight only.
+    let most = theme.text_px();
     for span in spans.iter_mut() {
         span.style.mono = true;
+        span.style.size = span.style.size.min(most);
     }
     options.cell = Some(grid_cell(fonts, theme));
     options.line_height = GRID_LINE_HEIGHT;

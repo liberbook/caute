@@ -10,7 +10,7 @@ use sx_presentation::KeyMode;
 use sx_ui::draw::Align;
 use sx_ui::{column, row, spacer, CrossAlign, Label, Paint, Panel, Place, Pressable, RichSpan, WidgetExt};
 
-use super::attachment::{self, says_more_than_the_picture};
+use super::attachment;
 use super::parts::{between_rules, marked, Mark, SMALL};
 use super::person::{self, Shape, AVATAR};
 use super::text::text;
@@ -134,7 +134,7 @@ fn body(message: &MessageRow, cx: &RowCx<'_>) -> W {
         body = body.child(text(message, marks.clone()));
         marks_placed = true;
     }
-    if let Some(file) = message.file.as_ref().filter(|file| !shown || says_more_than_the_picture(file)) {
+    if let Some(file) = message.file.as_ref().filter(|file| !shown || file.says_more_than_the_picture()) {
         body = body.child(boxed(attachment::file_row(id, file, shown, cx.keys)));
     }
     if !marks_placed && !marks.is_empty() {

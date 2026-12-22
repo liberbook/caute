@@ -265,6 +265,17 @@ pub struct FileLine {
     pub actions: Vec<MessageAction>,
 }
 
+impl FileLine {
+    /// Under a shown picture, whether the file's own line still has
+    /// something to say: opening and saving are in the message's menu, so
+    /// only a transfer that moves or failed, or another action (receive,
+    /// stop), is worth a line.
+    pub fn says_more_than_the_picture(&self) -> bool {
+        matches!(self.stage, FileStage::Running { .. } | FileStage::Failed(_))
+            || self.actions.iter().any(|action| !matches!(action, MessageAction::OpenFile | MessageAction::SaveFile))
+    }
+}
+
 /// A reaction with its count.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ReactionChip {

@@ -58,13 +58,6 @@ fn action_word(action: MessageAction, keys: KeyMode) -> RichText<Msg> {
     RichText::new(spans.into_iter().filter(|span| !span.text.is_empty()).collect())
 }
 
-/// Opening and saving a shown picture are in the message's menu; the file
-/// row under a picture has something to say only while it moves or failed,
-/// or when it can be received.
-pub fn says_more_than_the_picture(file: &FileLine) -> bool {
-    matches!(file.stage, FileStage::Running { .. } | FileStage::Failed(_))
-        || file.actions.iter().any(|action| !matches!(action, MessageAction::OpenFile | MessageAction::SaveFile))
-}
 
 /// The bordered file row: `▸ name … size open save`, `↓ name size get`,
 /// or with a transfer running a thin bar, its percent and `× stop`.

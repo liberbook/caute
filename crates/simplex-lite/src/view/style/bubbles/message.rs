@@ -77,14 +77,6 @@ fn media_icon(media: &Media) -> Icon {
     }
 }
 
-/// Whether the file line has anything to say under a picture that is
-/// shown: opening and saving are in the message's menu, as in the
-/// classic app, so only receiving, progress and failure are left.
-fn says_more_than_the_picture(file: &FileLine) -> bool {
-    matches!(file.stage, FileStage::Running { .. } | FileStage::Failed(_))
-        || file.actions.iter().any(|action| !matches!(action, MessageAction::OpenFile | MessageAction::SaveFile))
-}
-
 /// The file of a message: what it is, how far it got, what can be done.
 /// Under a shown picture (`picture`) opening and saving are left out.
 /// `trailing`: the message's time and ticks go on the size line.
@@ -262,7 +254,7 @@ fn body(message: &MessageRow, pictures: &Pictures, compact: bool, trailing: &dyn
     let mut meta_placed = false;
     let picture = pictures.borrow().get(&id).cloned();
     let shown = picture.is_some();
-    let file_row = message.file.as_ref().filter(|line| !shown || says_more_than_the_picture(line));
+    let file_row = message.file.as_ref().filter(|line| !shown || line.says_more_than_the_picture());
     if let Some(picture) = picture {
         // A picture alone carries its time over its corner.
         let alone = !has_text && file_row.is_none() && !failed && !compact;
