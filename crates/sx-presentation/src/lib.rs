@@ -39,4 +39,5 @@ pub use text::{TextEdit, TextInput};
 
 /// The reactions a message can be given.
 pub use presenter::REACTIONS;
+pub use presenter::status_clock::{until_next_minute, until_next_minute_now};
 pub use presenter::{close_decision, CloseBehavior, CloseDecision, PREF_CLOSE_TO_TRAY};

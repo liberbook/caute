@@ -752,6 +752,59 @@ impl<M: 'static> Widget<M> for Slot<M> {
     }
 }
 
+/// A child that reports a message each time its timer runs out: the
+/// widget a timer asked for with [`crate::Ui::request_timer`] goes to (a
+/// clock that is drawn again each minute). Otherwise just its child.
+pub struct Ticker<M> {
+    base: Base,
+    child: Box<dyn Widget<M>>,
+    message: M,
+}
+
+impl<M> std::fmt::Debug for Ticker<M> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Ticker").field("rect", &self.base.rect).finish_non_exhaustive()
+    }
+}
+
+impl<M> Ticker<M> {
+    pub fn new(child: Box<dyn Widget<M>>, message: M) -> Self {
+        Self { base: Base::default(), child, message }
+    }
+}
+
+impl<M: Clone + 'static> Widget<M> for Ticker<M> {
+    fn base(&self) -> &Base {
+        &self.base
+    }
+
+    fn base_mut(&mut self) -> &mut Base {
+        &mut self.base
+    }
+
+    fn layout(&mut self, cx: &mut LayoutCx<'_>, bc: Constraints) -> Size {
+        let size = measure(&mut *self.child, cx, bc);
+        place(&mut *self.child, 0, 0);
+        size
+    }
+
+    fn paint(&mut self, cx: &mut PaintCx<'_, '_>) {
+        cx.child(&mut *self.child);
+    }
+
+    fn event(&mut self, cx: &mut EventCx<'_, M>, event: &Event) -> bool {
+        if matches!(event, Event::Timer) {
+            cx.emit(self.message.clone());
+            return true;
+        }
+        false
+    }
+
+    fn for_each_child(&mut self, f: &mut dyn FnMut(&mut dyn Widget<M>)) {
+        f(&mut *self.child);
+    }
+}
+
 /// A thin line between things.
 #[derive(Debug)]
 pub struct Separator {

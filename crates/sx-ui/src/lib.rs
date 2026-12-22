@@ -60,7 +60,7 @@ pub use host::{run, App, FrameStats, RunError, Waker, Window, WindowOptions};
 pub use icons::{Icon, IconCache};
 pub use layout::{
     column, row, spacer, Axis, CrossAlign, Flex, Insets, MainAlign, Paint, Panel, Place, Separator, Slot, Split,
-    Stack,
+    Stack, Ticker,
 };
 pub use overlay::{notice, Dialog, DialogBuilder, Menu};
 pub use scroll::{offset_for_thumb, thumb_geometry, ScrollArea, ScrollMetrics, Scrollbar};

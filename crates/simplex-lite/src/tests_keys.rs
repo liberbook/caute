@@ -272,8 +272,76 @@ fn vim_j_k_g_gg_move_in_the_thread() {
     tap(h, 'g');
     assert_eq!(h.shell.presenter().status_line().pending, "");
     assert!(selected_index(h).unwrap() < newest, "gg: oldest");
+    // gg may have loaded older messages: the newest is found by its id.
+    let newest_id = h.shell.presenter().conversation().unwrap().rows.iter().rev().find_map(|row| match row {
+        Row::Message(message) => Some(message.id),
+        _ => None,
+    });
     tap(h, 'G');
-    assert!(selected_index(h).is_none_or(|i| i == newest), "G: the newest");
+    assert_eq!(selected(h).map(|m| m.id), newest_id, "G: the newest is the current message");
+    assert_eq!(context(h), Context::Conversation);
+}
+
+#[test]
+fn vim_home_and_end_move_the_current_message() {
+    let mut rig = at_bob(KeyMode::Vim);
+    let h = &mut rig.h;
+    press(h, Key::Escape, Mods::NONE);
+    tap(h, 'k');
+    let newest = selected(h).expect("k selects").id;
+    tap(h, 'k');
+    tap(h, 'k');
+    press(h, Key::End, Mods::NONE);
+    assert_eq!(selected(h).map(|m| m.id), Some(newest), "End: the newest is selected");
+    press(h, Key::Home, Mods::NONE);
+    let oldest = selected(h).expect("Home selects").id;
+    assert_ne!(oldest, newest, "Home: the oldest loaded");
+    tap(h, 'G');
+    assert_eq!(selected(h).map(|m| m.id), Some(newest), "G: the newest");
+    // The oldest loaded now (gg may load older ones after it).
+    let first = h.shell.presenter().conversation().unwrap().rows.iter().find_map(|row| match row {
+        Row::Message(message) => Some(message.id),
+        _ => None,
+    });
+    tap(h, 'g');
+    tap(h, 'g');
+    assert_eq!(selected(h).map(|m| m.id), first, "gg: the oldest loaded");
+}
+
+/// Opens the plain chat listed just before the contact request; the request's place.
+fn before_the_request(h: &mut Headless) -> ChatRef {
+    let rows: Vec<ChatRef> = h.shell.presenter().chat_list().rows.iter().map(|r| r.chat).collect();
+    let at = rows.iter().position(|chat| *chat == ids::REQUEST).expect("the request is listed");
+    assert!(at > 0 && plain(rows[at - 1]), "a plain chat before the request: {rows:?}");
+    open_chat(h, rows[at - 1]);
+    rows[at]
+}
+
+#[test]
+fn vim_gt_onto_a_request_opens_it_without_its_menu() {
+    let mut rig = at_bob(KeyMode::Vim);
+    let h = &mut rig.h;
+    let request = before_the_request(h);
+    press(h, Key::Escape, Mods::NONE);
+    tap(h, 'g');
+    tap(h, 't');
+    wait_until(h, |h| open_chat_id(h) == Some(request));
+    assert!(h.shell.presenter().modals().is_empty(), "no accept/reject menu: {:?}", h.shell.presenter().modals());
+    assert_eq!(h.shell.presenter().chat_list().rows.iter().find(|r| r.selected).map(|r| r.chat), Some(request));
+    // Walking on goes past it.
+    tap(h, 'g');
+    tap(h, 'T');
+    wait_until(h, |h| open_chat_id(h).is_some_and(|chat| chat != request));
+}
+
+#[test]
+fn alt_down_onto_a_request_opens_it_without_its_menu() {
+    let mut rig = at_bob(KeyMode::Standard);
+    let h = &mut rig.h;
+    let request = before_the_request(h);
+    press(h, Key::Down, ALT);
+    wait_until(h, |h| open_chat_id(h) == Some(request));
+    assert!(h.shell.presenter().modals().is_empty(), "no accept/reject menu");
 }
 
 #[test]
@@ -440,4 +508,27 @@ fn the_status_line_follows_the_mode() {
     assert_eq!(standard.mode, None);
     assert_eq!(standard.keys, KeyMode::Standard);
     assert_ne!(standard.hints, insert.hints);
+}
+
+#[test]
+fn the_clock_ticks_once_a_minute_at_the_minute() {
+    let mut rig = at_bob(KeyMode::Vim);
+    let h = &mut rig.h;
+    // NORMAL in the thread: no caret blinks, the clock is the only timer.
+    press(h, Key::Escape, Mods::NONE);
+    let minute = Duration::from_secs(60);
+    let now = h.harness.ui.now();
+    let due = h.harness.ui.next_deadline().expect("the clock's tick is due");
+    assert!(due > now && due <= now + minute, "within the minute: {:?}", due - now);
+    let status_before = h.shell.presenter().status_line();
+    // The tick runs; the next one is asked for, again within a minute.
+    h.harness.advance(due - now);
+    h.pump();
+    let now = h.harness.ui.now();
+    let next = h.harness.ui.next_deadline().expect("the next tick");
+    assert!(next > now && next <= now + minute, "the next tick within the minute: {:?}", next - now);
+    let after = h.shell.presenter().status_line();
+    assert_eq!(after.clock, sx_presentation::ClockInfo::now(0).clock(), "the clock shows the time now");
+    assert_eq!(after.hints, status_before.hints, "nothing else of the line changed");
+    assert_eq!(context(h), Context::Conversation);
 }

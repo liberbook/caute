@@ -574,11 +574,12 @@ impl Shell {
 
     fn on_message(&mut self, message: Msg, ui: &mut Ui<Msg>) {
         // Whatever came from a widget came from the pointer.
-        if message != Msg::Wake && !matches!(message, Msg::Text(_) | Msg::Scrolled { .. }) {
+        if !matches!(message, Msg::Wake | Msg::ClockTick) && !matches!(message, Msg::Text(_) | Msg::Scrolled { .. }) {
             self.menu_at = Some(ui.state().pointer);
         }
         match message {
             Msg::Wake => {}
+            Msg::ClockTick => self.clock_tick(ui),
             Msg::Do(intent) => self.intent(intent),
             Msg::Pick(index) => self.intent(Intent::Pick(index)),
             Msg::ChatClicked(chat) => self.intent(Intent::OpenChat(chat)),
@@ -993,14 +994,34 @@ impl Shell {
         if self.shared.panes.show_conversation.replace(show) != show {
             ui.request_layout();
         }
+        self.reconcile_status(ui);
+    }
+
+    /// The status line, drawn again when it changed. Its clock ticks at the
+    /// start of each minute ([`Msg::ClockTick`]), the window's only wake-up
+    /// while nothing else happens.
+    fn reconcile_status(&mut self, ui: &mut Ui<Msg>) {
         let mut line = self.presenter.status_line();
         let view = self.notice_kept(self.presenter.status());
         line.notice.clone_from(&view.notice);
         let status = Status { view, line, dark: self.presenter.appearance().dark };
         if self.drawn.status.as_ref() != Some(&status) {
-            set_slot(ui, msg::STATUS, self.style.status(&status));
+            let ticker = sx_ui::WidgetExt::with_id(sx_ui::Ticker::new(self.style.status(&status), Msg::ClockTick), msg::CLOCK);
+            set_slot(ui, msg::STATUS, sx_ui::WidgetExt::boxed(ticker));
+            ui.request_timer(msg::CLOCK, sx_presentation::until_next_minute_now());
             self.drawn.status = Some(status);
         }
+    }
+
+    /// A new minute: only the clock of the status line changes.
+    fn clock_tick(&mut self, ui: &mut Ui<Msg>) {
+        if self.drawn.status.is_none() {
+            return;
+        }
+        if self.presenter.tick_clock(ClockInfo::now(self.options.offset_minutes)) {
+            self.reconcile_status(ui);
+        }
+        ui.request_timer(msg::CLOCK, sx_presentation::until_next_minute_now());
     }
 
     /// A notice stays on screen for [`NOTICE_MIN`] at least, though the

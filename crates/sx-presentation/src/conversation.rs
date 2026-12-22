@@ -509,6 +509,8 @@ pub struct ConversationVm {
     revealed: BTreeSet<MessageId>,
     /// The pictures of the open group's members that have one.
     member_pictures: HashMap<MemberId, String>,
+    /// The newest message is to be selected once the newest page is loaded.
+    newest_wanted: bool,
 }
 
 impl ConversationVm {
@@ -596,6 +598,17 @@ impl ConversationVm {
             self.selected = None;
         }
         self.marked.retain(loaded);
+        if self.newest_wanted && !self.detached && !open.loading {
+            self.newest_wanted = false;
+            self.selected = open.messages.last().map(|m| m.id);
+        }
+    }
+
+    /// Selects the newest message: now when it is loaded, else as soon as
+    /// the newest page is (see [`Self::prune`]).
+    pub fn select_newest(&mut self, open: &OpenChat) {
+        self.selected = open.messages.last().map(|m| m.id);
+        self.newest_wanted = self.detached || open.loading;
     }
 
     /// Moves the selection by `delta` messages. Moving up from "following the

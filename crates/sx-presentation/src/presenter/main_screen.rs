@@ -142,7 +142,13 @@ impl Presenter {
             Intent::PageDown => self.move_selection(page),
             Intent::Top => self.move_selection(isize::MIN / 2),
             Intent::Bottom => {
-                self.conversation.select(None);
+                // Vim's `G` (and End in NORMAL) moves the current message;
+                // otherwise the end is followed with nothing selected.
+                let vim = self.appearance().keys == crate::appearance::KeyMode::Vim && self.focus == Focus::Conversation;
+                match &self.state.open {
+                    Some(open) if vim => self.conversation.select_newest(open),
+                    _ => self.conversation.select(None),
+                }
                 if self.conversation.detached {
                     // The newest page is not loaded: load it, whatever is
                     // unread before it. The user asked for the end.
@@ -327,11 +333,7 @@ impl Presenter {
             }
             Intent::OpenChat(chat) => self.open(chat),
             Intent::GoToChat(jump @ (crate::intent::ChatJump::Next | crate::intent::ChatJump::Previous)) => {
-                let delta = if jump == crate::intent::ChatJump::Next { 1 } else { -1 };
-                if let Some(chat) = self.list.beside_open(&self.state, delta) {
-                    self.list.select(chat);
-                    self.open(chat);
-                }
+                self.go_beside(if jump == crate::intent::ChatJump::Next { 1 } else { -1 });
             }
             Intent::GoToChat(crate::intent::ChatJump::Number(number)) => match self.list.numbered(&self.state, number) {
                 Some(chat) => {

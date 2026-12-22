@@ -38,6 +38,8 @@ pub enum WindowAction {
 pub enum Msg {
     /// Another thread has something new to show.
     Wake,
+    /// A new minute began: the status line's clock is drawn again.
+    ClockTick,
     /// A button, chip or link that stands for one intent.
     Do(Intent),
     /// An item of the top layer was clicked.
@@ -85,6 +87,8 @@ const fn id(name: u32) -> Id {
 pub const SCREEN: Id = id(1);
 pub const PASSPHRASE: Id = id(2);
 pub const STATUS: Id = id(3);
+/// The status line inside its slot; its timer ticks the clock.
+pub const CLOCK: Id = id(4);
 pub const CHAT_LIST: Id = id(10);
 pub const CHAT_CHIPS: Id = id(11);
 pub const LIST_SEARCH: Id = id(12);

@@ -310,6 +310,14 @@ impl<M: 'static> Ui<M> {
         self.now
     }
 
+    /// Deliver [`Event::Timer`] to the widget `id` after `delay`, from
+    /// outside the widgets; as [`crate::EventCx::request_timer`], one
+    /// pending timer per widget.
+    pub fn request_timer(&mut self, id: Id, delay: Duration) {
+        self.timers.retain(|(other, _)| *other != id);
+        self.timers.push((id, self.now + delay));
+    }
+
     /// When [`Ui::tick`] next has work to do.
     pub fn next_deadline(&self) -> Option<Instant> {
         let timers = self.timers.iter().map(|(_, at)| *at);
