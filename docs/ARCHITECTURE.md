@@ -127,9 +127,11 @@ core decides (`CreateInvitation`, `Connect`, `PrepareConnection`, `ConnectPrepar
   group's members). Because a row's place is in the row, the window client's equality diff
   (`simplex-lite/src/rows.rs`) rebuilds exactly the neighbours whose place changed when
   messages are added, loaded above or deleted.
-* The window client's message density (`Presenter::message_density`, preference
-  `gui.message_density`) is offered only by front ends that call
-  `Presenter::offer_message_density`; the settings sheet shows the row only then.
+* The window client's appearance (`Presenter::appearance`: interface style, key mode,
+  colours; preferences `gui.ui_style`, `gui.key_mode`, `gui.theme`) is offered only by front
+  ends that call `Presenter::offer_appearance`; the settings sheet shows the rows only then.
+  A change (Settings, a slash command, F8) is an intent like any other; the shell sees the
+  new `appearance()` at its next sync and rebuilds what was built for the old one.
 * Messages are kept in the core's order (`Message::order_key`: the core's ordering time, then
   the id). A direct chat is ordered by creation on this device, a group by the items' own
   time. `sent_at` is what is shown.
@@ -302,3 +304,40 @@ arrive on one channel, and the loop sleeps in `recv` (no polling). Keys that arr
 burst are taken as pasted text, not commands, when the terminal does not use bracketed
 paste. Before the core is loaded, `main` calls `sx_wiring::capture_core_output()`, which
 sends file descriptors 1 and 2 to `core.log` and keeps the real terminal for drawing.
+
+
+## Interface styles, key modes and slash commands
+
+What is shared lives in the presentation layer as data, so that the views stay thin and the
+terminal client can adopt it:
+
+| What | Where | Notes |
+|---|---|---|
+| Style and key mode as settings | `sx-presentation/src/appearance.rs` (`UiStyle`, `KeyMode`, `Appearance`) | Words and labels; the old density preference read as a hint |
+| Slash commands | `sx-presentation/src/commands.rs` | A registry (`COMMANDS`: name, argument, help); `parse` (text → `Parsed`), `complete`, `hint`; `Command::intents` maps each to existing intents. The presenter runs them on Enter in the composer (`presenter/main_screen.rs`, `run_command`); Tab completes (`complete_command`) |
+| Vim key mode | `sx-presentation/src/keymode.rs` | A pure state machine `step(Pending, KeyPress, Place) -> (Pending, Outcome)`; the mode (NORMAL/INSERT) follows the presenter's focus, so it is never a second truth. `NORMAL_KEYS` is the binding table: dispatch, status-line hints, help and file action letters (`file_letter`) read it. Front ends pass keys described neutrally (`KeyPress`) to `Presenter::press` |
+| Status line | `Presenter::status_line()` → `StatusLine` | Mode, pending keys, chat, unread, servers, hints for the context and key mode, clock |
+| Chat numbers, kind prefix, short age | `ChatRow::{number, prefix, age}` (`chat_list.rs`), `format::short_age` | `Intent::OpenChatNumber`, `NextChat`, `PrevChat` |
+| Day rule with idle time | `Row::Day(DayRule { label, short, idle })` | `format::idle_label`: from 4 hours of silence |
+| Short file size | `FileLine::size_short` (`format::short_size`) | `188M`, `2.3M` |
+
+The terminal client keeps its behaviour: it reads `DayRule::label` and offers no styles or vim
+mode (it does not call `offer_appearance`).
+
+In the window client, `crates/simplex-lite/src/view/style/` is the seam. `Style` (in
+`style/mod.rs`) is a Strategy and an Abstract Factory: one value builds the family of widgets
+of the main screen (panes, chat-list rows, conversation rows, header, bars, composer, status
+line). `bubbles`, `normal` and `minimal` implement it, each in its own module tree; nothing
+outside asks which style is in use. `shell.rs` picks the implementation with
+`style::for_setting` and the theme with `Theme::of(style.look(), dark)`; on a change it
+rebuilds the screen and puts the conversation's top row back. The module doc of
+`style/mod.rs` lists the widget ids each style must provide. Layers over the window and the
+screens before the chats are shared (`view/layers.rs`, `view/unlock.rs`); they follow the
+style through the theme: `Theme::corners` scales every radius (0 in the terminal look),
+`Theme::grid` puts all text in the monospace face on a character grid
+(`sx_draw::TextOptions::cell`; wide characters take two cells and a glyph from a fallback
+font is centred in its cells), and the palette.
+
+A fourth style touches: a new module under `view/style/`, a `UiStyle` variant (with its word
+and label), one arm in `for_setting`, and, if it wants its own palette, a `Look` in
+`sx-draw/src/theme.rs`.

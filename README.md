@@ -187,7 +187,7 @@ check is skipped too, because the official app does not use that folder. The loc
 
 | What | Where |
 |---|---|
-| Its settings | `$XDG_CONFIG_HOME/simplex-lite/preferences.properties` (`~/.config/simplex-lite/`). Only the user can read the file, and it is replaced in one step on every change. The same file is used whatever `--data-dir` is. |
+| Its settings (including `gui.ui_style`, `gui.key_mode`, `gui.theme`) | `$XDG_CONFIG_HOME/simplex-lite/preferences.properties` (`~/.config/simplex-lite/`). Only the user can read the file, and it is replaced in one step on every change. The same file is used whatever `--data-dir` is. |
 | What the core prints by itself (terminal client) | `$XDG_STATE_HOME/simplex-lite/core.log` (`~/.local/state/simplex-lite/`). It holds only the core's own output and is cut back when it grows over 512 KB. |
 | Font lookup cache (window client) | `$XDG_CACHE_HOME/simplex-lite/fonts.tsv` (`~/.cache/simplex-lite/`). Safe to delete. |
 | Lock file | `<data>/simplex-lite.lock`. It stays after exit and is harmless. |
@@ -384,20 +384,91 @@ Mouse:
 | Drop a file on the window | attach it to the message being written |
 | Drag the divider | width of the chat list (remembered) |
 
-### Message layout (window client)
+### Interface styles (window client)
 
-Messages are drawn in bubbles: the time and delivery ticks sit on the last line of the text
-(on a line of their own only when that line is full; over the corner of a picture without a
-caption). In groups the sender's name and picture are shown once per run: consecutive
-messages of one member at most 5 minutes apart, broken by a date line, the "unread" line or
-an event. A bubble is at most 70 % of the conversation pane wide (no wider than 640 px) and
-always leaves 48 px free on the other side.
+Three styles, one setting: Settings → Appearance → "Interface style", the command
+`/style normal|minimal|bubbles`, or `--style` on the command line (for one run). The change
+applies at once to the whole window (chat list, header, conversation, composer, status line,
+menus, dialogs, the screens before the chats); the open chat stays open where it was. The
+designs are in `docs/design/`.
 
-Settings → Appearance → "Message density" switches to **compact**: flat lines
-`time  name  text` without bubbles, name and time once per run. The choice applies at once
-and is kept in the preference `gui.message_density` (`comfortable`, the default, or
-`compact`) in the settings file below. The terminal client has one layout and does not show
-the setting.
+| Style | What it looks like |
+|---|---|
+| `normal` (default) | The soft terminal design: avatars (round for a person, a rounded square for a group or the notes), sans-serif names and messages, monospace only for times, sizes, file names, keys and the status line; flat message blocks, one header per run of one author; files as a bordered row with Open / Save / Get; the current message on a faint band with an accent edge; a bordered composer; a status line with the chat, unread count, servers and key hints |
+| `minimal` | The terminal design: one monospace face on a character grid, two panes and a status line. Chat rows `index  #name  +2  age` with a legend; messages `time  name │ text` (5, 6 and at most 84 characters; a run leaves time and name blank; long text wraps under the text column); files `▸ name 188M [o]pen [s]ave`, `▾ name 2.3M [g]et`; a prompt `you@chat ❯` with the command hints above it. No rounded corners, icons, avatars or bubbles |
+| `bubbles` | Messages in bubbles, as before (the time and ticks on the last line of the text; in groups the sender's name and picture once per run; a bubble at most 70 % of the pane, no wider than 640 px) |
+
+Both new styles have a light and a dark palette (the designs' colour tokens; where a dim grey
+did not reach 4.5:1 against the background and the band its lightness was moved slightly).
+F8 or `/theme light|dark` switches.
+
+The choice is kept in the preference `gui.ui_style` (`normal`, `minimal`, `bubbles`). Without
+it, an older `gui.message_density` is read once as a hint: `compact` becomes `minimal`,
+`comfortable` becomes `bubbles`. The terminal client has one layout and does not show the
+setting.
+
+### Key modes (window client)
+
+Settings → Appearance → "Keys", `/keys vim|standard`, `--keys`, or a click on `keys: vim ·
+standard` in the status line of the normal style. Kept in `gui.key_mode`. Either mode works
+with either style and theme. Vim mode shows NORMAL or INSERT in the status line: INSERT
+while the message field has the keys, NORMAL otherwise. The status-line hints change with
+the mode.
+
+| Action | Standard | Vim |
+|---|---|---|
+| Write a message | click the field, type | `i` |
+| Send | Enter | Enter (in INSERT) |
+| New line | Shift+Enter | Shift+Enter |
+| Leave the field | Esc | Esc → NORMAL |
+| Move between messages | ↑ ↓ in the thread | `j` / `k` |
+| Newest / oldest | End / Home in the thread (Ctrl+End / Ctrl+Home anywhere) | `G` / `gg` |
+| Reply to the current message | Ctrl+R (or `r` in the thread) | `r` |
+| Open / save / get a file | click the action (`o` `s` in the thread) | `o` / `s` / `g` |
+| Search | Ctrl+K (chat list), Ctrl+F (this chat) | `/` |
+| Next / previous chat | Alt+↓ / Alt+↑ | `gt` / `gT` |
+| Go to chat by number | Alt+1…9 | `1…9` then Enter (more digits work) |
+| Commands | `/` in the field | `:` |
+
+In vim mode every other key of the standard map still works where vim names nothing (`e`
+edit, `d` delete, `f` forward, `+` react, Space mark, `m` menu, ...). Where the two disagree,
+vim mode follows the design and standard mode keeps the old keys:
+
+* `i`: vim writes; in standard mode it is still message info (`i`) / chat info (chat list).
+* `g`: vim starts `gg`, `gt`, `gT`; `g` followed by any other key gets the current message's
+  file and then does that key. In standard mode `g` (and Home) goes to the top of a list.
+* `o`: vim opens the file; standard `o` receives or opens it, whichever the file allows.
+* `/` in the chat list: both search the list. In the thread both search the chat.
+* digits: vim collects a chat number; in menus digits still pick an item.
+
+### Slash commands (window client, both styles and key modes)
+
+Typing `/` as the first character in the message field lists the matching commands above it;
+Tab completes (a choice of words too: `/style m` → `/style minimal`), Enter runs. A command is
+never sent as text; an unknown one shows a notice. `//text` sends a message that starts with
+`/text`. Each command does what an existing menu item or key does.
+
+| Command | Does |
+|---|---|
+| `/file [path]` | attach a file (the file browser, or the file at the path) |
+| `/find [text]` | search in this chat |
+| `/mute`, `/unmute` | notifications of this chat off / on |
+| `/quote` | reply to the current message, or to the newest |
+| `/info` | contact or group info |
+| `/new` | new chat: invite, connect, address, group |
+| `/connect <link>` | connect through a SimpleX link (shows the link's plan first) |
+| `/profile` | your profiles |
+| `/settings` | settings |
+| `/timer` | disappearing-message timer |
+| `/read` | mark this chat read |
+| `/style normal\|minimal\|bubbles` | interface style |
+| `/keys standard\|vim` | key mode |
+| `/theme light\|dark` | colours |
+| `/help` | keys and commands |
+| `/quit` | quit |
+
+The list lives in one registry (`sx_presentation::commands::COMMANDS`): the hints,
+completion, the help list (F1) and execution all read it.
 
 ### Tray (window client)
 
@@ -450,6 +521,9 @@ Options:
   --data-dir <DIR>     Folder with the chat databases (default: ~/.local/share/simplex)
   --core-lib <FILE>    Path of libsimplex.so (default: $SIMPLEX_LIB, then the installed app's)
   --theme light|dark   Colours (default: what was chosen last, else light)
+  --style normal|minimal|bubbles
+                       Interface style for this run (default: the setting, else normal)
+  --keys standard|vim  Key mode for this run (default: the setting, else standard)
   --size <W>x<H>       Size of the window in logical pixels (default: 1100x720)
   --scale <FACTOR>     Display scale for --render and --bench (a window takes the display's)
   --render <FILE.png>  Draw one frame into a file instead of opening a window (with --demo)
@@ -585,11 +659,12 @@ profiles; `Profiles` lists, creates, switches, renames and mutes them.
 | Adapter / anti-corruption layer | `sx-gateway/src/map/` | Only the mappers know the core's JSON, which changes between versions |
 | Facade | `sx_ffi::Core`, `sx_ffi::Runtime` | Pointers, `free` and runtime start behind a safe handle |
 | Repository | `ChatRepository` | Chat list and message pages read like a collection |
-| Command | `sx_presentation::Intent`; use-case types (`usecases/`) | One action vocabulary for two front ends and for tests |
+| Command | `sx_presentation::Intent`; use-case types (`usecases/`); the slash-command registry `sx_presentation::commands`; the vim bindings table `sx_presentation::keymode::NORMAL_KEYS` | One action vocabulary for two front ends and for tests; one source for commands and keys, their hints and help |
+| Strategy / Abstract factory | `simplex-lite/src/view/style` (`Style`, implemented by `bubbles`, `normal`, `minimal`), chosen in `shell.rs` | One setting changes the whole family of widgets; a style difference lives in its own module |
 | Observer | `Store::subscribe` (`sx-application/src/state.rs`), used by `Presenter::new` | Front ends are woken only when state changed |
 | Reducer | `AppState::apply(&DomainEvent) -> Changes`, the only writer of the state (`Store` has `dispatch` and `take_notice`, no direct update) | Incoming events and local results change state the same way |
 | Facade | `App::queries()` (`Queries`) | The presentation layer can ask questions but cannot reach a mutating port method |
-| State | `Phase` (`Locked`, `Unlocking`, `WrongPassphrase`, `UpgradeNeeded`, `NoProfile`, `Running`, `Stopped`, `Failed`); `ComposerMode`; `TransferState` | Each state allows different actions |
+| State | `Phase` (`Locked`, `Unlocking`, `WrongPassphrase`, `UpgradeNeeded`, `NoProfile`, `Running`, `Stopped`, `Failed`); `ComposerMode`; `TransferState`; the vim key mode (`keymode::step`, `Pending`) | Each state allows different actions |
 | Null object | `NoCalls`, `SilentNotifier` | Calls and notifications are optional without `if`s |
 | Composite | `sx_ui::Widget` tree | Layout, painting and hit testing walk one structure |
 | MVVM | `sx-presentation` + both front ends | Screen logic is written once |
@@ -611,6 +686,9 @@ profiles; `Profiles` lists, creates, switches, renames and mutes them.
 | Another file system view for the file browser | `sx_presentation::files::Folders` | `LocalFolders` |
 | Another front end | feed `Intent`s to `sx_presentation::Presenter`, draw its views | `crates/simplex-tui/src/run.rs`, `crates/simplex-lite/src/shell.rs` |
 | Other key bindings | map keys to `KeyAction` / `Intent` | `crates/simplex-tui/src/keys.rs`, `crates/simplex-lite/src/keys.rs` |
+| Another interface style (window) | `view::style::Style` in a module beside `bubbles`, `normal`, `minimal`; a `UiStyle` variant; one arm in `view::style::for_setting` | `crates/simplex-lite/src/view/style/` |
+| Another slash command | one entry in `sx_presentation::commands::COMMANDS` and one arm in `parse`/`Command::intents` | `/mute` |
+| Another palette | `sx_draw::Look` and its tokens in `theme.rs` (with the contrast test) | `Look::Terminal`, `Look::Soft` |
 | A new core-backed capability | a new port trait in `sx-application`, implemented on `CoreGateway` and `FakeBackend`, added to `Ports` | `Reports` (`ports/reports.rs`, `sx-gateway/src/reports.rs`) |
 
 More detail, including how one action flows through all layers, is in
