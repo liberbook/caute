@@ -1,5 +1,25 @@
-//! The minimal style. A placeholder until it is built: it draws as the bubble
-//! style does, through that style's public face only.
+//! The minimal style: a careful terminal program. One monospace face on a
+//! character grid (the theme sets every text on it under `Look::Terminal`),
+//! two panes with a one-pixel rule between them, a numbered chat list 30
+//! cells wide, message rows `time | name | rule | text`, a shell-like
+//! prompt and a status line. No rounded corners, shadows, icons, avatars
+//! or bubbles; the only glyphs are ▸ ▾ ↳ ✓ ● ❯.
+//!
+//! This file is the `Style` implementation only: it hands each part to the
+//! module that draws it. The modules: `grid` (columns in cells), `chat_list`,
+//! `conversation`, `message` (one row), `file` (a file as a line of keys),
+//! `runs` (formatted text and links), `composer`, `status`.
+
+mod chat_list;
+mod composer;
+mod conversation;
+mod file;
+mod grid;
+mod message;
+mod runs;
+mod status;
+#[cfg(test)]
+mod tests;
 
 use std::rc::Rc;
 
@@ -8,11 +28,12 @@ use sx_presentation::composer::ComposerView;
 use sx_presentation::conversation::{ConversationView, SearchView};
 use sx_presentation::Intent;
 use sx_ui::draw::Look;
+use sx_ui::{column, spacer, Separator, Slot, WidgetExt};
 
-use super::bubbles::Bubbles;
 use super::{Prompt, Status, Style};
-use crate::view::{Avatars, Shared, W};
-use crate::widgets::PaneState;
+use crate::msg::{Msg, CONVERSATION, PANES, STATUS};
+use crate::view::{boxed, Avatars, Shared, W};
+use crate::widgets::{PaneState, Panes};
 
 /// The minimal style.
 #[derive(Debug, Clone, Copy, Default)]
@@ -23,59 +44,70 @@ impl Style for Minimal {
         Look::Terminal
     }
 
-    fn main_screen(&self, shared: &Shared, divider: f32) -> W {
-        Bubbles.main_screen(shared, divider)
+    /// The list is 30 cells wide, as the design has it, whatever width the
+    /// divider was dragged to in another style.
+    fn main_screen(&self, shared: &Shared, _divider: f32) -> W {
+        let conversation = Slot::new(spacer::<Msg>()).with_id(CONVERSATION);
+        let list = chat_list::pane(&shared.chats);
+        let width = (chat_list::WIDTH_CELLS * chat_list::CELL_ESTIMATE).round();
+        let panes = Panes::new(boxed(list), conversation, width, Rc::clone(&shared.panes), Msg::Divider).with_id(PANES);
+        column()
+            .flex(1, panes)
+            .child(Separator::horizontal())
+            .child(Slot::new(spacer::<Msg>()).with_id(STATUS))
+            .boxed()
     }
 
     fn chips(&self, chips: &[FilterChip], width: f32) -> W {
-        Bubbles.chips(chips, width)
+        chat_list::chips(chips, width)
     }
 
     fn list_empty(&self, text: &str) -> W {
-        Bubbles.list_empty(text)
+        chat_list::empty(text)
     }
 
     fn placeholder(&self) -> W {
-        Bubbles.placeholder()
+        conversation::placeholder()
     }
 
     fn conversation_pane(&self, shared: &Shared) -> W {
-        Bubbles.conversation_pane(shared)
+        conversation::pane(shared)
     }
 
-    fn header(&self, view: &ConversationView, panes: &Rc<PaneState>, avatars: &Avatars) -> W {
-        Bubbles.header(view, panes, avatars)
+    /// No picture: the terminal names the chat by its prefix.
+    fn header(&self, view: &ConversationView, panes: &Rc<PaneState>, _avatars: &Avatars) -> W {
+        conversation::header(view, panes)
     }
 
     fn bars(&self, search: Option<&SearchView>, marked: usize) -> W {
-        Bubbles.bars(search, marked)
+        conversation::bars(search, marked)
     }
 
     fn conversation_empty(&self, text: &str) -> W {
-        Bubbles.conversation_empty(text)
+        conversation::empty(text)
     }
 
     fn jump_button(&self) -> W {
-        Bubbles.jump_button()
+        conversation::jump_button()
     }
 
     fn composer_closed(&self, reason: &str, prompt: Option<&(String, Intent)>) -> W {
-        Bubbles.composer_closed(reason, prompt)
+        composer::disabled(reason, prompt)
     }
 
     fn composer(&self, view: &ComposerView, prompt: &Prompt) -> W {
-        Bubbles.composer(view, prompt)
+        composer::area(view, prompt)
     }
 
     fn composer_extras(&self, view: &ComposerView) -> W {
-        Bubbles.composer_extras(view)
+        composer::extras(view)
     }
 
     fn timer(&self, view: &ComposerView) -> W {
-        Bubbles.timer(view)
+        composer::timer(view)
     }
 
     fn status(&self, status: &Status) -> W {
-        Bubbles.status(status)
+        status::bar(status)
     }
 }
