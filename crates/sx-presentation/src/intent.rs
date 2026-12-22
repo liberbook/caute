@@ -55,6 +55,8 @@ pub enum MessageAction {
     Report,
     /// Show who added the reactions of a group message.
     WhoReacted,
+    /// Send a message that could not be sent once more.
+    Retry,
 }
 
 /// A page of the settings.
@@ -230,6 +232,7 @@ impl MessageAction {
             Self::OpenLink => "Open link",
             Self::Reveal => "Show or hide secret text",
             Self::Report => "Report to moderators…",
+            Self::Retry => "Send again",
             Self::WhoReacted => "Who reacted",
         }
     }

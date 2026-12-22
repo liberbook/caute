@@ -110,6 +110,41 @@ impl EditMessage<'_> {
     }
 }
 
+/// Sends a message that failed again: the same text, as a reply to the
+/// same message, and removes the failed copy from this device once the
+/// new one is out.
+#[allow(missing_debug_implementations)]
+#[derive(Clone, Copy)]
+pub struct RetrySend<'a> {
+    pub messaging: &'a dyn Messaging,
+    pub store: &'a Store,
+}
+
+impl RetrySend<'_> {
+    /// `text` is the message's text as it was typed (markdown), which the
+    /// stored message no longer holds; the caller rebuilds it.
+    pub fn execute(&self, target: ChatRef, id: MessageId, text: &str) -> Result<()> {
+        let failed = message(self.store, target, id)?;
+        if !failed.can_retry() {
+            return Err(AppError::NotAllowed("Only a message that could not be sent can be sent again.".into()));
+        }
+        if !chat(self.store, target)?.can_send() {
+            return Err(AppError::NotAllowed("You cannot send messages to this chat.".into()));
+        }
+        let outgoing = Outgoing {
+            text: text.to_owned(),
+            reply_to: failed.quote.as_ref().and_then(|quote| quote.message),
+            disappears_after: failed.disappears_after,
+            ..Outgoing::default()
+        };
+        let messages = self.messaging.send(target, outgoing)?;
+        self.store.dispatch(&DomainEvent::MessagesAdded { chat: target, messages });
+        let kept = self.messaging.delete(target, &[id], DeleteMode::ForMe)?;
+        report_deleted(self.store, target, &[id], kept);
+        Ok(())
+    }
+}
+
 /// How to delete: by the author's rights or by a moderator's.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Deleting {

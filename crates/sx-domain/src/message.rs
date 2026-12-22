@@ -158,6 +158,18 @@ impl Message {
             && matches!(self.content, Content::Text | Content::Link { .. } | Content::Image { .. } | Content::Video { .. } | Content::File)
     }
 
+    /// The user may send this message again: their own text message that
+    /// could not be sent. A file is not offered again (its path is gone
+    /// from the message), nor a deleted message.
+    pub fn can_retry(&self) -> bool {
+        matches!(self.delivery, Delivery::Failed(_))
+            && self.direction() == Direction::Sent
+            && self.deletion.is_none()
+            && self.file.is_none()
+            && matches!(self.content, Content::Text | Content::Link { .. })
+            && !self.text.to_plain().trim().is_empty()
+    }
+
     /// The ways the user may delete this message.
     pub fn delete_modes(&self) -> Vec<DeleteMode> {
         let mut modes = vec![DeleteMode::ForMe];
@@ -237,6 +249,17 @@ mod tests {
 
     fn member(role: Role) -> Sender {
         Sender::Member { id: MemberId(7), name: "bob".into(), role }
+    }
+
+    #[test]
+    fn only_own_failed_text_can_be_sent_again() {
+        let failed = Message { delivery: Delivery::Failed("x".into()), ..message(Sender::Me) };
+        assert!(failed.can_retry());
+        assert!(!message(Sender::Me).can_retry(), "it went out");
+        assert!(!Message { sender: member(Role::Member), ..failed.clone() }.can_retry());
+        assert!(!Message { deletion: Some(Deletion::ByAuthor), ..failed.clone() }.can_retry());
+        assert!(!Message { text: FormattedText::plain("  "), ..failed.clone() }.can_retry());
+        assert!(!Message { content: Content::File, ..failed }.can_retry());
     }
 
     #[test]

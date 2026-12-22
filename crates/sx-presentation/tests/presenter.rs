@@ -11,7 +11,7 @@ use sx_application::App;
 use sx_domain::{ChatRef, GroupId, MessageId, NotificationMode, Role, Sender, TransferState};
 use sx_presentation::chat_list::{ChatFilter, ChatIcon, RowMark};
 use sx_presentation::files::{BrowsePurpose, BrowseRowKind, FileBrowser, FolderEntry, Folders};
-use sx_presentation::conversation::{ConversationView, DeliveryMark, FileStage, MessageRow, Row};
+use sx_presentation::conversation::{ConversationView, DeliveryMark, FileStage, MessageRow, Row, UnreadRule};
 use sx_presentation::modal::{Form, Menu, Sheet, SheetKind, SheetLine};
 use sx_presentation::{
     AppearanceIntent, ClockInfo, Context, Focus, Intent, MessageAction, Modal, Presenter, Screen, SettingsIntent, SettingsPage, TextEdit,
@@ -1493,7 +1493,7 @@ fn a_chat_with_unread_messages_opens_at_the_first_of_them() {
     rig.open(ids::RUST);
     let view = rig.conversation();
     let at = view.first_unread.expect("the unread line is there");
-    assert_eq!(view.rows[at], Row::Unread("2 unread messages".into()));
+    assert_eq!(view.rows[at], Row::Unread(UnreadRule::new(2)));
     let Row::Message(first) = &view.rows[at + 1] else { panic!("a message follows the line") };
     assert!(first.text.to_plain().contains("can you review my patch"));
     assert!(first.sender.is_some(), "the name is shown again after the line");
@@ -1513,7 +1513,7 @@ fn a_chat_with_unread_messages_opens_at_the_first_of_them() {
     rig.until(|ui| ui.chat_list().rows.iter().any(|row| row.chat == ids::CAROL && row.unread == 1));
     rig.open(ids::CAROL);
     let view = rig.conversation();
-    assert_eq!(view.rows[view.first_unread.unwrap()], Row::Unread("unread message".into()));
+    assert_eq!(view.rows[view.first_unread.unwrap()], Row::Unread(UnreadRule::new(1)));
 }
 
 #[test]

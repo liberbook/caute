@@ -265,6 +265,10 @@ pub struct ChatListView {
     /// The search text and the byte index of its cursor, while searching.
     pub search: Option<(String, usize)>,
     pub chips: Vec<FilterChip>,
+    /// The filters as one line of short words, for a grid view: `all`,
+    /// `unread`, `groups`, `contacts`, `notes` always, then `favourites`,
+    /// `businesses` and the user's tags where there are such chats.
+    pub filters: Vec<FilterChip>,
     /// What to say when there are no rows.
     pub empty: String,
 }
@@ -383,6 +387,36 @@ impl ChatListVm {
         self.selected = if last { visible.last() } else { visible.first() }.map(|c| c.chat);
     }
 
+    /// The filters of [`ChatListView::filters`].
+    fn filter_words(&self, state: &AppState) -> Vec<FilterChip> {
+        let kind = |kind: ChatFilter, word: &str| {
+            let active = self.kind == Some(kind);
+            FilterChip { label: word.to_owned(), active, intent: Intent::SetChatFilter((!active).then_some(kind)) }
+        };
+        let mut words = vec![
+            FilterChip { label: "all".to_owned(), active: !self.has_filters(), intent: Intent::ClearFilters },
+            FilterChip { label: "unread".to_owned(), active: self.unread_only, intent: Intent::ToggleUnreadFilter },
+            kind(ChatFilter::Groups, "groups"),
+            kind(ChatFilter::Contacts, "contacts"),
+            kind(ChatFilter::Notes, "notes"),
+        ];
+        if self.favorites_only || state.chats.iter().any(|chat| chat.favorite) {
+            words.push(FilterChip { label: "favourites".to_owned(), active: self.favorites_only, intent: Intent::ToggleFavoritesFilter });
+        }
+        if self.kind == Some(ChatFilter::Businesses) || Self::kinds(state).contains(&ChatFilter::Businesses) {
+            words.push(kind(ChatFilter::Businesses, "businesses"));
+        }
+        words.extend(state.tags.iter().map(|tag| {
+            let active = self.tag == Some(tag.id);
+            let label = match &tag.emoji {
+                Some(emoji) => format!("{emoji} {}", tag.text),
+                None => tag.text.clone(),
+            };
+            FilterChip { label, active, intent: Intent::SetTagFilter((!active).then_some(tag.id)) }
+        }));
+        words
+    }
+
     /// The list as it should be drawn. `draft` gives the unsent text of a chat.
     pub fn view(&self, state: &AppState, clock: &ClockInfo, draft: impl Fn(ChatRef) -> Option<String>) -> ChatListView {
         let open = state.open.as_ref().map(|open| open.chat);
@@ -447,12 +481,14 @@ impl ChatListVm {
                 intent: Intent::SetTagFilter((!active).then_some(tag.id)),
             }
         }));
+        let filters = self.filter_words(state);
         let narrowed = self.has_filters() || self.search.as_ref().is_some_and(|s| !s.is_empty());
         ChatListView {
             selected: rows.iter().position(|row| row.selected),
             rows,
             search: self.search.as_ref().map(|input| (input.text().to_owned(), input.cursor())),
             chips,
+            filters,
             empty: if narrowed { "No chats match the filter." } else { "No chats yet. Start with a new chat." }.to_owned(),
         }
     }

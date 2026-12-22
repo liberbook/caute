@@ -92,6 +92,22 @@ impl KeyMode {
         }
     }
 
+    /// The word of a key switch: `std`, `vim`.
+    pub fn short(self) -> &'static str {
+        match self {
+            Self::Standard => "std",
+            Self::Vim => "vim",
+        }
+    }
+
+    /// The other mode, for a switch between the two.
+    pub fn other(self) -> Self {
+        match self {
+            Self::Standard => Self::Vim,
+            Self::Vim => Self::Standard,
+        }
+    }
+
     pub fn label(self) -> &'static str {
         match self {
             Self::Standard => "Standard: type in the field, Enter sends",
@@ -124,5 +140,9 @@ mod tests {
         }
         assert_eq!(KeyMode::from_preference(Some("vim")), KeyMode::Vim);
         assert_eq!(KeyMode::from_preference(Some("emacs")), KeyMode::Standard);
+        assert_eq!(KeyMode::default(), KeyMode::Standard, "standard keys unless chosen");
+        assert_eq!((KeyMode::Standard.short(), KeyMode::Vim.short()), ("std", "vim"));
+        assert_eq!(KeyMode::Vim.other(), KeyMode::Standard);
+        assert_eq!(KeyMode::Standard.other(), KeyMode::Vim);
     }
 }

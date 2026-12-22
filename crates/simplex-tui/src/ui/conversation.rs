@@ -206,8 +206,8 @@ fn build(conversation: &ConversationView, total_width: usize) -> (Lines, Option<
                 lines.push((vec![pad(GUTTER + content.saturating_sub(width(&label)) / 2), (label, theme::dim())], None));
                 previous_side = None;
             }
-            Row::Unread(words) => {
-                let label = format!("──── ↓ {words} ────");
+            Row::Unread(rule) => {
+                let label = format!("──── ↓ {} ────", rule.label);
                 lines.push((Vec::new(), None));
                 unread_line = Some(lines.len());
                 lines.push((vec![pad(GUTTER + content.saturating_sub(width(&label)) / 2), (label, theme::title())], None));

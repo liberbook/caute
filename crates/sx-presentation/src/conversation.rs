@@ -13,6 +13,7 @@ use sx_domain::{
 
 use crate::chat_list::{icon, one_line, title, ChatIcon};
 use crate::format::{day_label, duration_label, epoch_minutes, idle_label, length_label, local, short_day, short_size, size_label, ClockInfo};
+use crate::grid;
 use crate::intent::{Intent, MessageAction};
 use crate::text::TextInput;
 
@@ -25,6 +26,9 @@ pub fn message_actions(message: &Message, chat: &Chat) -> Vec<MessageAction> {
     if !message.is_message() {
         actions.push(MessageAction::DeleteForMe);
         return actions;
+    }
+    if message.can_retry() && chat.can_send() {
+        actions.push(MessageAction::Retry);
     }
     if message.can_reply() {
         if chat.can_send() {
@@ -180,6 +184,23 @@ pub enum DeliveryMark {
 }
 
 impl DeliveryMark {
+    /// The mark as a grid view writes it after the text: `…` on its way,
+    /// `✓` sent, `✓✓` delivered, `!` failed; empty for a received message.
+    pub fn glyph(&self) -> &'static str {
+        match self {
+            Self::None => "",
+            Self::Pending => "…",
+            Self::Sent => "✓",
+            Self::Delivered => "✓✓",
+            Self::Failed(_) => "!",
+        }
+    }
+
+    /// It could not be sent: drawn as a warning, with a way to send it again.
+    pub fn failed(&self) -> bool {
+        matches!(self, Self::Failed(_))
+    }
+
     /// The mark in words, for a tooltip or a screen reader; empty for none.
     pub fn words(&self) -> String {
         match self {
@@ -434,6 +455,17 @@ pub struct MessageRow {
     /// The picture to show in the bubble; `None` for a removed message.
     pub picture: Option<PictureLine>,
     pub actions: Vec<MessageAction>,
+    /// The author as a grid's name column writes it: `me` for the user,
+    /// else the name cut in the middle to at most [`grid::NAME_MAX`]
+    /// characters ([`grid::middle_cut`]).
+    pub grid_name: String,
+    /// The width of the chat's name column in characters, the same on
+    /// every row ([`grid::name_cells`] of the names shown), so a row is
+    /// drawn again when a longer name arrives.
+    pub name_cells: u16,
+    /// Which of the [`grid::SENDER_COLOURS`] sender colours the author
+    /// has, picked from the full name ([`grid::sender_colour`]).
+    pub colour: u8,
 }
 
 /// One row of the conversation.
@@ -444,9 +476,28 @@ pub enum Row {
     /// A date between messages of different days.
     Day(DayRule),
     /// The line above the first message that was unread when the chat was
-    /// opened, with its words (`3 unread messages`).
-    Unread(String),
+    /// opened.
+    Unread(UnreadRule),
     Message(MessageRow),
+}
+
+/// The line above the first unread message.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UnreadRule {
+    /// `3 unread messages`.
+    pub label: String,
+    /// The terminal manner: `3 new`.
+    pub short: String,
+}
+
+impl UnreadRule {
+    pub fn new(count: u32) -> Self {
+        let label = match count {
+            0 | 1 => "unread message".to_owned(),
+            count => format!("{count} unread messages"),
+        };
+        Self { label, short: format!("{} new", count.max(1)) }
+    }
 }
 
 /// The line between the messages of two days.
@@ -711,10 +762,7 @@ impl ConversationVm {
             }
             if let Some((_, count)) = self.unread_from.filter(|(id, _)| *id == message.id) {
                 first_unread = Some(rows.len());
-                rows.push(Row::Unread(match count {
-                    0 | 1 => "unread message".to_owned(),
-                    count => format!("{count} unread messages"),
-                }));
+                rows.push(Row::Unread(UnreadRule::new(count)));
                 previous = None;
             }
             let facts = RunFacts { sender: &message.sender, minutes: epoch_minutes(&message.sent_at), message: message.is_message() };
@@ -734,6 +782,8 @@ impl ConversationVm {
                 Sender::Member { name, .. } => name.clone(),
                 _ => contact.clone(),
             };
+            row.grid_name = if row.mine { "me".to_owned() } else { grid::middle_cut(&row.author, grid::NAME_MAX) };
+            row.colour = grid::sender_colour(&row.author);
             // A message names its author once per run, in groups; an
             // event's text already says who it is about.
             let show_sender = group && !continues && message.is_message() && matches!(message.sender, Sender::Member { .. });
@@ -761,6 +811,7 @@ impl ConversationVm {
             rows.push(Row::Message(row));
         }
         close_runs(&mut rows);
+        set_name_cells(&mut rows);
         let subtitle = match &chat.kind {
             _ if chat.prepared => "not connected yet".to_owned(),
             ChatKind::Direct { ready: true } => String::new(),
@@ -827,6 +878,21 @@ fn close_runs(rows: &mut [Row]) {
         let next_continues = matches!(rows.get(index + 1), Some(Row::Message(next)) if next.run == RunPosition::Middle);
         if let Row::Message(row) = &mut rows[index] {
             row.run = RunPosition::from_ends(row.run == RunPosition::Single, !next_continues);
+        }
+    }
+}
+
+/// Every message row gets the width of the name column: the longest name
+/// shown at the start of a run (an event shows none).
+fn set_name_cells(rows: &mut [Row]) {
+    let shown = rows.iter().filter_map(|row| match row {
+        Row::Message(message) if message.run.starts() && !message.event => Some(message.grid_name.as_str()),
+        _ => None,
+    });
+    let cells = grid::name_cells(shown) as u16;
+    for row in rows.iter_mut() {
+        if let Row::Message(message) = row {
+            message.name_cells = cells;
         }
     }
 }
@@ -938,6 +1004,9 @@ pub fn message_row(message: &Message, chat: &Chat, time: String) -> MessageRow {
             _ => None,
         },
         actions: message_actions(message, chat),
+        grid_name: String::new(),
+        name_cells: grid::NAME_MIN as u16,
+        colour: 0,
     }
 }
 
@@ -1029,6 +1098,9 @@ mod run_tests {
             matches: Vec::new(),
             picture: None,
             actions: Vec::new(),
+            grid_name: String::new(),
+            name_cells: 6,
+            colour: 0,
         };
         // Provisional marks: Single starts a run, Middle continues one.
         let marks = [Single, Middle, Middle, Single, Single, Middle];

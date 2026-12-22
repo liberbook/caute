@@ -372,7 +372,7 @@ fn bubble(message: &MessageRow, pictures: &Pictures, avatars: &Avatars) -> W {
 pub fn message_row(row: &Row, pictures: &Pictures, avatars: &Avatars) -> W {
     match row {
         Row::Day(rule) => day(&rule.label),
-        Row::Unread(label) => unread(label),
+        Row::Unread(rule) => unread(&rule.label),
         Row::Message(message) if message.event => event(message),
         Row::Message(message) => bubble(message, pictures, avatars),
     }
@@ -417,6 +417,9 @@ mod tests {
             matches: Vec::new(),
             picture: None,
             actions: Vec::new(),
+            grid_name: String::new(),
+            name_cells: 6,
+            colour: 0,
         }
     }
 

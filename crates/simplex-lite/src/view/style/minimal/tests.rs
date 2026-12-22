@@ -58,6 +58,9 @@ fn row(text: &str, run: RunPosition, show_time: bool) -> MessageRow {
         matches: Vec::new(),
         picture: None,
         actions: Vec::new(),
+        grid_name: String::new(),
+        name_cells: 6,
+        colour: 0,
     }
 }
 

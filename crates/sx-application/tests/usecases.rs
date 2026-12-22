@@ -825,3 +825,23 @@ fn a_picture_is_read_into_memory_for_showing() {
     let bytes = app.queries().file_bytes(&picture).unwrap();
     assert!(bytes.starts_with(b"\x89PNG"));
 }
+
+#[test]
+fn a_failed_message_is_sent_again_and_only_a_failed_one() {
+    let (backend, app) = opened(ids::BOB);
+    app.send_message().execute(ids::BOB, text("will *fail*")).unwrap();
+    pump(&backend, &app);
+    let mut failed = find(&app, |m| m.text.to_plain() == "will fail");
+    refused(app.retry_send().execute(ids::BOB, failed.id, "will *fail*"));
+    failed.delivery = Delivery::Failed("no server".into());
+    app.store().dispatch(&DomainEvent::MessageChanged { chat: ids::BOB, message: failed.clone() });
+    let received = find(&app, |m| m.sender != Sender::Me);
+    refused(app.retry_send().execute(ids::BOB, received.id, "x"));
+    app.retry_send().execute(ids::BOB, failed.id, "will *fail*").unwrap();
+    pump(&backend, &app);
+    let now = messages(&app);
+    assert!(!now.iter().any(|m| m.id == failed.id), "the failed copy is removed");
+    let again = now.iter().rev().find(|m| m.text.to_plain() == "will fail").expect("sent again");
+    assert!(!matches!(again.delivery, Delivery::Failed(_)));
+    missing(app.retry_send().execute(ids::BOB, MessageId(987_654), "x"));
+}

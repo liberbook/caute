@@ -206,6 +206,17 @@ pub struct StatusLine {
     pub clock: String,
     /// The latest message for the user.
     pub notice: Option<String>,
+    /// The full name of the current message's author, for a view that
+    /// cuts names short in its rows; `None` without a current message or
+    /// on the user's own.
+    pub author: Option<String>,
+    /// Two or three hints worded as a terminal writes them, for this place
+    /// and key mode ([`keymode::terminal_hints`]).
+    pub terminal_hints: Vec<String>,
+    /// Who writes where, as a shell prompt: `sam@reading-group`.
+    pub prompt: String,
+    /// The words of the buttons, in the key mode's manner.
+    pub words: keymode::ActionWords,
 }
 
 /// The line of status every front end shows.
@@ -524,17 +535,34 @@ impl Presenter {
         let place = self.key_place();
         let vim = appearance.keys == KeyMode::Vim;
         let open = self.open_chat();
+        let profile = self.state.active_profile().map(|p| p.display_name.clone()).unwrap_or_default();
         StatusLine {
             mode: vim.then(|| if place == Place::Insert { "INSERT" } else { "NORMAL" }),
             pending: self.pending_keys.shown(),
             chat: open.map(|chat| (crate::chat_list::prefix(chat), crate::chat_list::title(chat))),
-            profile: self.state.active_profile().map(|p| p.display_name.clone()).unwrap_or_default(),
+            profile: profile.clone(),
             unread: self.state.unread_total(),
             servers: self.state.network,
             hints: if vim { keymode::vim_hints(place) } else { keymode::standard_hints(place) },
             keys: appearance.keys,
             clock: self.clock.clock(),
             notice: self.notice.clone(),
+            author: self.current_author(),
+            terminal_hints: keymode::terminal_hints(appearance.keys, place),
+            prompt: open.map(|chat| crate::grid::prompt(&profile, &crate::chat_list::title(chat))).unwrap_or_default(),
+            words: keymode::ActionWords::new(appearance.keys),
+        }
+    }
+
+    /// The author of the current message, in full, unless it is the user.
+    fn current_author(&self) -> Option<String> {
+        let selected = self.conversation.selected()?;
+        let open = self.state.open.as_ref()?;
+        let message = open.messages.iter().find(|message| message.id == selected)?;
+        match &message.sender {
+            sx_domain::Sender::Me => None,
+            sx_domain::Sender::Member { name, .. } => Some(name.clone()),
+            _ => self.open_chat().map(crate::chat_list::title),
         }
     }
 

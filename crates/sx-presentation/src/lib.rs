@@ -14,6 +14,7 @@
 //! * [`format`] - times, sizes and durations as people read them.
 //! * [`appearance`] - interface style and key mode, as settings.
 //! * [`commands`] - the slash commands of the composer (a registry).
+//! * [`grid`] - name column, middle cut, sender colours and prompt names for grid views.
 //! * [`keymode`] - the vim key mode as a state machine, its bindings as data.
 
 pub mod appearance;
@@ -23,6 +24,7 @@ pub mod composer;
 pub mod conversation;
 pub mod files;
 pub mod format;
+pub mod grid;
 pub mod intent;
 pub mod keymode;
 pub mod modal;

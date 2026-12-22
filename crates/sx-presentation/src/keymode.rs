@@ -15,6 +15,7 @@
 //! Keys arrive described neutrally ([`KeyPress`]), so any front end can
 //! feed them. Must not know about widgets, terminals or pixels.
 
+use crate::appearance::KeyMode;
 use crate::intent::{Focus, Intent, MessageAction};
 use crate::text::TextEdit;
 
@@ -144,7 +145,9 @@ pub const NORMAL_KEYS: &[Binding] = &[
     bind('x', "x", "stop transfer", Act::Message(MessageAction::CancelFile), true),
     bind('/', "/", "search", Act::Search, false),
     bind('i', "i", "write", Act::Intents(&[Intent::Focus(Focus::Composer)]), false),
-    bind(':', ":", "commands", Act::Commands, false),
+    bind('n', "n", "new chat", Act::Intents(&[Intent::ShowNewChat]), false),
+    bind('a', "a", "attach file", Act::Intents(&[Intent::ShowAttach]), true),
+    bind(':', ":", "command", Act::Commands, false),
     sequence("1…9 ↵", "chat by number"),
 ];
 
@@ -290,6 +293,107 @@ pub fn standard_hints(place: Place) -> Vec<KeyHint> {
     hints
 }
 
+/// The words of the actions a grid view writes as buttons, in the manner
+/// of the key mode: standard keys bracket the whole word (`[+ new]`,
+/// `[open]`), vim keys bracket the key that does it (`[n]ew`, `[o]pen`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct ActionWords {
+    pub keys: KeyMode,
+}
+
+impl ActionWords {
+    pub fn new(keys: KeyMode) -> Self {
+        Self { keys }
+    }
+
+    fn vim(self) -> bool {
+        self.keys == KeyMode::Vim
+    }
+
+    /// `word` with the key of its NORMAL binding marked: `[n]ew`; the
+    /// whole word in brackets when it does not start with the key.
+    fn keyed(letter: char, word: &str) -> String {
+        match word.strip_prefix(letter) {
+            Some(rest) => format!("[{letter}]{rest}"),
+            None => format!("[{letter}]{word}"),
+        }
+    }
+
+    /// Start a chat (above the chat list).
+    pub fn new_chat(self) -> String {
+        if self.vim() { Self::keyed('n', "new") } else { "[+ new]".to_owned() }
+    }
+
+    /// Attach a file (the end of the prompt line).
+    pub fn attach(self) -> String {
+        if self.vim() { Self::keyed('a', "attach") } else { "[+ attach]".to_owned() }
+    }
+
+    /// Send what was written (Enter sends in both modes).
+    pub fn send(self) -> String {
+        if self.vim() { "[↵] send".to_owned() } else { "[send ↵]".to_owned() }
+    }
+
+    /// A file action as a button: `[open]` or `[o]pen`; an action
+    /// without a key is its first word in brackets in both modes.
+    pub fn file(self, action: MessageAction) -> String {
+        let label = short_label(action);
+        let word = label.map_or_else(
+            || action.label().split(' ').next().unwrap_or_default().to_lowercase(),
+            |label| label.word.to_lowercase(),
+        );
+        match (self.vim(), label.and_then(|label| label.letter)) {
+            (true, Some(letter)) => Self::keyed(letter, &word),
+            _ => format!("[{word}]"),
+        }
+    }
+
+    /// Send a failed message again.
+    pub fn retry(self) -> String {
+        "[retry]".to_owned()
+    }
+}
+
+/// A hint as a terminal writes it: `ctrl+k find`, `j k move`.
+pub fn terminal_words(hint: &KeyHint) -> String {
+    let keys: Vec<String> = hint
+        .keys
+        .iter()
+        .map(|keys| {
+            let keys = keys.to_lowercase().replace('…', "-");
+            ["ctrl ", "alt ", "shift "].iter().fold(keys, |keys, modifier| keys.replace(modifier, &modifier.replace(' ', "+")))
+        })
+        .collect();
+    format!("{} {}", keys.join(" "), hint.words)
+}
+
+/// The two or three hints of a grid view's status line, worded: what
+/// matters most here in this key mode. A view may leave them out when
+/// the line is short of room.
+pub fn terminal_hints(keys: KeyMode, place: Place) -> Vec<String> {
+    let hints = match (keys, place) {
+        (KeyMode::Standard, Place::List) => vec![hint(&["Alt 1…9"], "chat"), hint(&["Ctrl K"], "find"), hint(&["Ctrl N"], "new")],
+        (KeyMode::Standard, Place::Insert) => {
+            vec![hint(&["Alt 1…9"], "chat"), hint(&["Ctrl K"], "find"), hint(&["↑"], "select message")]
+        }
+        (KeyMode::Standard, Place::Thread) => vec![hint(&["Alt 1…9"], "chat"), hint(&["↵"], "actions"), hint(&["Esc"], "prompt")],
+        (KeyMode::Vim, Place::Thread) => vec![hint(&["gt"], "next chat"), hint(&["1…9 ↵"], "go to chat")],
+        (KeyMode::Vim, Place::List) => vec![hint(&["j", "k"], "move"), hint(&["↵"], "open"), hint(&["1…9 ↵"], "go to chat")],
+        (KeyMode::Vim, Place::Insert) => vec![hint(&["Esc"], "normal"), hint(&["↵"], "send")],
+        (_, Place::Elsewhere) => vec![hint(&["Esc"], "back")],
+    };
+    hints.iter().map(terminal_words).collect()
+}
+
+/// What the prompt line says in NORMAL, where nothing is being written:
+/// `i write · / search · : command · j k move · r reply`.
+pub fn normal_prompt_words() -> String {
+    let mut hints: Vec<KeyHint> = ["i", "/", ":"].into_iter().filter_map(binding_hint).collect();
+    hints.push(hint(&["j", "k"], "move"));
+    hints.extend(binding_hint("r"));
+    hints.iter().map(terminal_words).collect::<Vec<_>>().join(" · ")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -392,5 +496,53 @@ mod tests {
         for place in [Place::List, Place::Thread, Place::Insert] {
             assert!(!standard_hints(place).is_empty());
         }
+    }
+
+    #[test]
+    fn action_words_bracket_the_word_or_the_key() {
+        let std = ActionWords::new(KeyMode::Standard);
+        let vim = ActionWords::new(KeyMode::Vim);
+        assert_eq!((std.new_chat(), vim.new_chat()), ("[+ new]".to_owned(), "[n]ew".to_owned()));
+        assert_eq!((std.attach(), vim.attach()), ("[+ attach]".to_owned(), "[a]ttach".to_owned()));
+        assert_eq!(std.send(), "[send ↵]");
+        assert!(vim.send().contains("[↵]"));
+        assert_eq!(std.file(MessageAction::OpenFile), "[open]");
+        assert_eq!(std.file(MessageAction::SaveFile), "[save]");
+        assert_eq!(std.file(MessageAction::ReceiveFile), "[get]");
+        assert_eq!(std.file(MessageAction::CancelFile), "[stop]");
+        assert_eq!(vim.file(MessageAction::OpenFile), "[o]pen");
+        assert_eq!(vim.file(MessageAction::SaveFile), "[s]ave");
+        assert_eq!(vim.file(MessageAction::ReceiveFile), "[g]et");
+        assert_eq!(vim.file(MessageAction::CancelFile), "[x]stop");
+        assert_eq!(std.retry(), "[retry]");
+        assert_eq!(vim.retry(), "[retry]");
+        // The letters are the bindings' keys.
+        for (action, key) in [(MessageAction::OpenFile, 'o'), (MessageAction::SaveFile, 's'), (MessageAction::ReceiveFile, 'g')] {
+            assert!(vim.file(action).starts_with(&format!("[{key}]")));
+        }
+    }
+
+    #[test]
+    fn n_and_a_start_a_chat_and_attach() {
+        assert_eq!(step(Pending::None, KeyPress::char('n'), Place::List).1, Outcome::Do(vec![Intent::ShowNewChat]));
+        assert_eq!(step(Pending::None, KeyPress::char('n'), Place::Thread).1, Outcome::Do(vec![Intent::ShowNewChat]));
+        assert_eq!(step(Pending::None, KeyPress::char('a'), Place::Thread).1, Outcome::Do(vec![Intent::ShowAttach]));
+        assert_eq!(step(Pending::None, KeyPress::char('a'), Place::List).1, Outcome::Pass, "no chat to attach to");
+    }
+
+    #[test]
+    fn terminal_hints_are_two_or_three_short_words() {
+        for keys in KeyMode::ALL {
+            for place in [Place::List, Place::Thread, Place::Insert] {
+                let hints = terminal_hints(keys, place);
+                assert!((2..=3).contains(&hints.len()), "{keys:?} {place:?}: {hints:?}");
+                for hint in &hints {
+                    assert!(hint.chars().all(|c| c.is_ascii() || "↓✓↵…·↑".contains(c)), "{hint}");
+                }
+            }
+        }
+        assert_eq!(terminal_hints(KeyMode::Standard, Place::Insert), ["alt+1-9 chat", "ctrl+k find", "↑ select message"]);
+        assert_eq!(terminal_hints(KeyMode::Vim, Place::Thread), ["gt next chat", "1-9 ↵ go to chat"]);
+        assert_eq!(normal_prompt_words(), "i write · / search · : command · j k move · r reply");
     }
 }

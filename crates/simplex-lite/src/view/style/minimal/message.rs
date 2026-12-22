@@ -229,7 +229,7 @@ fn unread(words: &str) -> W {
 pub fn message_row(row: &Row, pictures: &Pictures) -> W {
     match row {
         Row::Day(rule) => day(rule),
-        Row::Unread(words) => unread(words),
+        Row::Unread(rule) => unread(&rule.short),
         Row::Message(row) if row.event => event(row),
         Row::Message(row) => message(row, pictures),
     }

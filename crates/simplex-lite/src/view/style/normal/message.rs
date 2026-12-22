@@ -192,7 +192,7 @@ fn block(message: &MessageRow, cx: &RowCx<'_>) -> W {
 pub fn message_row(row: &Row, cx: &RowCx<'_>) -> W {
     match row {
         Row::Day(rule) => day(rule),
-        Row::Unread(words) => unread(words),
+        Row::Unread(rule) => unread(&rule.label),
         Row::Message(message) if message.event => event(message),
         Row::Message(message) => block(message, cx),
     }

@@ -57,6 +57,9 @@ fn message(id: i64, author: &str, text: &str, run: RunPosition) -> MessageRow {
         matches: Vec::new(),
         picture: None,
         actions: Vec::new(),
+        grid_name: String::new(),
+        name_cells: 6,
+        colour: 0,
     }
 }
 

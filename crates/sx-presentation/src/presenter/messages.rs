@@ -167,6 +167,10 @@ impl Presenter {
                 });
             }
             MessageAction::Select => self.toggle_mark(),
+            MessageAction::Retry => {
+                let text = to_markdown(&first.text);
+                self.app.run(move |app| app.retry_send().execute(chat, id, &text));
+            }
             MessageAction::ReceiveFile => self.app.run(move |app| app.receive_file().execute(chat, id)),
             MessageAction::CancelFile => {
                 let sending = first.file.as_ref().is_some_and(|file| file.direction == TransferDirection::Sending);

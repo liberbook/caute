@@ -321,7 +321,7 @@ fn a_long_unread_chat_opens_at_the_unread_line_and_pages_forward_as_the_user_mov
     // The "unread" line is among the loaded rows, with the first unread
     // message right under it.
     let line = view.first_unread.expect("the unread line is loaded");
-    assert!(matches!(&view.rows[line], Row::Unread(words) if words == "130 unread messages"));
+    assert!(matches!(&view.rows[line], Row::Unread(rule) if rule.label == "130 unread messages" && rule.short == "130 new"));
     assert!(matches!(&view.rows[line + 1], Row::Message(m) if m.text.to_plain() == "unread 0"));
     assert_eq!(rig.messages().last().unwrap().text.to_plain(), "unread 49");
     // The front end can tell that the loaded rows are not the end.

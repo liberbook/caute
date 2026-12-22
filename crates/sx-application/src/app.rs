@@ -307,6 +307,10 @@ impl App {
         messages::EditMessage { messaging: &*self.ports.messaging, store: &self.store }
     }
 
+    pub fn retry_send(&self) -> messages::RetrySend<'_> {
+        messages::RetrySend { messaging: &*self.ports.messaging, store: &self.store }
+    }
+
     pub fn delete_messages(&self) -> messages::DeleteMessages<'_> {
         messages::DeleteMessages { messaging: &*self.ports.messaging, store: &self.store }
     }
