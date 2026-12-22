@@ -8,7 +8,7 @@ use std::collections::{BTreeSet, HashMap};
 use sx_application::state::OpenChat;
 use sx_domain::{
     Chat, ChatKind, ChatRef, Content, DeleteMode, Deletion, Delivery, Direction, FileTransfer, Format, FormattedText,
-    Member, MemberId, Message, MessageId, Sender, TransferDirection, TransferState,
+    Member, MemberId, Message, MessageId, Profile, Sender, TransferDirection, TransferState,
 };
 
 use crate::chat_list::{icon, one_line, title, ChatIcon};
@@ -344,6 +344,21 @@ pub fn continues_run(previous: Option<RunFacts<'_>>, current: RunFacts<'_>) -> b
     previous.message && current.message && previous.sender == current.sender && close
 }
 
+impl MessageRow {
+    /// The author as a heading shows it: "You" for the user's own
+    /// messages, else [`Self::author`].
+    pub fn display_author(&self) -> &str {
+        if self.mine { "You" } else { &self.author }
+    }
+
+    /// The name an avatar's initial and colour come from: `me` (the active
+    /// profile's name, e.g. `TopBarView::profile`) for the user's own
+    /// messages when it is not empty, else [`Self::author`].
+    pub fn avatar_name<'a>(&'a self, me: &'a str) -> &'a str {
+        if self.mine && !me.is_empty() { me } else { &self.author }
+    }
+}
+
 /// One message, ready to draw.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MessageRow {
@@ -364,7 +379,11 @@ pub struct MessageRow {
     pub member: bool,
     /// The member's picture (a `data:image/...` URI), on the row that
     /// opens a member's run in a group, when the member has one: where a
-    /// view draws the avatar. `None` elsewhere (views draw initials then).
+    /// view draws the avatar. Also, on a run's first row: the contact's
+    /// picture on the contact's messages in a direct chat, and the active
+    /// profile's picture on the user's own messages (when the view was made
+    /// with [`ConversationVm::view_as`]). `None` elsewhere (views draw
+    /// initials then, from [`MessageRow::avatar_name`]).
     pub avatar: Option<String>,
     /// The author's name, where it should be shown (first of a member's run
     /// in a group, see [`RunPosition`]). Always `None` for an event: its text is the whole line
@@ -641,6 +660,12 @@ impl ConversationVm {
 
     /// The conversation as it should be drawn.
     pub fn view(&self, open: &OpenChat, chat: &Chat, clock: &ClockInfo) -> ConversationView {
+        self.view_as(open, chat, clock, None)
+    }
+
+    /// [`Self::view`], with the active profile: its name and picture go on
+    /// the user's own messages (`avatar_name`, `avatar`).
+    pub fn view_as(&self, open: &OpenChat, chat: &Chat, clock: &ClockInfo, me: Option<&Profile>) -> ConversationView {
         let found: BTreeSet<MessageId> = self
             .search
             .as_ref()
@@ -704,8 +729,14 @@ impl ConversationVm {
             if !show_sender {
                 row.sender = None;
             }
-            if let (true, Sender::Member { id, .. }) = (group && !continues && row.member, &message.sender) {
-                row.avatar = self.member_pictures.get(id).cloned();
+            if !continues && message.is_message() {
+                row.avatar = match &message.sender {
+                    Sender::Member { id, .. } if group => self.member_pictures.get(id).cloned(),
+                    Sender::Me => me.and_then(|me| me.image.clone()),
+                    Sender::Member { .. } => None,
+                    _ if !group => chat.image.clone(),
+                    _ => None,
+                };
             }
             row.selected = self.selected == Some(message.id);
             row.marked = self.marked.contains(&message.id);
@@ -995,5 +1026,64 @@ mod run_tests {
         close_runs(&mut rows);
         let got: Vec<_> = rows.iter().filter_map(|row| match row { Row::Message(m) => Some(m.run), _ => None }).collect();
         assert_eq!(got, [First, Middle, Last, Single, First, Last]);
+    }
+}
+
+#[cfg(test)]
+mod author_tests {
+    use super::*;
+    use sx_application::testing::{ids, FakeBackend};
+    use sx_domain::ProfileId;
+
+    fn rows(me: Option<&Profile>, image: Option<&str>) -> Vec<MessageRow> {
+        let backend = FakeBackend::seeded();
+        let mut chat = backend.chat(ids::BOB).expect("bob");
+        chat.image = image.map(str::to_owned);
+        let open = OpenChat {
+            chat: ids::BOB,
+            messages: backend.messages(ids::BOB),
+            reached_start: true,
+            loading: false,
+            detached: false,
+            first_unread: None,
+        };
+        let clock = ClockInfo { today: "2026-12-21".into(), offset_minutes: 0, now: None };
+        ConversationVm::default()
+            .view_as(&open, &chat, &clock, me)
+            .rows
+            .into_iter()
+            .filter_map(|row| if let Row::Message(m) = row { Some(m) } else { None })
+            .collect()
+    }
+
+    #[test]
+    fn own_messages_say_you_and_carry_the_profile_picture() {
+        let me = Profile {
+            id: ProfileId(1),
+            display_name: "alice".into(),
+            full_name: String::new(),
+            active: true,
+            hidden: false,
+            notifications: true,
+            image: Some("data:image/png;base64,me".into()),
+        };
+        let rows = rows(Some(&me), Some("data:image/png;base64,bob"));
+        let own = rows.iter().find(|r| r.mine && !r.event && r.run.starts()).expect("an own message");
+        assert_eq!(own.author, "you", "author keeps its meaning");
+        assert_eq!(own.display_author(), "You");
+        assert_eq!(own.avatar_name("alice"), "alice");
+        assert_eq!(own.avatar.as_deref(), Some("data:image/png;base64,me"));
+        let theirs = rows.iter().find(|r| !r.mine && !r.event && r.run.starts()).expect("a contact message");
+        assert_eq!(theirs.display_author(), theirs.author);
+        assert_eq!(theirs.avatar_name("alice"), theirs.author);
+        assert_eq!(theirs.avatar.as_deref(), Some("data:image/png;base64,bob"), "the contact's picture in a direct chat");
+        assert!(rows.iter().filter(|r| !r.run.starts()).all(|r| r.avatar.is_none()), "only on a run's first row");
+    }
+
+    #[test]
+    fn without_a_profile_own_rows_fall_back_to_the_author() {
+        let rows = rows(None, None);
+        let own = rows.iter().find(|r| r.mine && !r.event).expect("an own message");
+        assert_eq!((own.display_author(), own.avatar_name(""), own.avatar.as_deref()), ("You", "you", None));
     }
 }

@@ -55,7 +55,7 @@ pub const SHOWABLE: &[&str] = &[
     "new-chat", "connect", "address", "new-group", "chat-info", "chat-menu", "message-menu", "message-info", "forward",
     "react", "reply", "select", "receive", "search", "attach", "timer", "settings", "profiles", "tags", "menu", "help",
     "chat-list", "quit", "reports", "network", "servers", "database", "delete-database", "delete-profile", "privacy",
-    "picture", "link", "current",
+    "picture", "link", "current", "normal-mode",
 ];
 
 /// Where the script's complaints go: the terminal the program was started
@@ -395,6 +395,13 @@ fn show(presenter: &mut Presenter, what: &str) -> Result<(), String> {
         "current" => {
             select_newest(presenter);
             return Ok(());
+        }
+        "normal-mode" => {
+            // Vim keys, the composer left: the NORMAL prompt is on screen.
+            presenter.handle(Intent::Appearance(sx_presentation::AppearanceIntent::SetKeyMode(
+                sx_presentation::appearance::KeyMode::Vim,
+            )));
+            Intent::Focus(Focus::Conversation)
         }
         "message-menu" | "message-info" | "forward" | "react" | "reply" | "select" => {
             select_newest(presenter);

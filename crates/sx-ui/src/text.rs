@@ -556,12 +556,15 @@ impl<M: 'static> Widget<M> for RichText<M> {
             Event::PointerUp { pos, button: PointerButton::Left, .. } => {
                 self.dragging = false;
                 let (_, link) = self.locate(*pos);
-                if let (Some(pressed), Some(on_link)) = (self.pressed_link.take(), &self.on_link) {
+                let pressed = self.pressed_link.take();
+                if let (Some(pressed), Some(on_link)) = (pressed, &self.on_link) {
                     if link == Some(pressed) && self.selection().is_none() {
                         cx.emit(on_link(pressed));
                     }
                 }
-                true
+                // Plain text that is not selectable leaves a release without
+                // a link to what is behind it (a pressable row or bubble).
+                self.selectable || pressed.is_some()
             }
             Event::Key(key) if self.selectable => {
                 if key.is_ctrl('c') {
@@ -683,6 +686,19 @@ mod tests {
     #[derive(Debug, PartialEq)]
     enum Msg {
         Link(u32),
+        Row,
+    }
+
+    #[test]
+    fn plain_rich_text_leaves_clicks_to_a_pressable_parent() {
+        let text = RichText::new(vec![RichSpan::new("see "), RichSpan::new("link").link(7), RichSpan::new(" and more")])
+            .on_link(Msg::Link);
+        let mut h = Harness::new(crate::controls::Pressable::new(text).on_click(|| Msg::Row), 300, 40);
+        h.render();
+        h.click(3, 10);
+        assert_eq!(h.messages(), [Msg::Row], "plain text: the row's click");
+        h.click(4 * 7 + 3, 10);
+        assert_eq!(h.messages(), [Msg::Link(7)], "a link keeps its click");
     }
 
     fn rich() -> RichText<Msg> {

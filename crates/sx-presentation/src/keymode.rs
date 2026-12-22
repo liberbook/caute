@@ -157,6 +157,33 @@ pub fn file_letter(action: MessageAction) -> Option<char> {
     NORMAL_KEYS.iter().find(|binding| binding.act == Act::Message(action)).and_then(|binding| binding.key)
 }
 
+/// The short word on a file line's action, with its vim letter.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ShortLabel {
+    /// "Open", "Save", "Get" or "Stop".
+    pub word: &'static str,
+    /// The NORMAL key that does it (from [`NORMAL_KEYS`], via [`file_letter`]).
+    pub letter: Option<char>,
+    /// Where the letter is in `word` (a char index, case ignored), for
+    /// underlining; `None` when the word does not contain it ("Stop", x).
+    pub at: Option<usize>,
+}
+
+/// The short label of a file action ([`MessageAction::OpenFile`],
+/// `SaveFile`, `ReceiveFile`, `CancelFile`); `None` for other actions.
+pub fn short_label(action: MessageAction) -> Option<ShortLabel> {
+    let word = match action {
+        MessageAction::OpenFile => "Open",
+        MessageAction::SaveFile => "Save",
+        MessageAction::ReceiveFile => "Get",
+        MessageAction::CancelFile => "Stop",
+        _ => return None,
+    };
+    let letter = file_letter(action);
+    let at = letter.and_then(|letter| word.chars().position(|ch| ch.eq_ignore_ascii_case(&letter)));
+    Some(ShortLabel { word, letter, at })
+}
+
 /// One step of the machine.
 pub fn step(pending: Pending, press: KeyPress, place: Place) -> (Pending, Outcome) {
     if place == Place::Elsewhere {
@@ -353,6 +380,13 @@ mod tests {
         assert_eq!(file_letter(MessageAction::SaveFile), Some('s'));
         assert_eq!(file_letter(MessageAction::ReceiveFile), Some('g'));
         assert_eq!(file_letter(MessageAction::CancelFile), Some('x'));
+        let short = |action| short_label(action).map(|s| (s.word, s.letter, s.at));
+        assert_eq!(short(MessageAction::OpenFile), Some(("Open", Some('o'), Some(0))));
+        assert_eq!(short(MessageAction::SaveFile), Some(("Save", Some('s'), Some(0))));
+        assert_eq!(short(MessageAction::ReceiveFile), Some(("Get", Some('g'), Some(0))));
+        assert_eq!(short(MessageAction::CancelFile), Some(("Stop", Some('x'), None)));
+        assert_eq!(short(MessageAction::Reply), None);
+        assert_eq!(MessageAction::SaveFile.short_label(), short_label(MessageAction::SaveFile));
         let words: Vec<&str> = vim_hints(Place::Thread).iter().map(|hint| hint.words).collect();
         assert_eq!(words, ["move", "reply", "get file", "next chat"]);
         for place in [Place::List, Place::Thread, Place::Insert] {

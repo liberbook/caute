@@ -81,6 +81,8 @@ pub struct Button<M> {
     on_click: Option<Action<M>>,
     /// Close the menu or dialog the button is in when it is pressed.
     closes_layer: bool,
+    /// The colour of a flat button's label and icon (`None`: the text colour).
+    ink: Option<Paint>,
     pressed: bool,
     /// Set when the button is activated; for composite widgets that own
     /// a button and ask it rather than receive a message.
@@ -103,6 +105,7 @@ impl<M> Button<M> {
             enabled: true,
             on_click: None,
             closes_layer: false,
+            ink: None,
             pressed: false,
             clicked: false,
         }
@@ -129,6 +132,13 @@ impl<M> Button<M> {
 
     pub fn flat(self) -> Self {
         self.kind(ButtonKind::Flat)
+    }
+
+    /// The colour of the label and icon of a flat button (e.g.
+    /// `Paint::Accent` for a link-like action). Other kinds keep theirs.
+    pub fn ink(mut self, ink: Paint) -> Self {
+        self.ink = Some(ink);
+        self
     }
 
     pub fn danger(self) -> Self {
@@ -233,7 +243,7 @@ impl<M: 'static> Widget<M> for Button<M> {
             }
             ButtonKind::Flat => {
                 let fill = if down { Some(theme.border) } else if hot { Some(theme.surface_hover) } else { None };
-                (fill, theme.text, None)
+                (fill, self.ink.and_then(|ink| ink.resolve(theme)).unwrap_or(theme.text), None)
             }
         };
         // A disabled button is the same, faded into what is behind it.
@@ -810,6 +820,18 @@ impl Image {
     }
 }
 
+/// The largest size with `natural`'s proportions inside `room`, enlarging
+/// as well as shrinking; at least 1x1.
+fn enlarge_to_fit(natural: (u32, u32), room: (u32, u32)) -> (u32, u32) {
+    let (nw, nh) = (u64::from(natural.0.max(1)), u64::from(natural.1.max(1)));
+    let (mw, mh) = (u64::from(room.0.max(1)), u64::from(room.1.max(1)));
+    if nw * mh >= nh * mw {
+        (mw as u32, ((nh * mw + nw / 2) / nw).clamp(1, mh) as u32)
+    } else {
+        (((nw * mh + nh / 2) / nh).clamp(1, mw) as u32, mh as u32)
+    }
+}
+
 impl<M: 'static> Widget<M> for Image {
     fn base(&self) -> &Base {
         &self.base
@@ -841,7 +863,18 @@ impl<M: 'static> Widget<M> for Image {
     fn paint(&mut self, cx: &mut PaintCx<'_, '_>) {
         let rect = self.base.rect;
         let radius = cx.theme.radius(self.radius);
-        match self.source.bitmap(cx, rect.w, rect.h, self.fit) {
+        // `Fit::Contain` never enlarges a picture, but the box is laid out
+        // at the display's scale (twice the picture's size at scale 2):
+        // ask for the picture scaled to fill the box, proportions kept
+        // (cropping is then at most a rounding pixel).
+        let bitmap = match (self.fit, self.source.natural_size()) {
+            (Fit::Contain, Some(natural)) => {
+                let (w, h) = enlarge_to_fit(natural, (rect.w.max(1) as u32, rect.h.max(1) as u32));
+                self.source.bitmap(cx, w as i32, h as i32, Fit::Cover)
+            }
+            _ => self.source.bitmap(cx, rect.w, rect.h, self.fit),
+        };
+        match bitmap {
             Some(bitmap) => {
                 // With `Contain` the bitmap may be a pixel smaller than
                 // the box in one direction; centre it.
@@ -1092,6 +1125,17 @@ mod tests {
     }
 
     #[test]
+    fn a_flat_button_takes_its_ink() {
+        let accent = Theme::light().accent.to_pixel();
+        let count = |button: Button<Msg>| {
+            let mut h = Harness::new(row().child(button), 200, 40);
+            h.render().iter().filter(|&&p| p == accent).count()
+        };
+        assert_eq!(count(Button::new("Open").flat()), 0);
+        assert!(count(Button::new("Open").flat().ink(Paint::Accent)) > 0, "the label is drawn in the accent");
+    }
+
+    #[test]
     fn button_clicks_only_when_released_inside() {
         let mut h = Harness::new(
             row().child(Button::new("One").on_click(|| Msg::Clicked(1))).child(Button::new("Two").on_click(|| Msg::Clicked(2))),
@@ -1191,6 +1235,27 @@ mod tests {
         assert_eq!(ProgressBar::new(7.0).fraction(), 1.0);
         assert_eq!(ProgressBar::new(f32::NAN).fraction(), 0.0);
         assert_eq!(ProgressBar::new(-1.0).fraction(), 0.0);
+    }
+
+    #[test]
+    fn a_picture_fills_its_box_at_scale_two() {
+        // 16x8: left half red, right half blue.
+        let pixels: Vec<u32> = (0..16 * 8).map(|i| if i % 16 < 8 { 0x00FF_0000 } else { 0x0000_00FF }).collect();
+        let source = ImageSource::from_bytes(sx_draw::encode_png(&pixels, 16, 8).unwrap());
+        let mut h = Harness::<Msg>::with(
+            Box::new(row().align(crate::CrossAlign::Start).child(Image::new(source))),
+            200,
+            100,
+            Theme::light().with_scale(2.0),
+            Rc::new(sx_draw::FixedFonts),
+        );
+        h.render();
+        // The box is 32x16; the picture covers all of it, not its top-left 16x8.
+        assert_eq!(h.pixel(2, 2), 0x00FF_0000);
+        assert_eq!(h.pixel(29, 13), 0x0000_00FF, "the far corner is the picture's blue");
+        assert_eq!(h.pixel(12, 12), 0x00FF_0000, "below the natural size: still the picture");
+        assert_eq!(enlarge_to_fit((16, 8), (32, 16)), (32, 16));
+        assert_eq!(enlarge_to_fit((16, 8), (10, 10)), (10, 5));
     }
 
     #[test]

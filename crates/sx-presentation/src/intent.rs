@@ -207,6 +207,12 @@ impl ReportReason {
 }
 
 impl MessageAction {
+    /// The short word of a file action and its vim letter, see
+    /// [`crate::keymode::short_label`].
+    pub fn short_label(self) -> Option<crate::keymode::ShortLabel> {
+        crate::keymode::short_label(self)
+    }
+
     /// The words for menus and buttons.
     pub fn label(self) -> &'static str {
         match self {

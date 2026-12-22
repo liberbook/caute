@@ -840,7 +840,7 @@ impl Presenter {
     pub fn conversation(&self) -> Option<ConversationView> {
         let open = self.state.open.as_ref()?;
         let chat = self.state.chat(open.chat)?;
-        Some(self.conversation.view(open, chat, &self.clock))
+        Some(self.conversation.view_as(open, chat, &self.clock, self.state.active_profile()))
     }
 
     /// The composer of the open conversation. `None` where nothing is ever
