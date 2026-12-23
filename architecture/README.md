@@ -90,7 +90,7 @@ written without the lifetime.
 ## Scope and a note on work in progress
 
 This documents `master`. A branch, `ui-styles`, is being developed in the same checkout. It
-plans a **style seam** with three interface styles (bubbles, normal, minimal), a **key-mode
+plans a **style seam** with two interface styles (normal, minimal), a **key-mode
 state machine** and a **slash-command registry**, touching `crates/simplex-lite/src/view/`,
 `sx-presentation`, `sx-ui` and `sx-draw`. Its details are still changing, and nothing from it is
 drawn here. When it is merged, check sections 3-4 of [06-design-structure.md](06-design-structure.md)

@@ -386,8 +386,8 @@ Mouse:
 
 ### Interface styles (window client)
 
-Three styles, one setting: Settings → Appearance → "Interface style", the command
-`/style normal|minimal|bubbles`, or `--style` on the command line (for one run). The change
+Two styles, one setting: Settings → Appearance → "Interface style", the command
+`/style normal|minimal`, or `--style` on the command line (for one run). The change
 applies at once to the whole window (chat list, header, conversation, composer, status line,
 menus, dialogs, the screens before the chats); the open chat stays open where it was. The
 designs are in `docs/design/`.
@@ -396,17 +396,16 @@ designs are in `docs/design/`.
 |---|---|
 | `normal` (default) | The soft terminal design: avatars (round for a person, a rounded square for a group or the notes), sans-serif names and messages, monospace only for times, sizes, file names, keys and the status line; flat message blocks, one header per run of one author; files as a bordered row with Open / Save / Get; the current message on a faint band with an accent edge; a bordered composer; a status line with the chat, unread count, servers and key hints |
 | `minimal` | The terminal design (`docs/design/terminal-chat-design-update.html`): one monospace face on a character grid, two panes and a status line. A chat list 38 characters wide: `chats 6  [+ new]`, the filter words `all unread groups contacts notes` (then `favourites`, businesses and your tags where they exist), rows of two lines (`index  #Name  +2  age`, then the last message, dim), newest first, and a legend. Messages `time  name │ text`: 5 characters of time, a name column as wide as the longest name in the chat (6 to 16; a longer name is cut in the middle, `alexande…vlovsky`, and keeps its own of six sender colours; the status line shows the current message's author in full), at most 84 of text; a run leaves time and name blank; long text wraps under the text column. Files `- name 188M [open] [save]` on this device, `↓ name 2.3M [get]` to fetch (vim keys: `[o]pen [s]ave [g]et`). `✓` sent, `✓✓` delivered, `!` failed with `[retry]` in the warning colour. A `2 new` rule above the first unread message. The prompt `you@chat >` ends with `[+ attach]` and `[send ↵]`; the command hints above it. The status line: `srv 4/4`, unread, two or three hints, the key switch `keys std·vim` and the clock (the hints give way first when the window is narrow; the clock is never cut). Green only for unread, a file to fetch and send; orange only for failures. No rounded corners, icons, avatars or bubbles; the only non-ASCII glyphs are `↓ ✓ ↵ … ·` |
-| `bubbles` | Messages in bubbles, as before (the time and ticks on the last line of the text; in groups the sender's name and picture once per run; a bubble at most 70 % of the pane, no wider than 640 px) |
 
-Both new styles have a light and a dark palette (the designs' colour tokens; where a dim grey
+Both styles have a light and a dark palette (the designs' colour tokens; where a dim grey
 did not reach the design's contrast its lightness was moved one step: the minimal style's dim
 text is 6.28:1 dark and 6.26:1 light on the background, its six sender colours at least 5.5:1
 even on the band of the current message).
 F8 or `/theme light|dark` switches.
 
-The choice is kept in the preference `gui.ui_style` (`normal`, `minimal`, `bubbles`). Without
-it, an older `gui.message_density` is read once as a hint: `compact` becomes `minimal`,
-`comfortable` becomes `bubbles`. The terminal client has one layout and does not show the
+The choice is kept in the preference `gui.ui_style` (`normal`, `minimal`; any other
+word, such as `bubbles` from an earlier version, reads as `normal`). Without it, an older
+`gui.message_density` is read once as a hint: `compact` becomes `minimal`. The terminal client has one layout and does not show the
 setting.
 
 ### Key modes (window client)
@@ -469,7 +468,7 @@ never sent as text; an unknown one shows a notice. `//text` sends a message that
 | `/settings` | settings |
 | `/timer` | disappearing-message timer |
 | `/read` | mark this chat read |
-| `/style normal\|minimal\|bubbles` | interface style |
+| `/style normal\|minimal` | interface style |
 | `/keys standard\|vim` | key mode |
 | `/theme light\|dark` | colours |
 | `/help` | keys and commands |
@@ -529,7 +528,7 @@ Options:
   --data-dir <DIR>     Folder with the chat databases (default: ~/.local/share/simplex)
   --core-lib <FILE>    Path of libsimplex.so (default: $SIMPLEX_LIB, then the installed app's)
   --theme light|dark   Colours (default: what was chosen last, else light)
-  --style normal|minimal|bubbles
+  --style normal|minimal
                        Interface style for this run (default: the setting, else normal)
   --keys standard|vim  Key mode for this run (default: the setting, else standard)
   --size <W>x<H>       Size of the window in logical pixels (default: 1100x720)
@@ -668,7 +667,7 @@ profiles; `Profiles` lists, creates, switches, renames and mutes them.
 | Facade | `sx_ffi::Core`, `sx_ffi::Runtime` | Pointers, `free` and runtime start behind a safe handle |
 | Repository | `ChatRepository` | Chat list and message pages read like a collection |
 | Command | `sx_presentation::Intent`; use-case types (`usecases/`); the slash-command registry `sx_presentation::commands`; the vim bindings table `sx_presentation::keymode::NORMAL_KEYS` | One action vocabulary for two front ends and for tests; one source for commands and keys, their hints and help |
-| Strategy / Abstract factory | `simplex-lite/src/view/style` (`Style`, implemented by `bubbles`, `normal`, `minimal`), chosen in `shell.rs` | One setting changes the whole family of widgets; a style difference lives in its own module |
+| Strategy / Abstract factory | `simplex-lite/src/view/style` (`Style`, implemented by `normal`, `minimal`), chosen in `shell.rs` | One setting changes the whole family of widgets; a style difference lives in its own module |
 | Observer | `Store::subscribe` (`sx-application/src/state.rs`), used by `Presenter::new` | Front ends are woken only when state changed |
 | Reducer | `AppState::apply(&DomainEvent) -> Changes`, the only writer of the state (`Store` has `dispatch` and `take_notice`, no direct update) | Incoming events and local results change state the same way |
 | Facade | `App::queries()` (`Queries`) | The presentation layer can ask questions but cannot reach a mutating port method |
@@ -694,7 +693,7 @@ profiles; `Profiles` lists, creates, switches, renames and mutes them.
 | Another file system view for the file browser | `sx_presentation::files::Folders` | `LocalFolders` |
 | Another front end | feed `Intent`s to `sx_presentation::Presenter`, draw its views | `crates/simplex-tui/src/run.rs`, `crates/simplex-lite/src/shell.rs` |
 | Other key bindings | map keys to `KeyAction` / `Intent` | `crates/simplex-tui/src/keys.rs`, `crates/simplex-lite/src/keys.rs` |
-| Another interface style (window) | `view::style::Style` in a module beside `bubbles`, `normal`, `minimal`; a `UiStyle` variant; one arm in `view::style::for_setting` | `crates/simplex-lite/src/view/style/` |
+| Another interface style (window) | `view::style::Style` in a module beside `normal`, `minimal`; a `UiStyle` variant; one arm in `view::style::for_setting` | `crates/simplex-lite/src/view/style/` |
 | Another slash command | one entry in `sx_presentation::commands::COMMANDS` and one arm in `parse`/`Command::intents` | `/mute` |
 | Another palette | `sx_draw::Look` and its tokens in `theme.rs` (with the contrast test) | `Look::Terminal`, `Look::Soft` |
 | A new core-backed capability | a new port trait in `sx-application`, implemented on `CoreGateway` and `FakeBackend`, added to `Ports` | `Reports` (`ports/reports.rs`, `sx-gateway/src/reports.rs`) |
@@ -795,7 +794,7 @@ with 120 unread messages read page by page. Each step prints `[PASS]` or `[FAIL]
 ## Privacy and security notes
 
 * **Stored files.** With "encrypt local files" on (the official default), received and sent
-  files are stored encrypted by the core. Pictures shown in the program (in a bubble or full
+  files are stored encrypted by the core. Pictures shown in the program (in a message or full
   size) are decrypted in memory (`LocalFiles::read`, the core's `chat_read_file`): nothing is
   written. To open a file in another program, this client asks the core for a **decrypted
   copy in `<data>/tmp/open-<file id>/`** (a folder only you can enter). The copies of a
@@ -898,7 +897,7 @@ Known gaps, from the code:
 * **Accessibility.** The window client has no accessibility tree, so screen readers cannot
   read it. The terminal client is plain text in a terminal.
 * **Text selection** in the window client works within one message only, not across several
-  bubbles.
+  messages.
 * **Wayland app id.** The window client does not set one. On X11 its `WM_CLASS` is the
   program name, `simplex-lite`, which matches the `.desktop` file. On Wayland, some
   compositors may not link the window with its menu entry and icon.

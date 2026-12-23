@@ -70,7 +70,7 @@ fn row(rows: &Rows, index: usize) -> Box<dyn Widget<Msg>> {
     let who = if *mine { "me" } else { "thread" };
     let body = RichText::new(vec![RichSpan::new(format!("{who}  ")).bold().color(Paint::Accent), RichSpan::new(text)])
         .selectable();
-    let fill = if *mine { Paint::BubbleSent } else { Paint::BubbleReceived };
+    let fill = if *mine { Paint::Selection } else { Paint::SurfaceHover };
     Panel::new(Panel::new(body).padding((12.0, 8.0)).background(fill).radius(12.0).max_width(520.0))
         .padding((12.0, 4.0))
         .boxed()

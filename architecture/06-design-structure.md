@@ -851,7 +851,6 @@ classDiagram
         view/style/minimal
         grid, chat_list, message, file, composer, status
     }
-    class Bubbles { view/style/bubbles }
     class for_setting {
         <<factory>>
         for_setting(UiStyle) Rc~dyn Style~
@@ -887,7 +886,6 @@ classDiagram
     }
     Style <|.. Normal
     Style <|.. Minimal
-    Style <|.. Bubbles
     for_setting ..> Style : creates
     Shell --> Style
     Shell --> Presenter
@@ -902,7 +900,7 @@ classDiagram
 (a style without a part returns an empty widget), **State** for the vim key mode
 (`keymode::step`, the mode following the presenter's focus), **Command + registry** for the
 slash commands (`commands::COMMANDS`) and the NORMAL key table (`keymode::NORMAL_KEYS`). A
-fourth style is a module beside these, a `UiStyle` variant and one arm in `for_setting`.
+third style is a module beside these, a `UiStyle` variant and one arm in `for_setting`.
 
 The **Folders port** moved the file browser's reading of folders and `$HOME` out of the
 presentation layer (it was finding 6 of [12-assessment.md](12-assessment.md)). The trait is

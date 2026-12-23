@@ -1,7 +1,7 @@
 //! Views: functions from view models to widgets. Nothing here decides
 //! anything; `shell` says when a part is built again.
 //!
-//! * [`style`] - the interface styles (bubbles, normal, minimal) behind one
+//! * [`style`] - the interface styles (normal, minimal) behind one
 //!   seam, each its own module tree.
 //! * [`layers`], [`unlock`], [`picture`] - what every style shares: the
 //!   layers over the window and the screens before the chats, restyled by

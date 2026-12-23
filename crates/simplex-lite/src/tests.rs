@@ -38,10 +38,9 @@ impl Drop for Rig {
 
 fn rig_with(backend: FakeBackend) -> Rig {
     let app = App::new(backend.ports());
-    // The tests that measure rows were written for the bubble style.
     let options = Options {
         divider: 320.0,
-        style: Some(sx_presentation::UiStyle::Bubbles),
+        style: Some(sx_presentation::UiStyle::Normal),
         ..Options::default()
     };
     let h = Headless::new(
@@ -109,7 +108,10 @@ fn chat_row_center(h: &mut Headless, chat: ChatRef) -> (i32, i32) {
         .position(|row| row.chat == chat)
         .expect("the chat is listed");
     let list = rect::<List>(h, msg::CHAT_LIST);
-    (list.x + list.w / 2, list.y + index as i32 * 60 + 30)
+    let title = h.shell.presenter().chat_list().rows[index].title.clone();
+    let title = h.harness.ui.find_text(&title).expect("the row is drawn");
+    assert!(title.y >= list.y && title.bottom() <= list.bottom(), "the row is in view");
+    center(title)
 }
 
 fn open_chat(h: &mut Headless, chat: ChatRef) {
@@ -321,9 +323,11 @@ fn clicking_a_chat_opens_it_with_the_composer_focused_and_the_row_selected() {
     let mut rig = rig();
     let h = &mut rig.h;
     let (_, y) = chat_row_center(h, ids::CAROL);
-    let x = rect::<List>(h, msg::CHAT_LIST).x + 4;
+    // Between the name and the time: only the row's own background is there.
+    let list = rect::<List>(h, msg::CHAT_LIST);
+    let x = list.x + list.w * 2 / 3;
     h.harness.render();
-    let selection = Theme::light().selection.to_pixel();
+    let selection = h.harness.ui.theme().band.to_pixel();
     assert_ne!(h.harness.pixel(x, y), selection);
 
     open_chat(h, ids::CAROL);
@@ -976,9 +980,9 @@ fn open_garden(h: &mut Headless) -> sx_domain::MessageId {
         h.harness.ui.with::<List, _>(msg::MESSAGES, |list| list.scroll_to(index, sx_ui::RowAlign::Center));
         h.idle();
         h.harness.render();
-        if h.harness.ui.contains(msg::bubble_picture(id)) {
+        if h.harness.ui.contains(msg::message_picture(id)) {
             let area = messages(h);
-            let picture = rect::<Pressable<Msg>>(h, msg::bubble_picture(id));
+            let picture = rect::<Pressable<Msg>>(h, msg::message_picture(id));
             if picture.y >= area.y && picture.bottom() <= area.bottom() {
                 return id;
             }
@@ -1004,7 +1008,9 @@ fn avatars_are_decoded_once_and_shared_by_every_row() {
     wait_until(h, |h| h.shell.presenter().chat_list().rows.iter().any(|row| row.preview.contains("Hello again")));
     h.harness.ui.invalidate();
     h.harness.render();
-    assert_eq!(h.shell.avatars().decodes(), first, "nothing was decoded again");
+    // The user's own picture came with their messages; no other was decoded, and none twice.
+    assert_eq!(h.shell.avatars().decodes(), first + 1);
+    assert_eq!(h.shell.avatars().decodes(), h.shell.avatars().len(), "one decode per picture");
 }
 
 #[test]
@@ -1020,7 +1026,7 @@ fn a_received_picture_has_no_file_buttons_and_opens_whole_until_escape() {
     };
     assert!(actions.contains(&sx_presentation::MessageAction::OpenFile) && actions.contains(&sx_presentation::MessageAction::SaveFile));
 
-    let (x, y) = center(rect::<Pressable<Msg>>(h, msg::bubble_picture(id)));
+    let (x, y) = center(rect::<Pressable<Msg>>(h, msg::message_picture(id)));
     h.click(x, y);
     h.idle();
     assert_eq!(h.shell.picture_shown(), Some(id));
@@ -1047,7 +1053,7 @@ fn a_received_picture_has_no_file_buttons_and_opens_whole_until_escape() {
     assert!(h.shell.presenter().conversation().is_some(), "Esc closed only the picture");
 
     // A click beside the picture closes it too.
-    let (x, y) = center(rect::<Pressable<Msg>>(h, msg::bubble_picture(id)));
+    let (x, y) = center(rect::<Pressable<Msg>>(h, msg::message_picture(id)));
     h.click(x, y);
     h.idle();
     assert_eq!(h.shell.picture_shown(), Some(id));
@@ -1161,7 +1167,7 @@ fn link_confirmation_screenshot() {
     let folder = std::env::var("SX_LITE_SHOTS").expect("SX_LITE_SHOTS names the folder");
     let backend = FakeBackend::demo();
     let app = App::new(backend.ports());
-    let options = Options { divider: 320.0, style: Some(sx_presentation::UiStyle::Bubbles), ..Options::default() };
+    let options = Options { divider: 320.0, style: Some(sx_presentation::UiStyle::Normal), ..Options::default() };
     let h = Headless::new(Arc::clone(&app), options, (1280, 800), Theme::light(), Rc::new(sx_ui::draw::FontSet::system()));
     let mut rig = Rig { backend, app, h };
     // The demo asks for its passphrase first.
@@ -1189,7 +1195,7 @@ fn the_style_changes_at_run_time_and_keeps_the_open_chat_and_its_place() {
     h.harness.render();
     let visible = |h: &mut Headless| h.harness.ui.read::<List, _>(msg::MESSAGES, |list| list.visible_rows()).expect("list");
     let top = visible(h).start;
-    for style in [UiStyle::Minimal, UiStyle::Normal, UiStyle::Bubbles] {
+    for style in [UiStyle::Minimal, UiStyle::Normal] {
         h.shell.message(Msg::Do(Intent::Appearance(AppearanceIntent::SetStyle(style))), &mut h.harness.ui);
         h.idle();
         h.harness.render();
@@ -1200,11 +1206,10 @@ fn the_style_changes_at_run_time_and_keeps_the_open_chat_and_its_place() {
         let expected = match style {
             UiStyle::Minimal => sx_ui::draw::Look::Terminal,
             UiStyle::Normal => sx_ui::draw::Look::Soft,
-            UiStyle::Bubbles => sx_ui::draw::Look::Classic,
         };
         assert_eq!(look, expected);
     }
-    wait_until(h, |h| h.shell.presenter().preference(sx_presentation::appearance::PREF_UI_STYLE).as_deref() == Some("bubbles"));
+    wait_until(h, |h| h.shell.presenter().preference(sx_presentation::appearance::PREF_UI_STYLE).as_deref() == Some("normal"));
     // The colours follow F8 in every style, and are kept.
     let dark = h.shell.dark();
     press(h, Key::F(8), Mods::NONE);

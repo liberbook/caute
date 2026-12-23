@@ -76,7 +76,7 @@ pub enum SettingsPage {
 /// the key mode and the colours. Only front ends that offer them act on it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum AppearanceIntent {
-    /// "Interface style": normal, minimal or bubbles.
+    /// "Interface style": normal or minimal.
     ShowStyleMenu,
     SetStyle(crate::appearance::UiStyle),
     /// "Keys": standard or vim.

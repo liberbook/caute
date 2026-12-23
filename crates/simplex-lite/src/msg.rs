@@ -74,7 +74,6 @@ pub enum Msg {
     FileChosen(PathBuf),
     /// The divider between the panes was let go at this width.
     Divider(f32),
-    ToggleTheme,
     /// For the window itself, not the screen in it (handled before the shell).
     Window(WindowAction),
 }
@@ -166,14 +165,14 @@ pub fn field_widget(field: FieldId) -> Id {
     }
 }
 
-/// Ids by message for the parts of a bubble that are looked up again;
+/// Ids by message for the parts of a message that are looked up again;
 /// far above the ids of the layers' widgets.
 fn of_message(base: u32, message: MessageId) -> Id {
     id(base + (message.0 as u64 % 100_000_000) as u32)
 }
 
-/// The picture shown in a message's bubble.
-pub fn bubble_picture(message: MessageId) -> Id {
+/// The picture shown in a message.
+pub fn message_picture(message: MessageId) -> Id {
     of_message(2_000_000_000, message)
 }
 

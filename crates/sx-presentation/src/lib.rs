@@ -36,7 +36,7 @@ pub use format::ClockInfo;
 pub use intent::{AppearanceIntent, Focus, Intent, MessageAction, ReportReason, SettingsIntent, SettingsPage};
 pub use modal::Modal;
 pub use appearance::{Appearance, KeyMode, UiStyle};
-pub use presenter::{Context, Presenter, Screen, NetworkHealth, StatusLine, StatusView, UnlockStage, UnlockView};
+pub use presenter::{Context, Presenter, Screen, StatusLine, StatusView, UnlockStage, UnlockView};
 pub use text::{TextEdit, TextInput};
 
 /// The reactions a message can be given.

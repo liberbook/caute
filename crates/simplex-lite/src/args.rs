@@ -15,7 +15,7 @@ Options:
   --data-dir <DIR>     Folder with the chat databases (default: ~/.local/share/simplex)
   --core-lib <FILE>    Path of libsimplex.so (default: $SIMPLEX_LIB, then the installed app's)
   --theme light|dark   Colours (default: what was chosen last, else light)
-  --style normal|minimal|bubbles
+  --style normal|minimal
                        Interface style for this run (default: the setting, else normal)
   --keys standard|vim  Key mode for this run (default: the setting, else standard)
   --size <W>x<H>       Size of the window in logical pixels (default: 1100x720)
@@ -93,7 +93,7 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Args, String> {
             }
             "--style" => {
                 let word = value()?;
-                parsed.style = Some(sx_presentation::UiStyle::from_word(&word).ok_or_else(|| format!("--style takes normal, minimal or bubbles, not {word}"))?);
+                parsed.style = Some(sx_presentation::UiStyle::from_word(&word).ok_or_else(|| format!("--style takes normal or minimal, not {word}"))?);
             }
             "--keys" => {
                 let word = value()?;

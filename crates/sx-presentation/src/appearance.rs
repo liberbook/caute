@@ -21,24 +21,20 @@ pub enum UiStyle {
     Normal,
     /// One monospace grid, a prompt, a status line (the terminal design).
     Minimal,
-    /// Messages in bubbles.
-    Bubbles,
 }
 
 impl UiStyle {
-    pub const ALL: [Self; 3] = [Self::Normal, Self::Minimal, Self::Bubbles];
+    pub const ALL: [Self; 2] = [Self::Normal, Self::Minimal];
 
-    /// The stored style; without one, the old density setting decides
-    /// (`compact` was the flat lines `minimal` replaces, `comfortable` the
-    /// bubbles), and without either it is [`UiStyle::Normal`].
+    /// The stored style; a word that names none (`bubbles`, a style since
+    /// removed) is [`UiStyle::Normal`]. Without a stored word the old
+    /// density setting decides: `compact` was the flat lines `minimal`
+    /// replaces, anything else is [`UiStyle::Normal`].
     pub fn from_preferences(style: Option<&str>, density: Option<&str>) -> Self {
-        match style.and_then(Self::from_word) {
-            Some(style) => style,
-            None => match density {
-                Some("compact") => Self::Minimal,
-                Some("comfortable") => Self::Bubbles,
-                _ => Self::Normal,
-            },
+        match (style, density) {
+            (Some(word), _) => Self::from_word(word).unwrap_or_default(),
+            (None, Some("compact")) => Self::Minimal,
+            (None, _) => Self::Normal,
         }
     }
 
@@ -50,7 +46,6 @@ impl UiStyle {
         match self {
             Self::Normal => "normal",
             Self::Minimal => "minimal",
-            Self::Bubbles => "bubbles",
         }
     }
 
@@ -59,7 +54,6 @@ impl UiStyle {
         match self {
             Self::Normal => "Normal: avatars and flat messages",
             Self::Minimal => "Minimal: one monospace grid, like a terminal",
-            Self::Bubbles => "Bubbles: messages in bubbles",
         }
     }
 }
@@ -132,7 +126,9 @@ mod tests {
     fn the_old_density_is_a_hint_only_without_a_style() {
         assert_eq!(UiStyle::from_preferences(None, None), UiStyle::Normal);
         assert_eq!(UiStyle::from_preferences(None, Some("compact")), UiStyle::Minimal);
-        assert_eq!(UiStyle::from_preferences(None, Some("comfortable")), UiStyle::Bubbles);
+        assert_eq!(UiStyle::from_preferences(None, Some("comfortable")), UiStyle::Normal);
+        assert_eq!(UiStyle::from_preferences(Some("bubbles"), None), UiStyle::Normal, "a style since removed");
+        assert_eq!(UiStyle::from_preferences(Some("bubbles"), Some("compact")), UiStyle::Normal);
         assert_eq!(UiStyle::from_preferences(Some("normal"), Some("compact")), UiStyle::Normal);
         assert_eq!(UiStyle::from_preferences(Some("nonsense"), None), UiStyle::Normal);
         for style in UiStyle::ALL {

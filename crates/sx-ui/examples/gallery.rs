@@ -264,7 +264,7 @@ fn message_row(index: usize, shared: &Rc<Shared>) -> Box<dyn Widget<Msg>> {
     }
     content = content.child_aligned(CrossAlign::End, meta);
 
-    let fill = if sent { Paint::BubbleSent } else { Paint::BubbleReceived };
+    let fill = if sent { Paint::Selection } else { Paint::SurfaceHover };
     let bubble = Panel::new(content).padding((12.0, 8.0)).background(fill).radius(14.0).max_width(520.0);
     let bubble = Pressable::new(bubble).no_highlight().on_context(Msg::ContextMenu);
     Panel::new(bubble).align_x(if sent { Place::End } else { Place::Start }).padding((14.0, 3.0)).boxed()
@@ -460,10 +460,10 @@ fn gallery_page(shared: &Rc<Shared>) -> Box<dyn Widget<Msg>> {
         .child(
             Panel::new(RichText::plain("A received bubble").selectable())
                 .padding((12.0, 8.0))
-                .background(Paint::BubbleReceived)
+                .background(Paint::SurfaceHover)
                 .radius(14.0),
         )
-        .child(Panel::new(RichText::plain("A sent bubble")).padding((12.0, 8.0)).background(Paint::BubbleSent).radius(14.0))
+        .child(Panel::new(RichText::plain("A sent bubble")).padding((12.0, 8.0)).background(Paint::Selection).radius(14.0))
         .child(Panel::new(Label::new("Bordered panel")).padding((12.0, 8.0)).border(Paint::Border).radius(8.0))
         .child(Panel::new(Label::new("Centred").align(Align::Center)).width(120.0).padding((0.0, 8.0)).background(Paint::Surface).radius(8.0));
 

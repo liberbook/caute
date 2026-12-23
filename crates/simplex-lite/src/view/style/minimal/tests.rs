@@ -418,7 +418,7 @@ fn style_and_key_mode_switch_at_run_time_and_the_switch_is_clickable() {
     click_text(h, "std·vim");
     until(h, |h| h.shell.presenter().appearance().keys == KeyMode::Standard);
     assert!(find(h, "NORMAL").is_none() && find(h, "INSERT").is_none());
-    for style in [UiStyle::Normal, UiStyle::Bubbles, UiStyle::Minimal] {
+    for style in [UiStyle::Normal, UiStyle::Minimal] {
         intent(h, Intent::Appearance(AppearanceIntent::SetStyle(style)));
         assert_eq!(find(h, "[+ attach]").is_some(), style == UiStyle::Minimal, "{style:?}");
         assert_eq!(h.shell.presenter().conversation().map(|c| c.chat), Some(READING));

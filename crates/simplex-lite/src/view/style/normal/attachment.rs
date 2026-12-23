@@ -113,7 +113,7 @@ pub fn picture(message: &MessageRow, source: ImageSource) -> W {
             .no_highlight()
             .radius(radius(8.0))
             .on_click(move || Msg::ShowPicture(id))
-            .with_id(msg::bubble_picture(id))
+            .with_id(msg::message_picture(id))
             .boxed()
     } else {
         image.boxed()

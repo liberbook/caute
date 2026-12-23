@@ -623,7 +623,6 @@ impl Shell {
                 let value = format!("{width:.0}");
                 self.presenter.remember(PREF_DIVIDER, value);
             }
-            Msg::ToggleTheme => self.intent(Intent::Appearance(sx_presentation::AppearanceIntent::ToggleTheme)),
             // The window's own business; the shell is not asked.
             Msg::Window(_) => {}
         }
@@ -1308,6 +1307,12 @@ impl Shell {
         let mut used: std::collections::HashSet<&str> = chats.iter().filter_map(|row| row.image.as_deref()).collect();
         let head = self.drawn.conversation.as_ref().and_then(|drawn| drawn.head.2.as_deref());
         used.extend(head);
+        // The authors' pictures beside the messages.
+        let rows = self.shared.rows.borrow();
+        used.extend(rows.iter().filter_map(|row| match row {
+            Row::Message(message) => message.avatar.as_deref(),
+            _ => None,
+        }));
         for shown in &self.layers {
             if let Modal::Sheet(sheet) = &shown.modal {
                 used.extend(sheet.lines.iter().filter_map(|line| match line {

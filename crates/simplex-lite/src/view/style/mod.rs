@@ -28,11 +28,10 @@
 //! theme (corners, the grid, the palette), which is all the designs change
 //! about them.
 //!
-//! A fourth style: a module beside these with a type that implements
+//! A third style: a module beside these with a type that implements
 //! [`Style`], a variant of `UiStyle` (presentation layer: its word and
 //! label), and one arm in [`for_setting`].
 
-pub mod bubbles;
 pub mod minimal;
 pub mod normal;
 
@@ -138,7 +137,6 @@ pub trait Style {
 /// The style of the setting.
 pub fn for_setting(style: UiStyle) -> Rc<dyn Style> {
     match style {
-        UiStyle::Bubbles => Rc::new(bubbles::Bubbles),
         UiStyle::Normal => Rc::new(normal::Normal),
         UiStyle::Minimal => Rc::new(minimal::Minimal),
     }

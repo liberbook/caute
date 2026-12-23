@@ -35,7 +35,7 @@ pub struct CommandSpec {
 }
 
 impl CommandSpec {
-    /// How to write it: `/style normal|minimal|bubbles`, `/find <text>`.
+    /// How to write it: `/style normal|minimal`, `/find <text>`.
     pub fn usage(&self) -> String {
         match self.argument {
             Argument::None => format!("/{}", self.name),
@@ -64,7 +64,7 @@ pub const COMMANDS: &[CommandSpec] = &[
     spec("settings", Argument::None, "settings"),
     spec("timer", Argument::None, "disappearing-message timer"),
     spec("read", Argument::None, "mark this chat read"),
-    spec("style", Argument::Choice(&["normal", "minimal", "bubbles"]), "interface style"),
+    spec("style", Argument::Choice(&["normal", "minimal"]), "interface style"),
     spec("keys", Argument::Choice(&["standard", "vim"]), "key mode"),
     spec("theme", Argument::Choice(&["light", "dark"]), "colours"),
     spec("help", Argument::None, "keys and commands"),

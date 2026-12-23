@@ -42,7 +42,7 @@ impl Drop for Rig {
 fn rig(keys: KeyMode) -> Rig {
     let backend = FakeBackend::seeded();
     let app = App::new(backend.ports());
-    let options = Options { divider: 320.0, style: Some(UiStyle::Bubbles), keys: Some(keys), ..Options::default() };
+    let options = Options { divider: 320.0, style: Some(UiStyle::Normal), keys: Some(keys), ..Options::default() };
     let h = Headless::new(Arc::clone(&app), options, (1000, 700), Theme::light(), Rc::new(FixedFonts));
     let mut rig = Rig { backend, app, h };
     wait_until(&mut rig.h, |h| h.shell.presenter().screen() == Screen::Main);

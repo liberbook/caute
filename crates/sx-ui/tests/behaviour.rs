@@ -218,7 +218,7 @@ fn chat_window() -> Harness<Msg> {
         ])
         .selectable()
         .on_link(|_| Msg::Nothing);
-        Panel::new(Panel::new(text).padding(8.0).background(Paint::BubbleReceived).radius(10.0).max_width(300.0))
+        Panel::new(Panel::new(text).padding(8.0).background(Paint::SurfaceHover).radius(10.0).max_width(300.0))
             .padding(4.0)
             .boxed()
     })

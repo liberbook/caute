@@ -344,7 +344,7 @@ whose menu offers "Send again").
 In the window client, `crates/simplex-lite/src/view/style/` is the seam. `Style` (in
 `style/mod.rs`) is a Strategy and an Abstract Factory: one value builds the family of widgets
 of the main screen (panes, chat-list rows, conversation rows, header, bars, composer, status
-line). `bubbles`, `normal` and `minimal` implement it, each in its own module tree; nothing
+line). `normal` and `minimal` implement it, each in its own module tree; nothing
 outside asks which style is in use. `shell.rs` picks the implementation with
 `style::for_setting` and the theme with `Theme::of(style.look(), dark)`; on a change it
 rebuilds the screen and puts the conversation's top row back. The module doc of
@@ -356,7 +356,7 @@ style through the theme: `Theme::corners` scales every radius (0 in the terminal
 font is centred in its cells), and the palette.
 
 The `Style` trait passes the chat list's filters both ways (`chips`: the labelled chips the
-normal and bubbles styles draw, and the short `words` the minimal style draws) and asks the
+normal style draws, and the short `words` the minimal style draws) and asks the
 style for the send button's words (`send_label`, by default the composer's action; the
 minimal style returns `ActionWords::submit`). The minimal style's `grid.rs` lays a line out in
 whole cells; its optional columns have tiers (`optional_at`), so the status line drops the
@@ -390,6 +390,6 @@ The status-line clock is the one timer of an idle window: `presenter/status_cloc
 when the next minute starts; the shell asks `sx-ui` for a timer then (`Ui::request_timer`,
 `Ticker`) and on the tick repaints only the status line, so an idle window wakes once a minute.
 
-A fourth style touches: a new module under `view/style/`, a `UiStyle` variant (with its word
+A third style touches: a new module under `view/style/`, a `UiStyle` variant (with its word
 and label), one arm in `for_setting`, and, if it wants its own palette, a `Look` in
 `sx-draw/src/theme.rs`.

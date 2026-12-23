@@ -40,7 +40,8 @@ impl Color {
 /// palette ([`Theme::of`]); widgets read the palette, never the family.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum Look {
-    /// Rounded panels and bubbles, the sans-serif face.
+    /// Rounded panels, the sans-serif face: the toolkit's own look (the
+    /// tray menu, the examples).
     #[default]
     Classic,
     /// A soft terminal: flat, the sans-serif face, small radii, a band
@@ -75,8 +76,6 @@ pub struct Theme {
     /// Text and icons on top of `accent`.
     pub on_accent: Color,
     pub link: Color,
-    pub bubble_sent: Color,
-    pub bubble_received: Color,
     /// Background of selected text and of the selected row in a list.
     pub selection: Color,
     pub border: Color,
@@ -113,13 +112,11 @@ impl Theme {
             surface: Color::hex(0xF4F5F7),
             surface_hover: Color::hex(0xE6E9EE),
             text: Color::hex(0x1B1D21),
-            // 4.5:1 or more (WCAG AA, small text) on the background, surfaces and both bubbles.
+            // 4.5:1 or more (WCAG AA, small text) on the background, and the surfaces.
             muted: Color::hex(0x5F6672),
             accent: Color::hex(0x0A6CFF),
             on_accent: Color::hex(0xFFFFFF),
             link: Color::hex(0x0B5ED7),
-            bubble_sent: Color::hex(0xD9ECFF),
-            bubble_received: Color::hex(0xEEF0F3),
             selection: Color::hex(0xB5D2FB),
             border: Color::hex(0xD5D9DF),
             danger: Color::hex(0xD23B3B),
@@ -152,13 +149,11 @@ impl Theme {
             surface: Color::hex(0x1F2227),
             surface_hover: Color::hex(0x2B2F36),
             text: Color::hex(0xE3E5E8),
-            // 4.5:1 or more (WCAG AA, small text) on the background, surfaces and both bubbles.
+            // 4.5:1 or more (WCAG AA, small text) on the background, and the surfaces.
             muted: Color::hex(0xA0A7B2),
             accent: Color::hex(0x3D8BFF),
             on_accent: Color::hex(0xFFFFFF),
             link: Color::hex(0x7FB4F8),
-            bubble_sent: Color::hex(0x1E3A5F),
-            bubble_received: Color::hex(0x282C33),
             selection: Color::hex(0x2F4F7C),
             border: Color::hex(0x353A42),
             danger: Color::hex(0xEF6464),
@@ -208,8 +203,6 @@ impl Theme {
             accent: p.accent,
             on_accent: p.background,
             link: p.people[0],
-            bubble_sent: p.band,
-            bubble_received: p.band,
             selection: p.background.mix(p.accent, if p.dark { 70 } else { 60 }),
             border: p.rule,
             danger: p.warn.unwrap_or(p.people[3]),
@@ -376,7 +369,7 @@ mod tests {
         assert_eq!(theme.text_px(), 28.0);
         // Text must contrast with every surface it is drawn on.
         for theme in [Theme::light(), Theme::dark()] {
-            for surface in [theme.background, theme.surface, theme.bubble_sent, theme.bubble_received] {
+            for surface in [theme.background, theme.surface, theme.surface_hover] {
                 let contrast = i32::from(theme.text.luma()) - i32::from(surface.luma());
                 assert!(contrast.abs() > 120, "{theme:?}");
             }
@@ -401,8 +394,8 @@ mod tests {
     fn muted_text_passes_wcag_aa_where_it_is_drawn() {
         for theme in [Theme::light(), Theme::dark()] {
             let on = [
-                ("sent bubble", theme.bubble_sent),
-                ("received bubble", theme.bubble_received),
+                ("surface", theme.surface),
+                ("raised surface", theme.surface_hover),
                 ("background", theme.background),
             ];
             for (name, fill) in on {
