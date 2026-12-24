@@ -25,6 +25,7 @@ mod messages;
 mod chat_details;
 mod settings;
 mod people;
+mod scripts;
 mod sheets;
 mod spelling;
 pub(crate) mod status_clock;
@@ -65,6 +66,8 @@ impl std::fmt::Debug for SheetUpdate {
 pub(crate) enum Reply {
     /// The spelling desk answered.
     Spelling(sx_application::spelling::Answer),
+    /// A script ended.
+    Script { run: u64, result: std::result::Result<String, sx_application::scripts::ScriptFailure> },
     /// Data for the sheets of the settings and of the newer screens.
     Update(SheetUpdate),
     /// A chat was made from a link; show who it leads to.
@@ -240,6 +243,9 @@ pub struct StatusView {
     pub unread: u32,
     /// The latest message for the user: an error or a confirmation.
     pub notice: Option<String>,
+    /// Something the user started that is not done yet, and how to stop it.
+    /// It takes the notice's place while it lasts.
+    pub running: Option<String>,
 }
 
 /// The preference behind "When the window is closed": `tray`, `quit`, or
@@ -352,6 +358,10 @@ pub struct Presenter {
     pub(crate) appearance: Option<Appearance>,
     /// The front end marks misspelled words; `None`: it does not.
     pub(crate) spelling: Option<spelling::Spelling>,
+    pub(crate) scripts: scripts::Scripts,
+    /// Changes made here that the front end's own text widget has yet to
+    /// make; `None`: it has no such widget.
+    pub(crate) corrections: Option<Vec<TextEdit>>,
     /// A vim key sequence begun (see [`crate::keymode`]).
     pub(crate) pending_keys: Pending,
     /// A chat being opened and how many unread messages it had, to put the
@@ -415,6 +425,8 @@ impl Presenter {
             close_answer: None,
             appearance: None,
             spelling: None,
+            scripts: scripts::Scripts::default(),
+            corrections: None,
             pending_keys: Pending::None,
             opening: None,
         }
@@ -460,7 +472,8 @@ impl Presenter {
         self.appearance.unwrap_or_default()
     }
 
-    /// A key press, for the key mode: in vim mode the keys of NORMAL (and
+    /// A key press, before the front end's own key map: Esc stops a running
+    /// script, and then for the key mode: in vim mode the keys of NORMAL (and
     /// Esc in INSERT) are used here and true is returned; otherwise, and for
     /// every key vim does not name, false: the front end's standard key map
     /// decides. See [`crate::keymode`].
@@ -469,6 +482,12 @@ impl Presenter {
             if self.spelling_key(ch) {
                 return true;
             }
+        }
+        // Whatever has the keys, Esc first stops a script that is running.
+        let escape = press == KeyPress::key(keymode::Key::Escape);
+        if escape && self.modals.is_empty() && self.cancel_script() {
+            self.pending_keys = Pending::None;
+            return true;
         }
         if self.appearance().keys != KeyMode::Vim {
             return false;
@@ -642,6 +661,7 @@ impl Presenter {
         for reply in replies {
             match reply {
                 Reply::Spelling(answer) => dirty |= self.spelling_answer(answer),
+                Reply::Script { run, result } => dirty |= self.script_ended(run, result),
                 reply => {
                     dirty = true;
                     self.apply(reply);
@@ -842,6 +862,7 @@ impl Presenter {
             network: self.state.network,
             unread: self.state.unread_total(),
             notice: self.notice.clone(),
+            running: self.running_script(),
         }
     }
 

@@ -231,7 +231,7 @@ impl Presenter {
             self.close_layers();
             return;
         }
-        self.composer.clear_drafts();
+        self.forget_unsent();
         self.ask(move |app, inbox| {
             app.switch_profile().execute(target, None)?;
             inbox.post(Reply::CloseLayers);
@@ -254,7 +254,7 @@ impl Presenter {
     /// Opens the hidden profile this password belongs to, if any.
     pub(crate) fn open_hidden_profile(&mut self, password: String) {
         let hidden: Vec<ProfileId> = self.state.profiles.iter().filter(|p| p.hidden && !p.active).map(|p| p.id).collect();
-        self.composer.clear_drafts();
+        self.forget_unsent();
         self.ask(move |app, inbox| {
             for candidate in hidden {
                 match app.switch_profile().execute(candidate, Some(&password)) {
@@ -423,7 +423,7 @@ impl Presenter {
             return;
         };
         if found.active {
-            self.composer.clear_drafts();
+            self.forget_unsent();
         }
         self.ask(move |app, inbox| {
             app.delete_profile().execute(target, password.as_deref(), how)?;

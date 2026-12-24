@@ -211,11 +211,11 @@ fn a_suggestion_is_picked_with_the_mouse_and_can_be_undone() {
 }
 
 #[test]
-fn a_right_click_beside_a_mark_opens_nothing() {
+fn a_right_click_beside_a_mark_is_about_the_message() {
     everywhere(|rig| {
         rig.write("hello wrold ");
         rig.right_click("hello");
-        assert!(rig.labels().is_empty());
+        assert_eq!(rig.labels()[0], "Run a script…");
     });
 }
 

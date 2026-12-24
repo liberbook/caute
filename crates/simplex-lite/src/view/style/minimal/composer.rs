@@ -121,6 +121,7 @@ pub fn area(view: &ComposerView, prompt: &Prompt) -> W {
         .on_change(|_| Msg::Text(FieldId::Composer))
         .on_caret(|| Msg::Text(FieldId::Composer))
         .on_mark(Msg::MarkMenu)
+        .on_menu(|| Msg::ComposerMenu)
         .with_id(COMPOSER);
     let send = Button::new(prompt.words.submit(view.action)).flat().ink(Paint::Accent).on_click(|| Msg::Send).with_id(SEND);
     let tail = Grid::new()

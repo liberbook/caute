@@ -10,6 +10,7 @@ use std::time::{Duration, Instant};
 use crossterm::event::{self, Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
 use sx_application::App;
 use sx_presentation::conversation::Row;
+use sx_presentation::keymode::{Key, KeyPress};
 use sx_presentation::{ClockInfo, Context, Focus, Intent, MessageAction, Presenter, TextEdit};
 
 use crate::keys::{map_key, KeyAction};
@@ -142,6 +143,8 @@ pub fn run(app: &Arc<App>, offset_minutes: i32, mouse: bool, screen: &dyn Fn() -
                 UiEvent::Input(Event::Resize(..)) => redraw = true,
                 UiEvent::Input(Event::FocusGained) => presenter.set_attended(true),
                 UiEvent::Input(Event::FocusLost) => presenter.set_attended(false),
+                // Esc stops a running script before it means anything else.
+                UiEvent::Input(Event::Key(key)) if is_escape(&key) && presenter.press(KeyPress::key(Key::Escape)) => redraw = true,
                 UiEvent::Input(Event::Key(key)) => match map_key(key, presenter.context()) {
                     KeyAction::Nothing => {}
                     KeyAction::Redraw => {
@@ -167,6 +170,10 @@ pub fn run(app: &Arc<App>, offset_minutes: i32, mouse: bool, screen: &dyn Fn() -
         }
     }
     Ok(())
+}
+
+fn is_escape(key: &KeyEvent) -> bool {
+    key.code == KeyCode::Esc && key.kind != KeyEventKind::Release
 }
 
 /// The conversation is on screen with no message selected: the page keys

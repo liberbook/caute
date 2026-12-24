@@ -352,6 +352,8 @@ pub enum SheetKind {
     Console { output: Vec<String>, recording: bool },
     /// Spell checking: `overview` is `None` until it was found out.
     Spelling { on: bool, overview: Option<sx_application::spelling::Overview> },
+    /// The scripts folder: what it is for and what is wrong in it.
+    Scripts { listing: sx_application::ports::ScriptListing },
     /// The reports of a group, oldest first: for a moderator what members
     /// reported, for another member their own reports. An archived report
     /// has its `deletion` set.

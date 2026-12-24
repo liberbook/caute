@@ -61,6 +61,8 @@ pub enum Msg {
     /// A right click on a marked word of the message being written, at this
     /// byte of its text.
     MarkMenu(usize),
+    /// A right click elsewhere in the message being written.
+    ComposerMenu,
     /// The pointer went down in a field: it gets the focus.
     FieldPressed(FieldId),
     /// The conversation was scrolled: the first row in view, the row after

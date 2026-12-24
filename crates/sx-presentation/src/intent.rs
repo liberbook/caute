@@ -115,6 +115,25 @@ pub enum SpellingIntent {
     SetLanguage { tag: String, on: bool },
 }
 
+/// Something about the user's own scripts for the message being written.
+/// These come from the user's hands only, never from a message.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ScriptIntent {
+    /// The list of scripts, or the folder's page when there is none.
+    ShowList,
+    /// Runs a file of the scripts folder on the selected text, or on all of
+    /// it; `name` is what the list called it.
+    Run { file: std::ffi::OsString, name: String },
+    /// The result that could not be put in goes in now.
+    TakeResult,
+    /// Takes back what the last script changed.
+    Undo,
+    /// The page about the scripts folder.
+    ShowFolder,
+    /// Shows the folder in the file manager, making it when it is missing.
+    OpenFolder,
+}
+
 /// Something asked for in the settings. One variant of [`Intent`] carries
 /// them all, so the settings can grow without crowding the main list.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -508,6 +527,10 @@ pub enum Intent {
     Appearance(AppearanceIntent),
     /// Spell checking of the message being written, and its settings.
     Spelling(SpellingIntent),
+    /// The user's own scripts for the message being written.
+    Scripts(ScriptIntent),
+    /// The menu of the message field.
+    ShowComposerMenu,
     /// Starts the chat again from the "stopped" screen.
     StartChat,
 

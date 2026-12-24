@@ -2,7 +2,7 @@
 //! ([`Context`]); this table turns a key press there into an intent.
 
 use crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
-use sx_presentation::{Context, Focus, Intent, MessageAction, TextEdit};
+use sx_presentation::{Context, Focus, Intent, MessageAction, ScriptIntent, TextEdit};
 
 /// What a key press asks for.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -41,6 +41,10 @@ fn global(key: KeyEvent, context: Context) -> Option<KeyAction> {
         KeyCode::Char('l') if ctrl => KeyAction::Redraw,
         KeyCode::F(1) if main => Do(Intent::ShowHelp),
         KeyCode::F(10) if main => Do(Intent::ShowMainMenu),
+        // The user's own scripts, for the message being written.
+        KeyCode::F(9) if matches!(context, Context::ChatList | Context::Conversation | Context::Composer) => {
+            Do(Intent::Scripts(ScriptIntent::ShowList))
+        }
         KeyCode::F(2) if main && context != Context::Stopped => Do(Intent::ShowSettings),
         KeyCode::Char('n') if ctrl && main => Do(Intent::ShowNewChat),
         KeyCode::Char('p') if ctrl && main => Do(Intent::ShowProfiles),
@@ -284,6 +288,7 @@ pub const HELP: &[(&str, &[(&str, &str)])] = &[
             ("@name  Tab", "mention a group member"),
             ("Ctrl+O  Ctrl+X", "attach a file (file browser) / remove the attachment"),
             ("Ctrl+T", "disappearing-message timer"),
+            ("F9", "run one of your scripts on the message; Esc stops it, F9 again can undo it"),
             ("Ctrl+A Ctrl+E", "start / end of line"),
             ("Ctrl+W  Ctrl+U", "delete word / delete to line start"),
             ("Ctrl+← Ctrl+→", "previous / next word"),
@@ -353,6 +358,17 @@ mod tests {
         assert_eq!(map_key(plain(KeyCode::Char('?')), Context::ListSearch), edit(TextEdit::Insert("?".into())));
         assert_eq!(map_key(plain(KeyCode::Char('?')), Context::ChatList), Do(Intent::ShowHelp));
         assert_eq!(map_key(plain(KeyCode::Char('q')), Context::Unlock), edit(TextEdit::Insert("q".into())));
+    }
+
+    #[test]
+    fn f9_lists_the_scripts_where_a_message_can_be_written() {
+        let list = Do(Intent::Scripts(ScriptIntent::ShowList));
+        for context in [Context::Composer, Context::Conversation, Context::ChatList] {
+            assert_eq!(map_key(plain(KeyCode::F(9)), context), list);
+        }
+        for context in [Context::Unlock, Context::Menu, Context::Sheet] {
+            assert_ne!(map_key(plain(KeyCode::F(9)), context), list);
+        }
     }
 
     #[test]

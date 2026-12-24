@@ -31,6 +31,8 @@ mod tests;
 mod tests_keys;
 #[cfg(test)]
 mod tests_spelling;
+#[cfg(test)]
+mod tests_scripts;
 mod text_sync;
 mod view;
 mod widgets;

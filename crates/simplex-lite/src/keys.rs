@@ -10,7 +10,7 @@
 //! belong to the text under the caret, PageUp/PageDown scroll the open
 //! conversation wherever the focus is.
 
-use sx_presentation::{Context, Focus, Intent, MessageAction, SpellingIntent, TextEdit};
+use sx_presentation::{Context, Focus, Intent, MessageAction, ScriptIntent, SpellingIntent, TextEdit};
 use sx_ui::{Key, KeyEvent};
 
 /// Something only this front end does: it moves pixels, not state.
@@ -98,6 +98,8 @@ fn global(key: &KeyEvent, context: Context, hints: Hints) -> Option<KeyAction> {
         Key::F(7) if panes && hints.conversation => {
             Do(Intent::Spelling(if mods.shift { SpellingIntent::SuggestPrevious } else { SpellingIntent::SuggestNext }))
         }
+        // The user's own scripts, for the message being written.
+        Key::F(9) if panes => Do(Intent::Scripts(ScriptIntent::ShowList)),
         Key::Char('n') if ctrl && main => Do(Intent::ShowNewChat),
         Key::Char('p') if ctrl && main => Do(Intent::ShowProfiles),
         Key::Char('f') if ctrl && main => Do(Intent::StartChatSearch),
@@ -325,7 +327,7 @@ pub const HELP: &[(&str, &[(&str, &str)])] = &[
         "Mouse",
         &[
             ("Click", "open a chat, follow a link, press a button"),
-            ("Right click", "menu of the chat, message or misspelled word"),
+            ("Right click", "menu of the chat, message, misspelled word or message field"),
             ("Drag  double click", "select text of a message; Ctrl+C copies it"),
             ("Wheel", "scroll; older messages load near the top"),
             ("Drop a file", "attach it to the message being written"),
@@ -370,6 +372,7 @@ pub const HELP: &[(&str, &[(&str, &str)])] = &[
             ("Ctrl+R", "reply to the selected message"),
             ("Ctrl+T", "disappearing-message timer"),
             ("F7  Shift+F7", "suggestions for the next / previous misspelled word"),
+            ("F9", "run one of your scripts on the selected text, or on all of it; Esc stops it"),
             ("Ctrl+C  Ctrl+X  Ctrl+V  Ctrl+A  Ctrl+Z", "copy, cut, paste, select all, undo"),
         ],
     ),

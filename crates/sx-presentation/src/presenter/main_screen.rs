@@ -4,7 +4,7 @@
 
 use super::{Presenter, Reply};
 use crate::conversation::ChatSearch;
-use crate::intent::{Focus, Intent};
+use crate::intent::{Focus, Intent, ScriptIntent};
 use crate::modal::{Confirm, Menu, MenuItem, Modal, Sheet, SheetKind};
 use sx_domain::Role;
 use crate::text::{TextEdit, TextInput};
@@ -511,6 +511,8 @@ impl Presenter {
             Intent::Settings(intent) => self.settings(intent),
             Intent::Appearance(intent) => self.appearance_intent(intent),
             Intent::Spelling(intent) => self.spelling_intent(intent),
+            Intent::Scripts(intent) => self.script_intent(intent),
+            Intent::ShowComposerMenu => self.show_composer_menu(),
             Intent::StartChat => self.start_chat(),
             Intent::LoadNewer => self.load_newer(),
             Intent::ShowReports(group) => self.show_reports(group),
@@ -536,6 +538,7 @@ impl Presenter {
         if self.state.open.is_some() {
             items.push(MenuItem::new("Chat info", Intent::ShowChatInfo(None)));
             items.push(MenuItem::new("Search in this chat", Intent::StartChatSearch));
+            items.push(MenuItem::new("Run a script on the message…", Intent::Scripts(ScriptIntent::ShowList)).hint("F9"));
         }
         items.extend([
             MenuItem::new("Profiles…", Intent::ShowProfiles),

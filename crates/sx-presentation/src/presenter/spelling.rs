@@ -24,9 +24,6 @@ use crate::text::TextEdit;
 pub(crate) struct Spelling {
     /// `None` while checking is switched off: nothing is loaded then.
     checker: Option<SpellingVm>,
-    /// Corrections made here that the front end's own text widget has yet
-    /// to make.
-    corrections: Vec<TextEdit>,
     /// Languages switched on or off by hand.
     choices: LanguageChoices,
 }
@@ -37,10 +34,11 @@ impl Presenter {
     /// [`Presenter::take_corrections`]. The settings then offer it. Nothing
     /// is loaded before something is written.
     pub fn offer_spelling(&mut self) {
+        self.offer_corrections();
         let preference = |key: &str| self.app.queries().preference(key);
         let on = preference(PREF_SPELLING).as_deref() != Some("off");
         let choices = LanguageChoices::parse(&preference(PREF_SPELLING_LANGUAGES).unwrap_or_default());
-        self.spelling = Some(Spelling { checker: on.then(|| self.new_checker(choices.clone())), corrections: Vec::new(), choices });
+        self.spelling = Some(Spelling { checker: on.then(|| self.new_checker(choices.clone())), choices });
         self.refresh_sheets();
     }
 
@@ -72,12 +70,6 @@ impl Presenter {
     /// The mark being dealt with: its menu is open, or a key went to it.
     pub fn current_mark(&self) -> Option<Range<usize>> {
         self.spelling.as_ref()?.checker.as_ref()?.current().cloned()
-    }
-
-    /// Corrections of the composer's text made since the last call, for a
-    /// text widget that keeps its own undo history: each is one edit.
-    pub fn take_corrections(&mut self) -> Vec<TextEdit> {
-        self.spelling.as_mut().map(|spelling| std::mem::take(&mut spelling.corrections)).unwrap_or_default()
     }
 
     /// Tells the checker the text as it is now. Costs a comparison when
@@ -265,8 +257,8 @@ impl Presenter {
         let edit = TextEdit::Replace { start: at.start, end: at.end, text: with.to_owned() };
         self.composer.edit(&edit);
         self.composer.edit(&TextEdit::SetCursor(cursor));
-        if let Some(spelling) = &mut self.spelling {
-            spelling.corrections.push(edit);
+        if let Some(corrections) = &mut self.corrections {
+            corrections.push(edit);
         }
     }
 

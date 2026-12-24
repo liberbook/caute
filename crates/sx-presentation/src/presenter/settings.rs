@@ -475,7 +475,7 @@ impl Presenter {
             }
             S::Import(path) => {
                 self.close_layers();
-                self.composer.clear_drafts();
+                self.forget_unsent();
                 let app = Arc::clone(&self.app);
                 self.ask(move |_, inbox| {
                     let problems = app.import_archive().execute(&PathBuf::from(&path))?;
@@ -515,7 +515,7 @@ impl Presenter {
             )),
             S::DeleteAllData => {
                 self.close_layers();
-                self.composer.clear_drafts();
+                self.forget_unsent();
                 let app = Arc::clone(&self.app);
                 self.ask(move |_, inbox| {
                     app.delete_all_data().execute()?;

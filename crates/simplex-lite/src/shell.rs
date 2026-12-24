@@ -326,6 +326,7 @@ impl Shell {
         if !matches!(message, Msg::Pick(_)) {
             self.heal(ui);
         }
+        self.push_selection(ui);
         self.on_message(message, ui);
         self.settle(ui);
     }
@@ -358,6 +359,7 @@ impl Shell {
             self.settle(ui);
             return true;
         }
+        self.push_selection(ui);
         // The key mode first: in vim mode NORMAL keys are its.
         if self.presenter.press(crate::keys::neutral(key)) {
             self.menu_at = None;
@@ -573,6 +575,7 @@ impl Shell {
             Msg::ClosePicture => self.close_picture(ui),
             Msg::Text(field) => self.push_text(field, ui),
             Msg::MarkMenu(at) => self.intent(Intent::Spelling(SpellingIntent::SuggestAt(at))),
+            Msg::ComposerMenu => self.intent(Intent::ShowComposerMenu),
             Msg::FieldPressed(field) => {
                 self.enter_field(field);
             }
@@ -663,6 +666,12 @@ impl Shell {
                 set_slot(ui, msg::PICTURE, view::picture::picture_view(ImageSource::from_bytes(bytes)));
             }
         }
+    }
+
+    /// What the status line says in the place of its hints.
+    #[cfg(test)]
+    pub fn notice_shown(&self) -> Option<&str> {
+        self.drawn.status.as_ref()?.line.notice.as_deref()
     }
 
     /// Whether the whole picture of a message is over the window.
@@ -803,6 +812,12 @@ impl Shell {
         }
     }
 
+    /// What is selected in the composer, for a command that works on it.
+    fn push_selection(&mut self, ui: &mut Ui<Msg>) {
+        let selection = ui.read::<Field, _>(msg::COMPOSER, |widget| widget.buffer().selection());
+        self.presenter.set_selection(selection.unwrap_or_default());
+    }
+
     /// The presenter's field holds `text`: the widget follows when it differs.
     fn pull_text(&mut self, field: FieldId, text: &str, ui: &mut Ui<Msg>) {
         let known = self.fields.entry(field).or_default();
@@ -812,13 +827,23 @@ impl Shell {
         }
     }
 
-    /// Corrections the presenter made (a suggestion was picked) become
+    /// Changes the presenter made (a suggestion was picked, a script ran) become
     /// edits of the widget, so they can be undone and the caret stays.
     fn pull_corrections(&mut self, ui: &mut Ui<Msg>) {
         for edit in self.presenter.take_corrections() {
-            let TextEdit::Replace { start, end, text } = &edit else { continue };
             let Some(known) = self.fields.get_mut(&FieldId::Composer) else { continue };
-            let done = ui.with::<Field, _>(msg::COMPOSER, |widget| widget.text() == known.text() && widget.replace_range(*start..*end, text));
+            let done = ui.with::<Field, _>(msg::COMPOSER, |widget| {
+                widget.text() == known.text()
+                    && match &edit {
+                        TextEdit::Replace { start, end, text } => widget.replace_range(*start..*end, text),
+                        // The caret goes there and nothing stays selected.
+                        TextEdit::SetCursor(at) => {
+                            widget.set_caret(*at);
+                            true
+                        }
+                        _ => false,
+                    }
+            });
             if done == Some(true) {
                 known.apply(&edit);
             }
@@ -988,7 +1013,9 @@ impl Shell {
     /// while nothing else happens.
     fn reconcile_status(&mut self, ui: &mut Ui<Msg>) {
         let mut line = self.presenter.status_line();
-        let view = self.notice_kept(self.presenter.status());
+        let mut view = self.notice_kept(self.presenter.status());
+        // Not held on screen like a notice: it is gone when it is done.
+        view.notice = view.running.take().or(view.notice);
         line.notice.clone_from(&view.notice);
         let status = Status { view, line, dark: self.presenter.appearance().dark };
         if self.drawn.status.as_ref() != Some(&status) {
@@ -1286,6 +1313,10 @@ impl Shell {
             };
             set_slot(ui, msg::COMPOSER_SLOT, content);
             if let (Some(buffer), None) = (buffer, &closed) {
+                // Its caret is known, too: put there anew, it would drop the selection.
+                if let Some(known) = self.fields.get_mut(&FieldId::Composer) {
+                    known.set_cursor(buffer.cursor());
+                }
                 ui.with::<Field, _>(msg::COMPOSER, |field| field.set_buffer(buffer));
             }
             self.drawn.focus = None;

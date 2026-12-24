@@ -36,6 +36,10 @@ pub(crate) fn lines(sheet: &Sheet, state: &AppState, clock: &ClockInfo) -> Optio
             lines = crate::spelling::settings_lines(*on, overview.as_ref());
             "Spelling".to_owned()
         }
+        SheetKind::Scripts { listing } => {
+            lines = crate::scripts::folder_lines(listing);
+            "Scripts".to_owned()
+        }
         SheetKind::ContactPreferences { contact, preferences, lifetime } => {
             let chat = ChatRef::Direct(*contact);
             match preferences {

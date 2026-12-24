@@ -282,7 +282,7 @@ impl Presenter {
                     return self.reject(form, "A profile needs a name.");
                 }
                 let full_name = form.value(1);
-                self.composer.clear_drafts();
+                self.forget_unsent();
                 self.ask(move |app, inbox| {
                     app.create_profile().execute(&first, &full_name)?;
                     inbox.post(Reply::CloseLayers);

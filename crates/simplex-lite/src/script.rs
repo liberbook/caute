@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 use sx_presentation::conversation::Row;
 use sx_presentation::modal::{Modal, SheetKind, SheetLine};
 use sx_domain::ChatRef;
-use sx_presentation::{Focus, Intent, MessageAction, Presenter, Screen, SettingsIntent, SettingsPage, SpellingIntent, UnlockStage};
+use sx_presentation::{Focus, Intent, MessageAction, Presenter, Screen, ScriptIntent, SettingsIntent, SettingsPage, SpellingIntent, UnlockStage};
 
 /// One scripted step.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -55,7 +55,7 @@ pub const SHOWABLE: &[&str] = &[
     "new-chat", "connect", "address", "new-group", "chat-info", "chat-menu", "message-menu", "message-info", "forward",
     "react", "reply", "select", "receive", "search", "attach", "timer", "settings", "profiles", "tags", "menu", "help",
     "chat-list", "quit", "reports", "network", "servers", "database", "delete-database", "delete-profile", "privacy",
-    "picture", "link", "current", "normal-mode", "spelling", "suggestions",
+    "picture", "link", "current", "normal-mode", "spelling", "suggestions", "scripts", "scripts-folder",
 ];
 
 /// Where the script's complaints go: the terminal the program was started
@@ -368,6 +368,8 @@ fn show(presenter: &mut Presenter, what: &str) -> Result<(), String> {
         "privacy" => Intent::Settings(SettingsIntent::Show(SettingsPage::Privacy)),
         "spelling" => Intent::Spelling(SpellingIntent::ShowPage),
         "suggestions" => Intent::Spelling(SpellingIntent::SuggestNext),
+        "scripts" => Intent::Scripts(ScriptIntent::ShowList),
+        "scripts-folder" => Intent::Scripts(ScriptIntent::ShowFolder),
         "link" => link_in_open_chat(presenter)?,
         "delete-database" => Intent::Settings(SettingsIntent::ConfirmDeleteAllData),
         "reports" => match presenter.conversation().map(|view| view.chat) {

@@ -251,7 +251,7 @@ fn status_line(buf: &mut Buffer, area: Rect, ui: &Presenter) {
     }
     let used: usize = segs.iter().map(|(text, _)| width(text)).sum();
     let room = (area.width as usize).saturating_sub(used + 1);
-    match status.notice {
+    match status.running.or(status.notice) {
         Some(notice) => {
             // An error of the core may come on several lines; the bar has one.
             let notice = notice.split_whitespace().collect::<Vec<_>>().join(" ");

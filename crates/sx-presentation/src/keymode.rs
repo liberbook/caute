@@ -16,7 +16,7 @@
 //! feed them. Must not know about widgets, terminals or pixels.
 
 use crate::appearance::KeyMode;
-use crate::intent::{Focus, Intent, MessageAction, SpellingIntent};
+use crate::intent::{Focus, Intent, MessageAction, ScriptIntent, SpellingIntent};
 use crate::text::TextEdit;
 
 /// A key as the machine needs to know it.
@@ -168,6 +168,9 @@ pub const NORMAL_KEYS: &[Binding] = &[
     bind('n', "n", "new chat", Act::Intents(&[Intent::ShowNewChat]), false),
     bind('a', "a", "attach file", Act::Intents(&[Intent::ShowAttach]), true),
     bind(':', ":", "command", Act::Commands, false),
+    // As vim filters text through a program. It works on the message being
+    // written, and the keys stay in NORMAL.
+    bind('!', "!", "run a script", Act::Intents(&[Intent::Scripts(ScriptIntent::ShowList)]), true),
     sequence("1…9 ↵", "chat by number"),
     // The spelling of the message being written, with vim's own keys. The
     // keys stay in NORMAL; only the composer's caret moves.

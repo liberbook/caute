@@ -7,7 +7,7 @@ use ratatui::Terminal;
 use sx_application::testing::{ids, FakeBackend};
 use sx_application::App;
 use sx_presentation::files::{FolderEntry, Folders};
-use sx_presentation::{ClockInfo, Focus, Intent, MessageAction, Presenter, SettingsIntent, SettingsPage, TextEdit};
+use sx_presentation::{ClockInfo, Focus, Intent, MessageAction, Presenter, ScriptIntent, SettingsIntent, SettingsPage, TextEdit};
 
 use super::{draw, Hit, ViewState};
 use crate::wrap::width;
@@ -539,6 +539,43 @@ fn a_long_paste_stays_inside_the_composer() {
     let text = rig.ui.composer().unwrap().text;
     assert!(text.ends_with("and 🇩🇪, ana tabhere.\n"), "{:?}", &text[text.len() - 40..]);
     assert_eq!(text.matches('\n').count(), 300, "what was pasted is kept as it was");
+}
+
+#[test]
+fn scripts_are_listed_run_and_taken_back() {
+    let mut rig = rig_with(FakeBackend::seeded().with_text_script("upper", str::to_uppercase));
+    rig.act(Intent::OpenChat(ids::BOB));
+    rig.act(Intent::Focus(Focus::Composer));
+    rig.type_text("see you");
+    rig.act(Intent::Scripts(ScriptIntent::ShowList));
+    assert!(rig.text(110, 32).contains("Run a script"));
+    rig.backend.hold_scripts();
+    rig.act(Intent::Pick(0));
+    for (columns, rows) in [(110, 32), (60, 16)] {
+        assert!(rig.text(columns, rows).contains("running “upper”"), "at {columns}x{rows}");
+    }
+    rig.backend.release_scripts();
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
+    while rig.ui.status().running.is_some() {
+        assert!(std::time::Instant::now() < deadline);
+        std::thread::sleep(std::time::Duration::from_millis(1));
+        rig.ui.sync();
+    }
+    assert!(rig.text(110, 32).contains("SEE YOU"));
+    rig.act(Intent::Scripts(ScriptIntent::ShowList));
+    assert!(rig.text(110, 32).contains("Undo “upper”"));
+    rig.act(Intent::Pick(0));
+    assert!(rig.text(110, 32).contains("see you"));
+}
+
+#[test]
+fn a_folder_without_scripts_is_explained_line_by_line() {
+    let mut rig = rig();
+    rig.act(Intent::OpenChat(ids::BOB));
+    rig.act(Intent::Scripts(ScriptIntent::ShowList));
+    let screen = rig.screen(110, 40);
+    let at = screen.iter().position(|line| line.contains("#!/bin/sh")).expect("the example");
+    assert!(screen[at + 1].contains("tr a-z A-Z"), "on a line of its own: {:?}", screen[at + 1]);
 }
 
 #[test]
