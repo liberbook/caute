@@ -631,8 +631,10 @@ impl<M> TextInput<M> {
         }
     }
 
+    /// The face the text is measured and painted in: on a character grid
+    /// the monospace one, or the letters would not fill their cells.
     fn style(theme: &Theme) -> TextStyle {
-        TextStyle::new(theme.text_px())
+        TextStyle { mono: theme.grid, ..TextStyle::new(theme.text_px()) }
     }
 
     fn inner(&self, theme: &Theme) -> Rect {
@@ -1120,6 +1122,13 @@ mod tests {
 
     /// A field that got the focus before it had a place scrolled for a
     /// width of nothing, and a menu at one of its words opened far away.
+    #[test]
+    fn on_a_character_grid_the_text_is_painted_in_the_face_it_is_measured_in() {
+        use sx_draw::Look;
+        assert!(TextInput::<()>::style(&Theme::of(Look::Terminal, true)).mono);
+        assert!(!TextInput::<()>::style(&Theme::of(Look::Soft, true)).mono);
+    }
+
     #[test]
     fn a_range_is_found_where_it_will_be_painted() {
         let id = Id::named(1);

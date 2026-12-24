@@ -484,6 +484,12 @@ mod tests {
         let mut bus = notify_on_new_bus(&setup, "Alice", "hi", &ALL);
         let call = bus.expect_call("Notify");
         bus.reply(&call, vec![Value::U32(7)]);
+        // The number is kept by the sending thread, clicks come in on the
+        // reading one: a second notification that replaces 7 shows it is kept.
+        setup.notifier.notify("Alice", "hi again");
+        let call = bus.expect_call("Notify");
+        assert_eq!(call.body[1], Value::U32(7));
+        bus.reply(&call, vec![Value::U32(7)]);
         // Someone else's notification, another action, another path: ignored.
         bus.send(Message::signal(SERVICE_PATH, SERVICE, "ActionInvoked", vec![Value::U32(99), Value::str("default")]));
         bus.send(Message::signal(SERVICE_PATH, SERVICE, "ActionInvoked", vec![Value::U32(7), Value::str("other")]));
