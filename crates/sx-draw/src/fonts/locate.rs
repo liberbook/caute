@@ -118,7 +118,9 @@ impl FontLocator for Fontconfig {
         let text = String::from_utf8_lossy(&output.stdout);
         let mut lines = text.lines();
         let path = PathBuf::from(lines.next().filter(|l| !l.is_empty())?);
-        let index = lines.next().and_then(|l| l.trim().parse().ok()).unwrap_or(0);
+        // The upper half is the number of a named instance of a variable
+        // font; those are drawn at their default instance.
+        let index = lines.next().and_then(|l| l.trim().parse::<u32>().ok()).unwrap_or(0) & 0xFFFF;
         Some(FontSource::File(FontFile { path, index }))
     }
 }

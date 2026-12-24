@@ -1869,9 +1869,8 @@ version = "0.1.0"
 name = "sx-draw"
 version = "0.1.0"
 dependencies = [
- "ab_glyph",
  "image",
- "ttf-parser",
+ "sx-font",
  "unicode-segmentation",
 ]
 
@@ -1882,6 +1881,10 @@ dependencies = [
  "libc",
  "libloading",
 ]
+
+[[package]]
+name = "sx-font"
+version = "0.1.0"
 
 [[package]]
 name = "sx-gateway"

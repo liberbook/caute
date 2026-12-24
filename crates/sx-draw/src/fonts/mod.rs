@@ -6,7 +6,7 @@
 //!   and widgets can be tested with [`FixedFonts`], which needs no font files.
 //! * [`GlyphSource`] - pixels. Used only when painting.
 //!
-//! [`FontSet`] implements both on top of `ab_glyph`, with per-character and
+//! [`FontSet`] implements both on top of `sx-font`, with per-character and
 //! per-glyph caches, automatic fallback to other installed fonts for
 //! characters the chosen font lacks, and colour emoji from a bitmap emoji
 //! font. *Where* font files live is hidden behind [`FontLocator`];
@@ -15,6 +15,8 @@
 
 mod cache;
 mod fixed;
+mod hash;
+mod ligatures;
 mod locate;
 mod set;
 

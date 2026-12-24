@@ -15,6 +15,7 @@ sx-wire = { path = "crates/sx-wire" }
 sx-gateway = { path = "crates/sx-gateway" }
 sx-platform = { path = "crates/sx-platform" }
 sx-wiring = { path = "crates/sx-wiring" }
+sx-font = { path = "crates/sx-font" }
 sx-draw = { path = "crates/sx-draw" }
 sx-ui = { path = "crates/sx-ui" }
 sx-ffi = { path = "crates/sx-ffi" }
@@ -28,12 +29,10 @@ serde_json = "1"
 ratatui = "0.29"
 crossterm = "0.28"
 unicode-width = "0.2"
+# Its Wayland title bars (sctk-adwaita) are what still brings ab_glyph and ttf-parser into the
+# tree; our own fonts are read by sx-font. See "Fonts" in docs/ARCHITECTURE.md.
 winit = "0.30"
 softbuffer = "0.4"
-ab_glyph = "0.2"
-# Already in the tree under ab_glyph; named here only to read the emoji font's ligature table
-# (flags, families, skin tones), which ab_glyph does not expose.
-ttf-parser = { version = "0.25", default-features = false, features = ["std", "opentype-layout"] }
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "gif", "webp"] }
 arboard = { version = "3", default-features = false }
 # Grapheme clusters for caret movement and text layout (sx-draw); no dependencies of its own.
