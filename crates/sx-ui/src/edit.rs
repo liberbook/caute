@@ -345,6 +345,7 @@ pub struct TextInput<M> {
     on_submit: Option<TextCallback<M>>,
     on_caret: Option<Box<dyn Fn() -> M>>,
     on_mark: Option<MarkCallback<M>>,
+    on_menu: Option<Box<dyn Fn() -> M>>,
     /// Where the owner knows the caret to be.
     told_cursor: usize,
     /// Marked ranges of the text, in order, and the one being dealt with.
@@ -398,6 +399,7 @@ impl<M> TextInput<M> {
             on_submit: None,
             on_caret: None,
             on_mark: None,
+            on_menu: None,
             told_cursor: 0,
             marks: Vec::new(),
             current_mark: None,
@@ -470,6 +472,14 @@ impl<M> TextInput<M> {
         self
     }
 
+    /// Message for a right click anywhere else in the field. Caret and
+    /// selection stay as they are: the menu may be about them.
+    #[must_use]
+    pub fn on_menu(mut self, f: impl Fn() -> M + 'static) -> Self {
+        self.on_menu = Some(Box::new(f));
+        self
+    }
+
     pub fn text_value(mut self, text: &str) -> Self {
         self.set_text(text);
         self
@@ -523,10 +533,10 @@ impl<M> TextInput<M> {
         done
     }
 
-    /// Put the caret at `offset`, as [`EditBuffer::move_to`]. True when it
-    /// was elsewhere.
+    /// Put the caret at `offset`, as [`EditBuffer::move_to`], with nothing
+    /// selected. True when that changed anything.
     pub fn set_caret(&mut self, offset: usize) -> bool {
-        let moves = self.buffer.cursor() != offset;
+        let moves = self.buffer.cursor() != offset || self.buffer.has_selection();
         if moves {
             self.buffer.move_to(offset, false);
             self.goal_x = None;
@@ -978,13 +988,14 @@ impl<M: 'static> Widget<M> for TextInput<M> {
                 true
             }
             Event::PointerDown { pos, button: PointerButton::Right, .. } => {
-                match (self.marked_place(&cx.layout_cx(), *pos), &self.on_mark) {
-                    (Some(place), Some(on_mark)) => {
-                        cx.emit(on_mark(place));
-                        true
-                    }
-                    _ => false,
-                }
+                let message = match (self.marked_place(&cx.layout_cx(), *pos), &self.on_mark, &self.on_menu) {
+                    (Some(place), Some(on_mark), _) => Some(on_mark(place)),
+                    (_, _, Some(on_menu)) => Some(on_menu()),
+                    _ => None,
+                };
+                let used = message.is_some();
+                message.into_iter().for_each(|message| cx.emit(message));
+                used
             }
             Event::PointerUp { button: PointerButton::Left, .. } => {
                 self.selecting = false;
@@ -1088,6 +1099,7 @@ mod tests {
         #[derive(Debug, Clone, PartialEq)]
         enum Said {
             Mark(usize),
+            Menu,
             Caret,
             Text,
         }
@@ -1110,6 +1122,21 @@ mod tests {
         assert_eq!(h.messages(), [Said::Mark(4)]);
         h.right_click(rect.x - 10, rect.center().y);
         assert!(h.messages().is_empty(), "beside the mark");
+        h.ui.with::<TextInput<Said>, _>(id, |field| {
+            field.buffer.select(0..3);
+            field.on_menu = Some(Box::new(|| Said::Menu));
+        });
+        h.right_click(rect.x - 10, rect.center().y);
+        assert_eq!(h.messages(), [Said::Menu]);
+        assert_eq!(h.ui.read::<TextInput<Said>, _>(id, |field| field.buffer().selection()), Some(0..3), "a menu may be about it");
+        h.right_click(rect.center().x, rect.center().y);
+        assert_eq!(h.messages(), [Said::Mark(4)], "a mark has its own menu");
+        h.ui.with::<TextInput<Said>, _>(id, |field| {
+            assert!(field.set_caret(3) && !field.buffer().has_selection(), "at the caret's own place, too");
+            assert!(!field.set_caret(3));
+            field.set_caret(11);
+        });
+        h.messages();
         h.key(Key::Left, Mods::NONE);
         assert_eq!(h.messages(), [Said::Caret]);
         h.type_text("x");
