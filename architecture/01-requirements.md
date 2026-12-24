@@ -41,6 +41,7 @@ against what `master` implements. The ids are used in [11-traceability.md](11-tr
 | R13 | Two front ends, terminal and window, offer the same functions. The window client has a system tray and a choice of what closing the window does. |
 | R14 | Quitting stops the chat, closes the database and releases every lock. |
 | R15 | Misspelled words of the message being written are marked and can be corrected, with no setup, on this computer only (window client). |
+| R16 | The user runs programs of their own on the text being written; the output replaces it, is never sent by itself, and nothing a contact sends can start one. |
 
 ## 1.3 Non-functional requirements
 
@@ -426,6 +427,19 @@ test situations, each of which can be written as a test case in terms of the dom
 | Scenari alternativi | 2a. A link, a name, code, a word with digits, in capitals or too long: not looked up. 2b. No language that is on has the word's alphabet: not marked. 2c. A dictionary is too slow: it is no longer used, and the settings say so. 4a. The text changes before the suggestions arrive: they are dropped. 5a. "Add to dictionary": the word is kept in the user's own list. 5b. "Ignore": it is accepted until the program ends. |
 | Postcondizioni | The message holds the correction. Nothing of the text was stored or sent. |
 | Tests | `sx-application/tests/spelling.rs`, `sx-presentation/tests/spelling.rs`, `simplex-lite/src/tests_spelling.rs`, `sx-spell/tests/dictionaries.rs` |
+
+### UC15 Run a script on the message
+
+| Field | Content |
+|---|---|
+| ID | UC15 |
+| Descrizione | A program of the user's rewrites the message being written, or the selected part of it. |
+| Attori | User; Desktop (the scripts folder, processes) |
+| Precondizioni | A chat the user can write in is open. |
+| Scenario principale | 1. The user asks for the scripts (F9, `!`, right click). 2. The executable files of the folder are listed. 3. The user picks one. 4. It gets the text on its standard input, in the background. 5. Its output replaces the text as one undo step. |
+| Scenari alternativi | 2a. No scripts: the folder and an example are shown, and the folder is made if the user asks. 2b. A file others can change, or not executable: named with the reason, not offered. 4a. Esc, the time limit, too much output: the script and what it started are killed, the text stays. 5a. It failed or printed nothing: the text stays, the reason is shown. 5b. The text or the chat changed meanwhile: the result is held and offered in that chat. |
+| Postcondizioni | The message holds the output. Nothing was sent. |
+| Tests | `sx-application/tests/scripts.rs`, `sx-presentation/tests/scripts.rs`, `simplex-lite/src/tests_scripts.rs`, `sx-platform/src/scripts.rs`, `scripts/run.rs` |
 
 ## 1.7 Traceability of this phase
 

@@ -193,6 +193,7 @@ check is skipped too, because the official app does not use that folder. The loc
 | Its settings (including `gui.ui_style`, `gui.key_mode`, `gui.theme`) | `$XDG_CONFIG_HOME/simplex-lite/preferences.properties` (`~/.config/simplex-lite/`). Only the user can read the file, and it is replaced in one step on every change. The same file is used whatever `--data-dir` is. |
 | What the core prints by itself (terminal client) | `$XDG_STATE_HOME/simplex-lite/core.log` (`~/.local/state/simplex-lite/`). It holds only the core's own output and is cut back when it grows over 512 KB. |
 | Words you added to the spell checker (window client) | `words.txt` in the same folder, one word per line. Only the user can read it. |
+| Your scripts ([Scripts](#scripts)) | `scripts/` in the same folder. The program makes the folder only when you ask it to, and never puts anything in it. |
 | Font lookup cache (window client) | `$XDG_CACHE_HOME/simplex-lite/fonts.tsv` (`~/.cache/simplex-lite/`). Safe to delete. |
 | Lock file | `<data>/simplex-lite.lock`. It stays after exit and is harmless. |
 | "Show the window" socket (window client) | `$XDG_RUNTIME_DIR`, else `$XDG_STATE_HOME/simplex-lite/run/` (mode 0700). The socket is removed at exit; its `.lock` file beside it stays and is harmless. |
@@ -367,6 +368,7 @@ the file chooser.
 | Ctrl+O, Ctrl+Shift+X | attach a file / remove the attachment |
 | Ctrl+T | disappearing-message timer |
 | F7, Shift+F7 | suggestions for the next / previous misspelled word ([Spelling](#spelling-window-client)) |
+| F9 | run one of your [scripts](#scripts) on the selected text or the whole message; Esc stops it |
 | Ctrl+V with a file's path or `file://` URI on the clipboard | attach that file (what file managers put on the clipboard) |
 | Ctrl+C, Ctrl+X, Ctrl+V, Ctrl+A, Ctrl+Z | copy, cut, paste, select all, undo |
 
@@ -438,6 +440,7 @@ the key that does it (`[n]ew`, `[a]ttach`, `[o]pen`).
 | Suggestions for a misspelled word | F7 / Shift+F7 (next / previous), or right click on it | `z=` (F7 works too) |
 | Next / previous misspelled word | F7 / Shift+F7 | `]s` / `[s` |
 | Add a misspelled word to your dictionary | its menu | `zg` |
+| Run a script on the message | F9, or right click in the field | `!` (F9 works too) |
 | Next / previous chat | Alt+↓ / Alt+↑ | `gt` / `gT` (a contact request is opened without popping its accept/reject menu; Enter answers it) |
 | Go to chat by number | Alt+1…9 | `1…9` then Enter (more digits work) |
 | Commands | `/` in the field | `:` |
@@ -455,6 +458,55 @@ vim mode follows the design and standard mode keeps the old keys:
 * `o`: vim opens the file; standard `o` receives or opens it, whichever the file allows.
 * `/` in the chat list: both search the list. In the thread both search the chat.
 * digits: vim collects a chat number; in menus digits still pick an item.
+
+### Scripts
+
+A script is any program of yours that reads text and prints text: it can correct slips,
+change the case, translate, or ask a tool of your choice. Put it in
+`~/.config/simplex-lite/scripts/`, in any language, and make it executable for you alone:
+
+```sh
+mkdir -p -m 700 ~/.config/simplex-lite/scripts
+install -m 700 docs/examples/scripts/* ~/.config/simplex-lite/scripts/   # fix-typos, upper, reflow
+```
+
+A new one is as short as this:
+
+```sh
+#!/bin/sh
+sed 's/teh/the/g'
+```
+
+Saved as `teh` in that folder, it is ready after `chmod 700 teh`.
+
+* **Run one**: F9 while writing (both clients), or right-click in the field (window client),
+  or `!` in vim's NORMAL. Pick it with Enter, its number or a click. The file's name is the
+  script's name.
+* **What it works on**: the selected text, or the whole message if nothing is selected (the
+  terminal client has no selection). The output takes its place, with the cursor after it and
+  nothing selected, so that typing on cannot overwrite it.
+* **Take it back**: Ctrl+Z, in one step. In the terminal client, F9 offers "Undo".
+* **While it runs** you can go on writing; the status line shows it and Esc stops it. After
+  30 seconds it is stopped. One script runs at a time.
+* **If that part of the text changed, or you went to another chat meanwhile**, nothing is
+  overwritten: F9 offers the result in the chat it was started in, until you quit.
+* **If it fails** (an exit code other than 0, output that is not UTF-8, more than 256 KB),
+  or prints nothing, your text stays and the status line says why, with the first line the
+  script wrote to its standard error.
+
+What you can rely on:
+
+* Only you start a script. Nothing that somebody sends you can.
+* The result is never sent by itself, and a `/command` in it is only text until you press
+  Enter.
+* The script gets the text on its standard input and nothing else: no name of a contact or
+  chat, neither in its arguments nor in its environment. It runs in the scripts folder,
+  with your normal environment and your rights: it can do whatever you can, so use only
+  scripts you trust.
+* Files that other users can change are not run, nor is anything if they can change the
+  folder. F9 names what was left out, and why. Hidden files and backups (`~`, `.bak`) are skipped.
+* Stopping a script also stops what it started, except a program that moved itself to a
+  session of its own (`setsid`).
 
 ### Spelling (window client)
 
@@ -699,6 +751,7 @@ profiles; `Profiles` lists, creates, switches, renames and mutes them.
 | Platform | `Preferences`, `PassphraseSource`, `InstanceGuard`, `Notifier`, `Opener`, `Clipboard` | `FilePreferences`, `ClassicSettings`, `SharedDataGuard` over `DataLock`, `DesktopNotifier`, `SystemOpener`, `CommandClipboard` / `Osc52Clipboard` (terminal) or the window's clipboard thread (`simplex-lite/src/clipboard.rs`) |
 | Calls | `CallHandler` | `NoCalls` (null object) |
 | Spelling | `DictionarySource`, `Dictionary`, `SystemLanguages`, `PersonalWords` | `sx_spell` `HunspellFolders`, `SessionLanguages`; `sx_platform::WordFile`; `NoSpelling` (null object) |
+| Scripts | `ScriptFolder`, `ScriptRunner` (gives a `RunningScript`) | `sx_platform` `ScriptDir`, `ScriptProcesses`; `NoScripts` (null object) |
 
 ### Patterns used, and where
 
@@ -728,6 +781,7 @@ profiles; `Profiles` lists, creates, switches, renames and mutes them.
 | Another notification mechanism | `ports::Notifier` | `sx_platform::DesktopNotifier`, `SilentNotifier` |
 | Another way to open files | `ports::Opener` | `sx_platform::SystemOpener` |
 | Another spelling engine | `ports::DictionarySource` and `ports::Dictionary` | `sx_spell::HunspellFolders` |
+| Another way to run scripts (a sandbox) | `ports::ScriptRunner` | `sx_platform::ScriptProcesses` |
 | Another clipboard | `ports::Clipboard` (application) or `sx_ui::Clipboard` (widgets) | `CommandClipboard`, `Osc52Clipboard`, `sx_ui::ArboardClipboard` |
 | Another passphrase source (keyring) | `ports::PassphraseSource` | `sx_platform::ClassicSettings` |
 | Another check for a running official app | `sx_platform::ClassicAppProbe` | `LockTableProbe`, `ProcessScan` |

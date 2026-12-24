@@ -179,7 +179,7 @@ Locations: `FilePreferences`, `RoutedPreferences` (`sx-platform/src/preferences.
 lock and the `simplex.show` watcher. `LayeredPreferences` wraps `Preferences` and adds the
 classic app's values as fallbacks. `SavedNetwork` wraps the gateway's `NetworkControl` and saves
 each change. **Composite**: `RoutedPreferences` routes keys to one of two stores. **Null
-Object**: `NoCalls`, `SilentNotifier`, `NoSpelling`. **Strategy**: the clipboard chosen at the composition
+Object**: `NoCalls`, `SilentNotifier`, `NoSpelling`, `NoScripts`. **Strategy**: the clipboard chosen at the composition
 root.
 
 ### 6.1.3 All ports
@@ -190,6 +190,7 @@ root.
 | `Preferences`, `PassphraseSource`, `InstanceGuard`, `Notifier`, `Opener`, `Clipboard`, `CallHandler` | `ports.rs` | platform adapters (above) |
 | `Console` | `ports/console.rs` | `CoreGateway` |
 | `DictionarySource`, `Dictionary`, `SystemLanguages`, `PersonalWords` | `ports/spelling.rs` | `HunspellFolders`, its dictionaries and `SessionLanguages` (`sx-spell`), `WordFile` (`sx-platform`); `NoSpelling` |
+| `ScriptFolder`, `ScriptRunner`, `RunningScript` | `ports/scripts.rs` | `ScriptDir`, `ScriptProcesses` (`sx-platform`); `NoScripts` |
 | `Database`, `CoreControl`, `Privacy`, `ProfileEditor` | `ports/database.rs` | `CoreGateway` |
 | `PreparedConnections` | `ports/linking.rs` | `CoreGateway` |
 | `GroupMembers`, `ReactionDetails`, `GroupLinks`, `TagEditor` | `ports/members.rs` | `CoreGateway` |
@@ -250,7 +251,7 @@ classDiagram
         +transfers: Arc~FileTransfers~
         +notifier: Arc~Notifier~
         +calls: Arc~CallHandler~
-        ... 39 fields
+        ... 41 fields
     }
     class Queries {
         +contact_details(contact) Result

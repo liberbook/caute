@@ -1,0 +1,8 @@
+#!/bin/sh
+# Corrects your usual slips. Add a line for each of your own.
+exec sed -E \
+    -e 's/\bteh\b/the/g' \
+    -e 's/\bwrold\b/world/g' \
+    -e 's/\brecieve/receive/g' \
+    -e 's/  +/ /g' \
+    -e 's/ +([,.;:!?])/\1/g'

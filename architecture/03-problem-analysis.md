@@ -225,6 +225,7 @@ abstraction gap" (p. 95). Here the gap is large on both sides:
 | Terminal | the same screens | a character grid (`ratatui`, `crossterm`) | small: `simplex-tui/src/ui` |
 | Desktop | "notify", "open", "the classic app is running" | D-Bus `org.freedesktop.Notifications`, `xdg-open`, `fcntl` record locks, `/proc` scans, inotify | `sx-platform`, `sx-ffi::record_lock`, `sx-wiring::guard` |
 | Spelling | "this word is misspelled", "did you mean" | Hunspell `.aff`/`.dic` files in one of many encodings, the `spellbook` engine, `_XKB_RULES_NAMES` on the X11 root window | `sx-spell`; `SpellingDesk` for threads and time limits |
+| Scripts | "rewrite this text with my program" | processes, pipes that block, process groups, file permissions | `sx-platform::scripts`, two calls in `sx-ffi::process`; `ScriptDesk` for the rules |
 
 Filling the window gap required about 18,000 lines (`sx-draw`, `sx-ui`, `sx-tray`, `sx-dbus`).
 This is the price of requirement N1, and the largest single risk (below).

@@ -30,6 +30,7 @@ The matrix below follows that form. Paths are under `crates/`, and test names ar
 | R13 two front ends, tray | UC13 | — | — | `Presenter` (shared), `close_decision`, `CloseBehavior`, `Density` | `simplex-tui`, `simplex-lite`, `sx-ui`, `sx-draw`, `sx-tray` | `simplex-tui/src/ui/tests.rs`, `simplex-lite/src/tests.rs`, `presenter.rs::closing_the_window_asks_once_and_the_settings_offer_three_choices` |
 | R14 clean shutdown | UC12 | — | `App::shutdown`, `Worker::finish`, `Session::stop`, `InstanceGuard::release` | `Presenter::should_quit` | `gw/session.rs::stop`, `Core::close_store` | `worker.rs::jobs_run_in_order_and_finish_waits_for_them`, `presenter.rs::quitting_by_a_plain_key_asks_first_and_stopping_a_transfer_too` |
 | R15 spelling | UC14 | — | `words`, `LanguageChoices`, `SpellingDesk` (`app/spelling/`), `AddWord`; `DictionarySource`, `Dictionary`, `SystemLanguages`, `PersonalWords` | `SpellingVm`, `presenter/spelling.rs`, `SheetKind::Spelling` | `sx-spell`, `plat/words.rs` | `spelling.rs` of `sx-application` and `sx-presentation`, `simplex-lite/src/tests_spelling.rs`, `sx-spell/tests/dictionaries.rs` |
+| R16 scripts | UC15 | — | `offered`, `read_result`, `still_at`, `ScriptDesk` (`app/scripts.rs`); `ScriptFolder`, `ScriptRunner` | `ScriptIntent`, `presenter/scripts.rs`, `SheetKind::Scripts` | `plat/scripts.rs`, `plat/scripts/run.rs`, `sx-ffi/src/process.rs` | `scripts.rs` of `sx-application` and `sx-presentation`, `simplex-lite/src/tests_scripts.rs`, unit tests of `plat/scripts` |
 
 ## 11.2 Non-functional requirements
 

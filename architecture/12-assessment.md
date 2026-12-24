@@ -81,7 +81,7 @@ The statements below are facts that can be checked in the files named.
 9. **Large central types.**
    - `Intent` has 157 variants.
    - The presenter is about 6,000 lines over `presenter.rs` and 11 modules.
-   - `Ports` has 39 fields.
+   - `Ports` has 41 fields.
    - `CoreGateway` implements 29 traits on one object.
 
    The code is split by concept into files, but the types are not split. For the book's quality

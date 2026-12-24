@@ -36,23 +36,23 @@ Counts are `#[test]` functions on `master` (unit tests in `src/` and integration
 | Crate | Layer | Tests | Kind | Where |
 |---|---|---|---|---|
 | `sx-domain` | domain | 34 | unit, functional | next to each type |
-| `sx-application` | application | 142 | unit (worker, notifications, network address parsing) and integration against `FakeBackend` | `tests/usecases.rs`, `reducer.rs`, `isolation.rs`, `links.rs`, `reports_and_reading.rs`, `settings_and_details.rs`, `spelling.rs` |
-| `sx-presentation` | presentation | 159 | integration: intents in, view models out | `tests/presenter.rs`, `tests/reports_and_reading.rs`, `tests/spelling.rs`, unit tests in `src/` |
+| `sx-application` | application | 159 | unit (worker, notifications, network address parsing) and integration against `FakeBackend` | `tests/usecases.rs`, `reducer.rs`, `isolation.rs`, `links.rs`, `reports_and_reading.rs`, `scripts.rs`, `settings_and_details.rs`, `spelling.rs` |
+| `sx-presentation` | presentation | 177 | integration: intents in, view models out | `tests/presenter.rs`, `tests/reports_and_reading.rs`, `tests/scripts.rs`, `tests/spelling.rs`, unit tests in `src/` |
 | `sx-wire` | infrastructure | 37 | unit: decoding of fixtures, exact command strings (checked against the official `SimpleXAPI.kt`) | `src/commands.rs`, `src/responses.rs` |
 | `sx-gateway` | infrastructure | 137 | unit: mapping of recorded fixtures (`map/`, `session.rs`). End to end: 4 tests | `src/**`, `tests/e2e.rs` |
-| `sx-ffi` | infrastructure | 13 | unit (RTS options, record lock, output capture, inotify) | `src/` |
-| `sx-platform` | infrastructure | 88 | unit (paths, classic settings, preferences, notifier on `FakeBus`, opener, lock) | `src/` |
+| `sx-ffi` | infrastructure | 15 | unit (RTS options, record lock, output capture, inotify, process groups) | `src/` |
+| `sx-platform` | infrastructure | 109 | unit (paths, classic settings, preferences, notifier on `FakeBus`, opener, lock) and real scripts written by the tests | `src/` |
 | `sx-spell` | infrastructure | 16 | unit (encodings, locale and layout names) and the engine on small dictionaries made in the test; the real en, it and ru ones where installed | `src/`, `tests/dictionaries.rs` |
 | `sx-dbus` | infrastructure | 14 | unit (wire format, connection) | `src/` |
 | `sx-wiring` | composition | 11 | unit (settings precedence, guard) | `src/` |
-| `simplex-tui` | front end | 44 | draws into a test buffer | `src/ui/tests.rs`, `src/keys.rs` |
+| `simplex-tui` | front end | 47 | draws into a test buffer | `src/ui/tests.rs`, `src/keys.rs` |
 | `sx-draw` | front end support | 52 | unit (canvas, text, images) | `src/` |
-| `sx-ui` | front end support | 80 | unit + behaviour of widgets | `src/`, `tests/behaviour.rs` |
+| `sx-ui` | front end support | 81 | unit + behaviour of widgets | `src/`, `tests/behaviour.rs` |
 | `sx-tray` | front end support | 15 | unit | `src/` |
-| `simplex-lite` | front end | 131 | drives `Shell` on a headless `Ui` | `src/tests.rs` and others |
+| `simplex-lite` | front end | 146 | drives `Shell` on a headless `Ui` | `src/tests.rs` and others |
 | `sx-probe` | tool | 0 | (a spike binary) | |
 
-Total: 973 test functions.
+Total: 1050 test functions.
 
 ### The fake backend
 

@@ -55,6 +55,7 @@ The rules, enforced by the `[dependencies]` of each crate:
 | notifier | `sx_platform::DesktopNotifier` | `sx-notify` takes notifications from a bounded queue (16; more are dropped, `notify` never blocks) and calls `org.freedesktop.Notifications.Notify` through `sx-dbus`; `sx-notify-read` reads replies and the service's signals (a click calls the hook given by the composition root). Connects on the first notification, again after the bus is lost. `notify-send` only without any session bus, with content-free text, because its command line is public |
 | helpers | `sx-platform` | Short threads that wait for `notify-send`, `xdg-open` and clipboard tools, so no zombie processes are left |
 | `sx-spell`, `sx-spell-<tag>` | `SpellingDesk` (`sx-application/src/spelling/desk.rs`), when something is first written in the window client | One thread per dictionary loads it and looks words up; the desk's thread hands out the questions and waits with a time limit. All sleep while nothing is asked |
+| `script`, `script-read` (two), `script-write`, `script-wait` | `sx_platform::ScriptProcesses`, while a script of the user runs | One thread looks after the run and its time limit; the others each sit in one blocking call (a pipe, the end of the process). None exists while no script runs |
 | core-log size | `sx-wiring/src/output.rs` | Every 60 s, cuts `core.log` back when it is over its limit |
 
 The Haskell runtime inside `libsimplex.so` has threads of its own. The core may be called
@@ -334,6 +335,37 @@ A correction is made in the presenter's text and handed to the window as a `Text
 goes both ways (`on_caret`, `Shell::pull_caret`), because `]s` moves it from the presenter
 and F7 starts from where the field has it. A front end that never calls
 `Presenter::offer_spelling` (the terminal client) has no checker and no settings row.
+
+### The user's scripts
+
+| Piece | Where | Knows |
+|---|---|---|
+| `ScriptFolder`, `ScriptRunner`, `RunningScript`, `NoScripts` | `sx-application/src/ports/scripts.rs` | what is asked of the system |
+| `offered`, `read_result`, `still_at`, `ScriptDesk` | `sx-application/src/scripts.rs` | names, what output is accepted, whether the text is still there, one at a time |
+| `ScriptIntent`, the list, the folder page, the notices | `sx-presentation/src/scripts.rs`, `presenter/scripts.rs` | what is offered, where a result goes |
+| `ScriptDir`, `ScriptProcesses` | `sx-platform/src/scripts.rs`, `scripts/run.rs` | files, permissions, processes |
+| `kill_group`, `wait_exited` | `sx-ffi/src/process.rs` | the two system calls `std` lacks |
+
+Only `Presenter::run_script` starts a script, and only an intent of the user reaches it; no
+domain event does. A script gets its text on standard input; its arguments are empty and
+nothing is added to its environment.
+
+Each script leads a process group of its own. A cancel, the time limit, too much output and
+`App::shutdown` kill the group. `wait_exited` waits without collecting the process
+(`waitid` with `WNOWAIT`), so its number cannot be given to another process between the wait
+and the kill. `sx-platform` holds no `unsafe` and does not depend on `sx-ffi`: the two calls
+are handed in by `sx-wiring` as `ProcessCalls`. When the script itself has ended but
+something it started still holds its output open, the run waits 300 ms more and then takes
+what was printed.
+
+The presenter remembers the chat, the message being edited and the text around the part.
+When the script is done, `still_at` finds the part again: the result goes in if it is
+untouched, also when text was added before or after it. Otherwise it is held for the F9 list
+of that chat. The edit goes to the window as a `TextEdit` through `take_corrections`, like a
+spelling correction, and is one step of the field's undo. A front end without an undo (the
+terminal client does not call `offer_corrections`) gets an "Undo" entry in the list instead.
+Drafts, held results and undo texts are forgotten together (`forget_unsent`) when the profile
+changes.
 
 ## The terminal client
 
