@@ -386,6 +386,7 @@ mod preferences;
 mod profile_control;
 mod reports;
 mod reset;
+mod scripts;
 mod server_address;
 mod spelling;
 
@@ -407,5 +408,8 @@ pub use preferences::{ChatLifetime, ChatPreferences, MessageLifetimes};
 pub use profile_control::ProfileControl;
 pub use reports::Reports;
 pub use reset::DataReset;
+pub use scripts::{
+    FolderState, NoScripts, RunningScript, ScriptDone, ScriptEnd, ScriptFile, ScriptFolder, ScriptLimits, ScriptListing, ScriptProblem, ScriptRunner,
+};
 pub use server_address::ServerAddress;
 pub use spelling::{Dictionary, DictionarySource, InstalledDictionary, NoSpelling, PersonalWords, SystemLanguages};

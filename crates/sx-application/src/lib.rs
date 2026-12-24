@@ -9,6 +9,7 @@
 //! * [`usecases`] - one type per action (or a small cohesive set of methods):
 //!   everything that changes the core or the state.
 //! * [`queries`] - the read-only questions views may ask; nothing in it changes anything.
+//! * [`scripts`] - running the user's own scripts on the text being written.
 //! * [`spelling`] - checking the words of a message being written, on threads of its own.
 //! * [`App`] - the use cases wired to a set of ports, plus the worker that
 //!   runs them off the user-interface thread.
@@ -18,6 +19,7 @@ pub mod events;
 pub mod notifications;
 pub mod ports;
 pub mod queries;
+pub mod scripts;
 pub mod spelling;
 pub mod state;
 #[cfg(feature = "testing")]

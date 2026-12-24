@@ -11,9 +11,10 @@ use crate::ports::{
     EventStream, FileTransfers, GroupLinks, GroupMembers, Groups, InstanceGuard, LocalFiles, Markdown,
     MessageLifetimes, Messaging, NetworkControl, Notifier, Opener, PassphraseSource, PreparedConnections,
     Preferences, Privacy, ProfileControl, ProfileEditor, Profiles, ReactionDetails, Reports, Servers, Session, TagEditor,
-    DictionarySource, PersonalWords, SystemLanguages,
+    DictionarySource, PersonalWords, ScriptFolder, ScriptListing, ScriptRunner, SystemLanguages,
 };
 use crate::notifications::Notification;
+use crate::scripts::ScriptDesk;
 use crate::spelling::desk::Tools;
 use crate::spelling::{Answer, Limits, SpellingDesk};
 use crate::state::Store;
@@ -72,6 +73,8 @@ pub struct Ports {
     pub dictionaries: Arc<dyn DictionarySource>,
     pub system_languages: Arc<dyn SystemLanguages>,
     pub personal_words: Arc<dyn PersonalWords>,
+    pub script_folder: Arc<dyn ScriptFolder>,
+    pub script_runner: Arc<dyn ScriptRunner>,
 }
 
 impl std::fmt::Debug for Ports {
@@ -88,6 +91,7 @@ impl std::fmt::Debug for Ports {
 pub struct App {
     ports: Ports,
     store: Arc<Store>,
+    scripts: ScriptDesk,
     worker: Worker,
     pump: Mutex<Option<JoinHandle<()>>>,
     stopping: AtomicBool,
@@ -104,6 +108,7 @@ pub struct App {
 impl App {
     pub fn new(ports: Ports) -> Arc<Self> {
         Arc::new(Self {
+            scripts: ScriptDesk::new(Arc::clone(&ports.script_runner)),
             ports,
             store: Store::new(),
             worker: Worker::spawn("sx-worker"),
@@ -152,6 +157,22 @@ impl App {
             words: Arc::clone(&self.ports.personal_words),
         };
         SpellingDesk::new(tools, limits, reply)
+    }
+
+    /// Runs the user's scripts, one at a time. Threads exist only while one runs.
+    pub fn scripts(&self) -> &ScriptDesk {
+        &self.scripts
+    }
+
+    /// What is in the user's scripts folder now. Reads one small folder; a
+    /// front end may call it from its own thread, as [`App::folders`].
+    pub fn script_listing(&self) -> ScriptListing {
+        self.ports.script_folder.list()
+    }
+
+    /// Shows the scripts folder to the user, making it when it is missing.
+    pub fn show_script_folder(&self) -> Result<()> {
+        self.ports.script_folder.show()
     }
 
     /// Read-only questions (details, settings, who reacted, ...). Call them
@@ -211,6 +232,8 @@ impl App {
     /// The session is stopped before the event pump is joined: closing the
     /// database wakes an event stream that sleeps (see [`PUMP_WAIT`]).
     pub fn shutdown(&self) {
+        // Nothing the user started here outlives the program.
+        self.scripts.cancel();
         self.stopping.store(true, Ordering::Relaxed);
         self.worker.finish();
         let _ = self.ports.session.stop();

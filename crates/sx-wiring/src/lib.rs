@@ -23,7 +23,7 @@ pub use sx_ffi::{own_uid, peer_uid};
 pub use output::{capture_core_output, CoreOutput};
 use sx_platform::{
     ClassicProbes, ClassicSettings, CommandClipboard, DataLock, DataPaths, DesktopNotifier, FilePreferences, LocalFolders,
-    Osc52Clipboard, PathOverrides, RoutedPreferences, SystemOpener, WordFile,
+    Osc52Clipboard, PathOverrides, ProcessCalls, RoutedPreferences, ScriptDir, ScriptProcesses, SystemOpener, WordFile,
 };
 use sx_spell::{HunspellFolders, SessionLanguages};
 
@@ -58,6 +58,10 @@ impl Clipboard for NoClipboard {
         None
     }
 }
+
+/// What running a user's script needs of the system beyond the standard library.
+const PROCESS_CALLS: ProcessCalls =
+    ProcessCalls { own_uid: sx_ffi::own_uid, kill_group: sx_ffi::kill_group, wait_exited: sx_ffi::wait_exited };
 
 /// Nothing is looked up or loaded before a text is checked.
 fn system_dictionaries() -> Arc<dyn DictionarySource> {
@@ -206,5 +210,7 @@ pub fn build_with(options: &Options, clipboard: Option<Arc<dyn Clipboard>>, hook
         dictionaries: system_dictionaries(),
         system_languages: session_languages(),
         personal_words: Arc::new(WordFile::new(paths.words_file())),
+        script_folder: Arc::new(ScriptDir::new(paths.scripts_dir(), PROCESS_CALLS)),
+        script_runner: Arc::new(ScriptProcesses::new(paths.scripts_dir(), PROCESS_CALLS)),
     })
 }

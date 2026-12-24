@@ -164,6 +164,11 @@ impl DataPaths {
         self.own_config_dir.join("words.txt")
     }
 
+    /// The user's own scripts for the text being written.
+    pub fn scripts_dir(&self) -> PathBuf {
+        self.own_config_dir.join("scripts")
+    }
+
     /// This program's settings for the data folder in use
     /// (`<config>/data/<hash of the folder's full path>.properties`). Kept in
     /// this program's configuration folder, not in the data folder, which

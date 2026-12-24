@@ -13,11 +13,13 @@
 //! [`RecordLock`], the `fcntl` lock the classic app marks a running instance with.
 //! And [`OutputCapture`], which keeps what the core prints on its own off the
 //! user's terminal (it has to be set up before the core is loaded), and
-//! [`peer_uid`], the `SO_PEERCRED` of a local socket.
+//! [`peer_uid`], the `SO_PEERCRED` of a local socket, and [`kill_group`] with
+//! [`wait_exited`], for ending a user's script with all it started.
 
 mod inotify;
 mod output;
 mod peer;
+mod process;
 mod record_lock;
 mod runtime;
 mod symbols;
@@ -29,6 +31,7 @@ use std::path::Path;
 pub use inotify::{FolderWatch, WatchEvent, WatchWaker};
 pub use output::OutputCapture;
 pub use peer::{own_uid, peer_uid};
+pub use process::{kill_group, wait_exited};
 pub use record_lock::{RecordLock, RecordLockError};
 pub use runtime::{parse_rts_override, Runtime, RtsOptions, RTS_OVERRIDE_VAR};
 

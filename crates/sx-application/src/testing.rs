@@ -11,6 +11,7 @@ mod markdown;
 mod settings;
 mod folders;
 mod ports;
+mod scripts;
 mod seed;
 mod spelling;
 
@@ -141,6 +142,8 @@ pub(crate) struct World {
     pub(crate) settings: settings::SettingsData,
     /// Behind the spelling ports.
     pub(crate) spelling: spelling::SpellingData,
+    /// Behind the script ports.
+    pub(crate) scripts: scripts::ScriptData,
     /// Behind the reports, chat-opening and reset ports.
     pub(crate) reports: reports::ReportData,
 }
@@ -200,6 +203,7 @@ impl World {
             settings: settings::SettingsData::default(),
             reports: reports::ReportData::default(),
             spelling: spelling::SpellingData::default(),
+            scripts: scripts::ScriptData::default(),
         }
     }
 
@@ -461,7 +465,7 @@ impl FakeBackend {
         seed::reading_group(&mut world, now);
         world.passphrase = "demo".into();
         world.step = Duration::from_millis(700);
-        Self::from_world(world)
+        Self::from_world(world).with_sample_scripts()
     }
 
     /// The database opens only with this passphrase.
@@ -553,7 +557,9 @@ impl FakeBackend {
             folders: this.clone(),
             dictionaries: this.clone(),
             system_languages: this.clone(),
-            personal_words: this,
+            personal_words: this.clone(),
+            script_folder: this.clone(),
+            script_runner: this,
         }
     }
 
