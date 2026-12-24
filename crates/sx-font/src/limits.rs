@@ -1,5 +1,6 @@
 //! Bounds on what a font can make the reader do. Each is well above what
-//! the fonts in use need (measured over some 3,800 installed faces).
+//! the fonts in use need (measured over some 2,900 installed
+//! faces).
 
 /// Units of work one glyph may cost: a point of a TrueType outline, or a
 /// byte of a PostScript program, is one. Nested components and subroutines
