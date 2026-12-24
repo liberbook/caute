@@ -218,6 +218,33 @@ impl EditBuffer {
         self.delete_range(self.cursor..segment::next_word(&self.text, self.cursor), false)
     }
 
+    /// Replace a range that has nothing to do with the caret (a correction
+    /// from a menu), as one undo step. Caret and selection stay with the
+    /// text they were in; inside the range they go after the new text.
+    /// False when the range is not one of this text.
+    pub fn replace_range(&mut self, range: Range<usize>, text: &str) -> bool {
+        if range.start > range.end || self.text.get(range.clone()).is_none() {
+            return false;
+        }
+        let text = self.clean(text);
+        self.checkpoint(EditKind::Other, false);
+        let moved = |at: usize| {
+            if at <= range.start {
+                at
+            } else if at >= range.end {
+                at - range.len() + text.len()
+            } else {
+                range.start + text.len()
+            }
+        };
+        let (cursor, anchor) = (moved(self.cursor), moved(self.anchor));
+        self.text.replace_range(range, &text);
+        // The new text may have joined a character across its edge.
+        self.cursor = segment::snap_to_boundary(&self.text, cursor);
+        self.anchor = segment::snap_to_boundary(&self.text, anchor);
+        true
+    }
+
     /// Remove and return the selected text (Ctrl+X).
     pub fn cut(&mut self) -> Option<String> {
         let selected = self.selected_text().to_owned();
@@ -291,6 +318,7 @@ enum Shown {
 const BULLET: char = '•';
 
 type TextCallback<M> = Box<dyn Fn(&str) -> M>;
+type MarkCallback<M> = Box<dyn Fn(usize) -> M>;
 
 /// A text field (one line) or text area (several lines, growing with its
 /// content up to a limit, then scrolling).
@@ -299,6 +327,10 @@ type TextCallback<M> = Box<dyn Fn(&str) -> M>;
 /// Ctrl+C/X/V, Ctrl+Z / Ctrl+Y (or Ctrl+Shift+Z), Backspace/Delete (with
 /// Ctrl: a word). Mouse: click, drag, double click (word), triple click
 /// (all). Input methods: composing text is shown underlined at the caret.
+///
+/// Ranges of the text can be marked with a wavy line ([`TextInput::set_marks`]);
+/// what a mark means is the owner's business, who is told of a right click
+/// on one.
 pub struct TextInput<M> {
     base: Base,
     buffer: EditBuffer,
@@ -311,6 +343,13 @@ pub struct TextInput<M> {
     submit_on_enter: bool,
     on_change: Option<TextCallback<M>>,
     on_submit: Option<TextCallback<M>>,
+    on_caret: Option<Box<dyn Fn() -> M>>,
+    on_mark: Option<MarkCallback<M>>,
+    /// Where the owner knows the caret to be.
+    told_cursor: usize,
+    /// Marked ranges of the text, in order, and the one being dealt with.
+    marks: Vec<Range<usize>>,
+    current_mark: Option<Range<usize>>,
     /// Text being composed and the caret range within it.
     preedit: Option<(String, Option<(usize, usize)>)>,
     /// What is shown (differs from the text when masked or composing).
@@ -357,6 +396,11 @@ impl<M> TextInput<M> {
             submit_on_enter: false,
             on_change: None,
             on_submit: None,
+            on_caret: None,
+            on_mark: None,
+            told_cursor: 0,
+            marks: Vec::new(),
+            current_mark: None,
             preedit: None,
             shown: String::new(),
             layout: None,
@@ -413,6 +457,19 @@ impl<M> TextInput<M> {
         self
     }
 
+    /// Called when the user moved the caret without changing the text.
+    pub fn on_caret(mut self, f: impl Fn() -> M + 'static) -> Self {
+        self.on_caret = Some(Box::new(f));
+        self
+    }
+
+    /// Called for a right click on a marked range, with the place in the
+    /// text that was clicked.
+    pub fn on_mark(mut self, f: impl Fn(usize) -> M + 'static) -> Self {
+        self.on_mark = Some(Box::new(f));
+        self
+    }
+
     pub fn text_value(mut self, text: &str) -> Self {
         self.set_text(text);
         self
@@ -452,9 +509,82 @@ impl<M> TextInput<M> {
         self.buffer.select_all();
     }
 
+    /// Go on with the text, caret and undo steps of another field (this
+    /// one was built in its place).
+    pub fn set_buffer(&mut self, buffer: EditBuffer) {
+        self.buffer = buffer;
+        self.changed();
+    }
+
+    /// See [`EditBuffer::replace_range`].
+    pub fn replace_range(&mut self, range: Range<usize>, text: &str) -> bool {
+        let done = self.buffer.replace_range(range, text);
+        self.changed();
+        done
+    }
+
+    /// Put the caret at `offset`, as [`EditBuffer::move_to`]. True when it
+    /// was elsewhere.
+    pub fn set_caret(&mut self, offset: usize) -> bool {
+        let moves = self.buffer.cursor() != offset;
+        if moves {
+            self.buffer.move_to(offset, false);
+            self.goal_x = None;
+        }
+        self.told_cursor = self.buffer.cursor();
+        moves
+    }
+
+    /// Mark these ranges of the text (in order) with a wavy line; `current`
+    /// is one of them, shown on a band. They hold until the next call: the
+    /// owner sets them again after a change of the text. True when that
+    /// changed anything; use it with [`crate::Ui::repaint_with`].
+    pub fn set_marks(&mut self, marks: &[Range<usize>], current: Option<Range<usize>>) -> bool {
+        if self.marks == marks && self.current_mark == current {
+            return false;
+        }
+        self.marks.clear();
+        self.marks.extend_from_slice(marks);
+        self.current_mark = current;
+        true
+    }
+
+    pub fn marks(&self) -> &[Range<usize>] {
+        &self.marks
+    }
+
+    /// A marked range as offsets in what is shown, if the text still has it.
+    fn shown_mark(&self, mark: &Range<usize>) -> Option<Range<usize>> {
+        self.buffer.text.get(mark.clone())?;
+        (!self.password).then(|| self.text_to_shown(mark.start)..self.text_to_shown(mark.end))
+    }
+
+    /// The place in the text under a point that is on a marked range.
+    fn marked_place(&mut self, cx: &LayoutCx<'_>, pos: Point) -> Option<usize> {
+        let inner = self.inner(cx.theme);
+        let (x, y) = (pos.x - inner.x + self.scroll.x, pos.y - inner.y + self.scroll.y);
+        self.ensure(cx, inner.w);
+        let layout = &self.layout.as_ref()?.2;
+        let mark = self.marks.iter().find(|mark| {
+            let range = self.shown_mark(mark).unwrap_or_default();
+            layout.selection_rects(range).iter().any(|rect| rect.contains(Point::new(x, y)))
+        })?;
+        Some(mark.start)
+    }
+
+    /// Where a range of the text is on screen (its first line), as last
+    /// laid out: to open a menu there.
+    pub fn range_rect(&self, theme: &Theme, range: Range<usize>) -> Option<Rect> {
+        let shown = self.shown_mark(&range)?;
+        let inner = self.inner(theme);
+        let rect = *self.layout.as_ref()?.2.selection_rects(shown).first()?;
+        Some(rect.translate(inner.x - self.scroll.x, inner.y - self.scroll.y))
+    }
+
     fn changed(&mut self) {
         self.layout = None;
         self.goal_x = None;
+        self.told_cursor = self.buffer.cursor();
     }
 
     fn mapping(&self) -> Shown {
@@ -592,6 +722,11 @@ impl<M> TextInput<M> {
             self.changed();
             if let Some(on_change) = &self.on_change {
                 cx.emit(on_change(self.buffer.text()));
+            }
+        } else if self.told_cursor != self.buffer.cursor() {
+            self.told_cursor = self.buffer.cursor();
+            if let Some(on_caret) = &self.on_caret {
+                cx.emit(on_caret());
             }
         }
         let layout_cx = cx.layout_cx();
@@ -786,7 +921,15 @@ impl<M: 'static> Widget<M> for TextInput<M> {
                 .then(|| (self.text_to_shown(selection.start)..self.text_to_shown(selection.end), theme.selection));
             let spans = self.spans(theme);
             if let Some((_, _, layout)) = &self.layout {
+                if let Some(current) = self.current_mark.as_ref().and_then(|mark| self.shown_mark(mark)) {
+                    for rect in layout.selection_rects(current) {
+                        cx.canvas.fill_rect(rect.translate(origin.x, origin.y), theme.band);
+                    }
+                }
                 layout.paint_selected(cx.canvas, cx.fonts, &self.shown, &spans, origin, theme.text, selection);
+                for mark in self.marks.iter().filter_map(|mark| self.shown_mark(mark)) {
+                    layout.paint_wave(cx.canvas, mark, origin, theme.text_px(), theme.mark);
+                }
             }
         }
         if focused && self.caret_visible && cx.state.window_focused {
@@ -829,6 +972,15 @@ impl<M: 'static> Widget<M> for TextInput<M> {
                 cx.request_focus(id);
                 self.refresh(cx, false);
                 true
+            }
+            Event::PointerDown { pos, button: PointerButton::Right, .. } => {
+                match (self.marked_place(&cx.layout_cx(), *pos), &self.on_mark) {
+                    (Some(place), Some(on_mark)) => {
+                        cx.emit(on_mark(place));
+                        true
+                    }
+                    _ => false,
+                }
             }
             Event::PointerUp { button: PointerButton::Left, .. } => {
                 self.selecting = false;
@@ -907,6 +1059,61 @@ mod tests {
         assert!(b.insert("bye"));
         assert_eq!((b.text(), b.cursor(), b.has_selection()), ("bye world", 3, false));
         assert!(!b.insert(""));
+    }
+
+    #[test]
+    fn a_range_is_replaced_as_one_step_and_the_caret_stays_with_its_text() {
+        let mut b = buffer("hello wrold day");
+        assert!(b.replace_range(6..11, "worldly"));
+        assert_eq!((b.text(), b.cursor()), ("hello worldly day", 17));
+        b.undo();
+        assert_eq!((b.text(), b.cursor()), ("hello wrold day", 15));
+        b.redo();
+        b.move_to(2, false);
+        b.replace_range(6..13, "x");
+        assert_eq!((b.text(), b.cursor()), ("hello x day", 2));
+        b.move_to(6, false);
+        b.move_to(7, true);
+        b.replace_range(0..5, "bye");
+        assert_eq!(b.selected_text(), "x", "the selection too");
+        assert!(!b.replace_range(9..99, "") && !buffer("é").replace_range(1..2, ""));
+    }
+
+    #[test]
+    fn marks_are_painted_clicked_and_followed() {
+        #[derive(Debug, Clone, PartialEq)]
+        enum Said {
+            Mark(usize),
+            Caret,
+            Text,
+        }
+        let id = Id::named(1);
+        let field = TextInput::area().on_mark(Said::Mark).on_caret(|| Said::Caret).on_change(|_| Said::Text).text_value("aaa bbb ccc").with_id(id);
+        let mut h = Harness::new(column().child(field), 200, 60);
+        h.ui.focus(Some(id));
+        h.render();
+        let before = h.pixels().to_vec();
+        h.ui.repaint_with::<TextInput<Said>>(id, |field| field.set_marks(&[4..7], None));
+        assert!(h.ui.needs_paint());
+        h.render();
+        assert_ne!(h.pixels(), &before[..], "the wave is drawn");
+        h.ui.repaint_with::<TextInput<Said>>(id, |field| field.set_marks(&[4..7], None));
+        assert!(!h.ui.needs_paint(), "the same marks cost nothing");
+        let theme = h.ui.theme().clone();
+        let rect = h.ui.read::<TextInput<Said>, _>(id, |field| field.range_rect(&theme, 4..7)).flatten().unwrap();
+        h.messages();
+        h.right_click(rect.center().x, rect.center().y);
+        assert_eq!(h.messages(), [Said::Mark(4)]);
+        h.right_click(rect.x - 10, rect.center().y);
+        assert!(h.messages().is_empty(), "beside the mark");
+        h.key(Key::Left, Mods::NONE);
+        assert_eq!(h.messages(), [Said::Caret]);
+        h.type_text("x");
+        assert_eq!(h.messages(), [Said::Text], "one report for one change");
+        // Marks of a text that is gone are left out, not drawn wrongly.
+        h.ui.with::<TextInput<Said>, _>(id, |field| field.set_text("é"));
+        h.ui.repaint_with::<TextInput<Said>>(id, |field| field.set_marks(&[1..2, 4..7], Some(4..7)));
+        h.render();
     }
 
     #[test]

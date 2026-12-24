@@ -739,6 +739,20 @@ impl TextLayout {
         rects
     }
 
+    /// Draws a wavy line under a range of the text, which is painted with
+    /// its top-left corner at `origin` in letters of `text_px`. It stays
+    /// within the height of its lines.
+    pub fn paint_wave(&self, canvas: &mut Canvas<'_>, range: Range<usize>, origin: Point, text_px: f32, color: Color) {
+        let height = crate::wave::wave_height(text_px);
+        for rect in self.selection_rects(range) {
+            let ascent = self.lines.iter().find(|line| line.top == rect.y).map_or(rect.h, |line| line.ascent);
+            // Just below the letters, where an underline goes.
+            let below = ascent + ((text_px * 0.1).round() as i32).max(1);
+            let y = rect.y + below.min(rect.h - height).max(0);
+            crate::wave::draw_wave(canvas, origin.x + rect.x, origin.y + y, rect.w, text_px, color);
+        }
+    }
+
     /// Paint the text with its top-left corner at `origin`. `color` is
     /// used where a span sets none.
     pub fn paint(

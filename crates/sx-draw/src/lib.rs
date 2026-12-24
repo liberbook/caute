@@ -36,6 +36,7 @@ mod image;
 pub mod segment;
 mod text;
 mod theme;
+mod wave;
 
 pub use canvas::{shape_mask, Canvas};
 pub use fonts::{
@@ -50,3 +51,4 @@ pub use image::{
 };
 pub use text::{cell_count, cell_width, Align, Caret, LineInfo, Span, StyledText, TextLayout, TextOptions, TextStyle};
 pub use theme::{Color, Look, Theme};
+pub use wave::{draw_wave, wave_height};

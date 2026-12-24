@@ -200,6 +200,24 @@ impl<M: 'static> Ui<M> {
         result
     }
 
+    /// [`Ui::with`] for a change that leaves every size as it is: the widget
+    /// is painted again when `f` returns true, and nothing is laid out.
+    pub fn repaint_with<T: Widget<M> + 'static>(&mut self, id: Id, f: impl FnOnce(&mut T) -> bool) {
+        let mut f = Some(f);
+        let mut damage = Rect::ZERO;
+        let mut apply = |widget: &mut dyn Widget<M>| {
+            let rect = widget.base().rect;
+            if let (Some(target), Some(f)) = (widget.as_any_mut().downcast_mut::<T>(), f.take()) {
+                if f(target) {
+                    damage = rect;
+                }
+            }
+        };
+        let _ = visit(&mut *self.root, id, &mut apply)
+            || self.layers.iter_mut().any(|layer| visit(&mut *layer.widget, id, &mut apply));
+        self.damage = self.damage.union(damage);
+    }
+
     /// Look at the widget with the given id without changing it: nothing
     /// is laid out or painted again afterwards. `T` is its concrete type.
     pub fn read<T: Widget<M> + 'static, R>(&mut self, id: Id, f: impl FnOnce(&T) -> R) -> Option<R> {
