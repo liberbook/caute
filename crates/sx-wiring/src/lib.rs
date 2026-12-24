@@ -23,8 +23,9 @@ pub use sx_ffi::{own_uid, peer_uid};
 pub use output::{capture_core_output, CoreOutput};
 use sx_platform::{
     ClassicProbes, ClassicSettings, CommandClipboard, DataLock, DataPaths, DesktopNotifier, FilePreferences, LocalFolders,
-    Osc52Clipboard, PathOverrides, RoutedPreferences, SystemOpener,
+    Osc52Clipboard, PathOverrides, RoutedPreferences, SystemOpener, WordFile,
 };
+use sx_spell::{HunspellFolders, SessionLanguages};
 
 /// What the user asked for on the command line.
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
@@ -187,5 +188,9 @@ pub fn build_with(options: &Options, clipboard: Option<Arc<dyn Clipboard>>, hook
         profile_control: core.profile_control,
         reset: core.reset,
         folders: Arc::new(LocalFolders),
+        // Nothing is looked up or loaded before a text is checked.
+        dictionaries: Arc::new(HunspellFolders::of_system(&sx_platform::process_env)),
+        system_languages: Arc::new(SessionLanguages::new(sx_platform::process_env)),
+        personal_words: Arc::new(WordFile::new(paths.words_file())),
     })
 }

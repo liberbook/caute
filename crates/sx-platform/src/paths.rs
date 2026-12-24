@@ -159,6 +159,11 @@ impl DataPaths {
         self.own_config_dir.join("preferences.properties")
     }
 
+    /// The words the user added for the spell checker.
+    pub fn words_file(&self) -> PathBuf {
+        self.own_config_dir.join("words.txt")
+    }
+
     /// This program's settings for the data folder in use
     /// (`<config>/data/<hash of the folder's full path>.properties`). Kept in
     /// this program's configuration folder, not in the data folder, which

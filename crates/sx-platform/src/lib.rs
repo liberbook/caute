@@ -5,6 +5,7 @@
 //! - [`DataPaths`]: where the data and the two configuration folders are.
 //! - [`ClassicSettings`]: read-only view of the classic app's `settings.properties`.
 //! - [`FilePreferences`]: this program's own settings (`Preferences`).
+//! - [`WordFile`]: the words the user added for the spell checker (`PersonalWords`).
 //! - [`DataLock`]: one program per data folder (`InstanceGuard`).
 //! - [`LocalFolders`]: the user's folders, for the file browser (`Folders`).
 //! - [`DesktopNotifier`], [`SystemOpener`], [`CommandClipboard`], [`Osc52Clipboard`].
@@ -24,6 +25,7 @@ mod paths;
 mod preferences;
 mod properties;
 mod tools;
+mod words;
 
 pub use classic_probe::{ClassicAppProbe, ClassicProbes, LockTableProbe, ProcessScan};
 pub use classic_settings::{ClassicSettings, StoredPassphrase};
@@ -36,3 +38,4 @@ pub use opener::SystemOpener;
 pub use paths::{DataPaths, PathOverrides};
 pub use preferences::{FilePreferences, RoutedPreferences, GLOBAL_KEY_PREFIXES};
 pub use tools::{find_tool, process_env};
+pub use words::WordFile;

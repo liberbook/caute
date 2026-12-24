@@ -20,6 +20,7 @@ sx-ui = { path = "crates/sx-ui" }
 sx-ffi = { path = "crates/sx-ffi" }
 sx-tray = { path = "crates/sx-tray" }
 sx-dbus = { path = "crates/sx-dbus" }
+sx-spell = { path = "crates/sx-spell" }
 
 libloading = "0.8"
 libc = "0.2"
@@ -38,6 +39,8 @@ image = { version = "0.25", default-features = false, features = ["jpeg", "png",
 arboard = { version = "3", default-features = false }
 # Grapheme clusters for caret movement and text layout (sx-draw); no dependencies of its own.
 unicode-segmentation = "1"
+# Hunspell dictionaries in plain Rust (sx-spell only). MPL-2.0, which goes with the AGPL.
+spellbook = "0.4.2"
 
 # `unsafe` is allowed in sx-ffi only, which has its own lint table.
 [workspace.lints.rust]
