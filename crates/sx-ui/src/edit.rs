@@ -572,11 +572,13 @@ impl<M> TextInput<M> {
         Some(mark.start)
     }
 
-    /// Where a range of the text is on screen (its first line), as last
-    /// laid out: to open a menu there.
-    pub fn range_rect(&self, theme: &Theme, range: Range<usize>) -> Option<Rect> {
+    /// Where a range of the text is on screen (its first line), to open a
+    /// menu there; for [`crate::Ui::locate`].
+    pub fn range_rect(&mut self, cx: &LayoutCx<'_>, range: Range<usize>) -> Option<Rect> {
         let shown = self.shown_mark(&range)?;
-        let inner = self.inner(theme);
+        // Scrolled as it will be painted; the field may not have been yet.
+        self.reveal_caret(cx);
+        let inner = self.inner(cx.theme);
         let rect = *self.layout.as_ref()?.2.selection_rects(shown).first()?;
         Some(rect.translate(inner.x - self.scroll.x, inner.y - self.scroll.y))
     }
@@ -1099,8 +1101,7 @@ mod tests {
         assert_ne!(h.pixels(), &before[..], "the wave is drawn");
         h.ui.repaint_with::<TextInput<Said>>(id, |field| field.set_marks(&[4..7], None));
         assert!(!h.ui.needs_paint(), "the same marks cost nothing");
-        let theme = h.ui.theme().clone();
-        let rect = h.ui.read::<TextInput<Said>, _>(id, |field| field.range_rect(&theme, 4..7)).flatten().unwrap();
+        let rect = h.ui.locate::<TextInput<Said>, _>(id, |field, cx| field.range_rect(cx, 4..7)).flatten().unwrap();
         h.messages();
         h.right_click(rect.center().x, rect.center().y);
         assert_eq!(h.messages(), [Said::Mark(4)]);
@@ -1114,6 +1115,20 @@ mod tests {
         h.ui.with::<TextInput<Said>, _>(id, |field| field.set_text("é"));
         h.ui.repaint_with::<TextInput<Said>>(id, |field| field.set_marks(&[1..2, 4..7], Some(4..7)));
         h.render();
+    }
+
+    /// A field that got the focus before it had a place scrolled for a
+    /// width of nothing, and a menu at one of its words opened far away.
+    #[test]
+    fn a_range_is_found_where_it_will_be_painted() {
+        let id = Id::named(1);
+        let mut h: Harness<()> = Harness::new(column().child(TextInput::area().text_value("aaa bbb ccc").with_id(id)), 200, 60);
+        h.ui.focus(Some(id));
+        let place = |h: &mut Harness<()>| h.ui.locate::<TextInput<()>, _>(id, |field, cx| field.range_rect(cx, 4..7)).flatten().unwrap();
+        let early = place(&mut h);
+        h.render();
+        assert_eq!(early, place(&mut h));
+        assert!(early.y >= 0, "{early:?}");
     }
 
     #[test]

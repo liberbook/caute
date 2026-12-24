@@ -1394,11 +1394,7 @@ impl Shell {
         match modal {
             Modal::Menu(menu) => {
                 // About a word being written: under it, however it was asked for.
-                let theme = ui.theme().clone();
-                let word = menu.about.clone().and_then(|range| {
-                    ui.layout_now();
-                    ui.read::<Field, _>(msg::COMPOSER, |field| field.range_rect(&theme, range)).flatten()
-                });
+                let word = menu.about.clone().and_then(|range| ui.locate::<Field, _>(msg::COMPOSER, |field, cx| field.range_rect(cx, range)).flatten());
                 let anchor = match (word, self.menu_at) {
                     (Some(word), _) => Anchor::Below(word),
                     (None, Some(at)) => Anchor::At(at),

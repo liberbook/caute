@@ -218,6 +218,22 @@ impl<M: 'static> Ui<M> {
         self.damage = self.damage.union(damage);
     }
 
+    /// Ask the widget with the given id where something in it is, after a
+    /// layout: `f` also gets what measuring needs.
+    pub fn locate<T: Widget<M> + 'static, R>(&mut self, id: Id, f: impl FnOnce(&mut T, &LayoutCx<'_>) -> R) -> Option<R> {
+        self.ensure_layout();
+        let cx = LayoutCx { fonts: &*self.fonts, theme: &self.theme };
+        let (mut f, mut result) = (Some(f), None);
+        let mut apply = |widget: &mut dyn Widget<M>| {
+            if let (Some(target), Some(f)) = (widget.as_any_mut().downcast_mut::<T>(), f.take()) {
+                result = Some(f(target, &cx));
+            }
+        };
+        let _ = visit(&mut *self.root, id, &mut apply)
+            || self.layers.iter_mut().any(|layer| visit(&mut *layer.widget, id, &mut apply));
+        result
+    }
+
     /// Look at the widget with the given id without changing it: nothing
     /// is laid out or painted again afterwards. `T` is its concrete type.
     pub fn read<T: Widget<M> + 'static, R>(&mut self, id: Id, f: impl FnOnce(&T) -> R) -> Option<R> {
@@ -332,6 +348,11 @@ impl<M: 'static> Ui<M> {
     /// user clicks beside it or presses Esc).
     pub fn has_layer(&self, id: LayerId) -> bool {
         self.layers.iter().any(|layer| layer.id == id)
+    }
+
+    /// Where the topmost layer is, as last laid out.
+    pub fn top_layer_rect(&self) -> Option<Rect> {
+        self.layers.last().map(|layer| layer.widget.base().rect)
     }
 
     pub fn layer_count(&self) -> usize {

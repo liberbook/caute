@@ -131,11 +131,18 @@ impl Rig {
     }
 
     fn word_rect(&mut self, word: &str) -> Rect {
-        let theme = self.h.harness.ui.theme().clone();
-        self.field(|field| {
+        let place = self.h.harness.ui.locate::<Field, _>(msg::COMPOSER, |field, cx| {
             let at = field.text().find(word).expect("the word is there");
-            field.range_rect(&theme, at..at + word.len()).expect("it is on screen")
-        })
+            field.range_rect(cx, at..at + word.len())
+        });
+        place.flatten().expect("it is on screen")
+    }
+
+    /// The open menu touches the word, from above or below.
+    fn menu_is_at(&mut self, word: &str) {
+        let word = self.word_rect(word);
+        let menu = self.h.harness.ui.top_layer_rect().expect("a menu");
+        assert!(menu.bottom() == word.y || menu.y == word.bottom(), "{menu:?} {word:?}");
     }
 
     fn right_click(&mut self, word: &str) {
@@ -191,10 +198,8 @@ fn a_suggestion_is_picked_with_the_mouse_and_can_be_undone() {
         rig.write("hello wrold day ");
         rig.right_click("wrold");
         assert_eq!(rig.labels(), ["world", "Add to dictionary", "Ignore"]);
-        let word = rig.word_rect("wrold");
         assert!(rig.h.shell.presenter().current_mark().is_some());
-        let shown = rig.h.harness.ui.find_text("world").map(|rect| (rect.y - word.y).abs());
-        assert!(shown.is_none_or(|away| away < 300), "the menu is near the word");
+        rig.menu_is_at("wrold");
         rig.pick("world");
         assert_eq!((rig.text().as_str(), rig.marked().len()), ("hello world day ", 0));
         assert_eq!(rig.caret(), 16, "a click on a word does not take the caret there");
@@ -345,6 +350,16 @@ fn the_window_never_waits_for_a_slow_dictionary() {
     rig.h.idle();
     assert_eq!(rig.marked(), ["bomba", "wrold"]);
     assert!(rig.labels().is_empty(), "the menu was called off by typing on");
+}
+
+#[test]
+fn the_menu_opens_at_the_word_of_a_text_not_painted_yet() {
+    for style in STYLES {
+        let mut rig = rig(style, KeyMode::Standard);
+        rig.act(Intent::Paste("hello wrold ".to_owned() + &"hello day ".repeat(20)));
+        rig.act(Intent::Spelling(SpellingIntent::SuggestNext));
+        rig.menu_is_at("wrold");
+    }
 }
 
 #[test]
