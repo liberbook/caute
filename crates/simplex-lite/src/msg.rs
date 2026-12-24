@@ -58,6 +58,9 @@ pub enum Msg {
     SimplexLink(String),
     /// The text or the caret of a field changed.
     Text(FieldId),
+    /// A right click on a marked word of the message being written, at this
+    /// byte of its text.
+    MarkMenu(usize),
     /// The pointer went down in a field: it gets the focus.
     FieldPressed(FieldId),
     /// The conversation was scrolled: the first row in view, the row after

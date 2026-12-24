@@ -88,6 +88,11 @@ impl Rig {
         }
     }
 
+    /// The word the open menu is about.
+    fn asked(&self) -> String {
+        self.text()[self.menu().about.expect("a menu about a word")].to_owned()
+    }
+
     fn lines(&self) -> Vec<SheetLine> {
         match self.ui.modals().last() {
             Some(Modal::Sheet(sheet)) => sheet.lines.clone(),
@@ -192,7 +197,7 @@ fn a_correction_keeps_the_caret_with_its_text() {
     assert_eq!(rig.menu().items[0].label, "world");
     assert_eq!(rig.menu().about, Some(6..11));
     rig.pick("world");
-    assert_eq!((rig.text().as_str(), rig.cursor()), ("hello world day ", 11));
+    assert_eq!((rig.text().as_str(), rig.cursor()), ("hello world day ", 16));
     assert!(rig.marked().is_empty() && rig.ui.modals().is_empty());
     let edit = TextEdit::Replace { start: 6, end: 11, text: "world".into() };
     assert_eq!(rig.ui.take_corrections(), [edit]);
@@ -212,13 +217,13 @@ fn the_same_key_walks_through_the_marks() {
     let mut rig = rig();
     rig.type_text("wrold hello dya ");
     rig.spell(SpellingIntent::SuggestNext);
-    assert!(rig.menu().title.contains("wrold"), "round from the end to the first");
+    assert_eq!(rig.asked(), "wrold", "round from the end to the first");
     rig.act(Intent::Back);
     rig.spell(SpellingIntent::SuggestNext);
-    assert!(rig.menu().title.contains("dya"), "its menu was closed: on to the next");
+    assert_eq!(rig.asked(), "dya", "its menu was closed: on to the next");
     rig.act(Intent::Back);
     rig.spell(SpellingIntent::SuggestPrevious);
-    assert!(rig.menu().title.contains("wrold"));
+    assert_eq!(rig.asked(), "wrold");
 }
 
 #[test]
@@ -226,7 +231,7 @@ fn a_key_finishes_the_word_being_typed() {
     let mut rig = rig();
     rig.type_text("hello wrold");
     rig.spell(SpellingIntent::SuggestNext);
-    assert!(rig.menu().title.contains("wrold"));
+    assert_eq!(rig.asked(), "wrold");
     rig.pick("world");
     assert_eq!((rig.text().as_str(), rig.cursor()), ("hello world", 11));
     rig.spell(SpellingIntent::SuggestNext);

@@ -10,7 +10,7 @@
 //! belong to the text under the caret, PageUp/PageDown scroll the open
 //! conversation wherever the focus is.
 
-use sx_presentation::{Context, Focus, Intent, MessageAction, TextEdit};
+use sx_presentation::{Context, Focus, Intent, MessageAction, SpellingIntent, TextEdit};
 use sx_ui::{Key, KeyEvent};
 
 /// Something only this front end does: it moves pixels, not state.
@@ -93,6 +93,11 @@ fn global(key: &KeyEvent, context: Context, hints: Hints) -> Option<KeyAction> {
         Key::F(1) if main => Do(Intent::ShowHelp),
         Key::F(10) if main => Do(Intent::ShowMainMenu),
         Key::F(3) if panes && hints.conversation => Do(if mods.shift { Intent::SearchPrev } else { Intent::SearchNext }),
+        // The usual spelling key; it works on the message being written,
+        // whichever pane has the keys.
+        Key::F(7) if panes && hints.conversation => {
+            Do(Intent::Spelling(if mods.shift { SpellingIntent::SuggestPrevious } else { SpellingIntent::SuggestNext }))
+        }
         Key::Char('n') if ctrl && main => Do(Intent::ShowNewChat),
         Key::Char('p') if ctrl && main => Do(Intent::ShowProfiles),
         Key::Char('f') if ctrl && main => Do(Intent::StartChatSearch),
@@ -320,7 +325,7 @@ pub const HELP: &[(&str, &[(&str, &str)])] = &[
         "Mouse",
         &[
             ("Click", "open a chat, follow a link, press a button"),
-            ("Right click", "menu of the chat or of the message"),
+            ("Right click", "menu of the chat, message or misspelled word"),
             ("Drag  double click", "select text of a message; Ctrl+C copies it"),
             ("Wheel", "scroll; older messages load near the top"),
             ("Drop a file", "attach it to the message being written"),
@@ -364,6 +369,7 @@ pub const HELP: &[(&str, &[(&str, &str)])] = &[
             ("Ctrl+O  Ctrl+U  Ctrl+Shift+X", "attach a file / remove the attachment"),
             ("Ctrl+R", "reply to the selected message"),
             ("Ctrl+T", "disappearing-message timer"),
+            ("F7  Shift+F7", "suggestions for the next / previous misspelled word"),
             ("Ctrl+C  Ctrl+X  Ctrl+V  Ctrl+A  Ctrl+Z", "copy, cut, paste, select all, undo"),
         ],
     ),

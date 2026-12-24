@@ -12,7 +12,7 @@ mod settings;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use sx_application::ports::{settings_keys, Clipboard, InstanceGuard, NoCalls, Notifier, Preferences};
+use sx_application::ports::{settings_keys, Clipboard, DictionarySource, InstanceGuard, NoCalls, Notifier, Preferences, SystemLanguages};
 use sx_application::Ports;
 use sx_gateway::{CoreGateway, GatewayConfig};
 
@@ -57,6 +57,21 @@ impl Clipboard for NoClipboard {
     fn paste(&self) -> Option<String> {
         None
     }
+}
+
+/// Nothing is looked up or loaded before a text is checked.
+fn system_dictionaries() -> Arc<dyn DictionarySource> {
+    Arc::new(HunspellFolders::of_system(&sx_platform::process_env))
+}
+
+fn session_languages() -> Arc<dyn SystemLanguages> {
+    Arc::new(SessionLanguages::new(sx_platform::process_env))
+}
+
+/// Ports made elsewhere (sample data), with the system's dictionaries and
+/// languages for the spell checker. Where words are kept stays as it is.
+pub fn with_system_spelling(ports: Ports) -> Ports {
+    Ports { dictionaries: system_dictionaries(), system_languages: session_languages(), ..ports }
 }
 
 /// Builds every port on the real chat core and this system.
@@ -188,9 +203,8 @@ pub fn build_with(options: &Options, clipboard: Option<Arc<dyn Clipboard>>, hook
         profile_control: core.profile_control,
         reset: core.reset,
         folders: Arc::new(LocalFolders),
-        // Nothing is looked up or loaded before a text is checked.
-        dictionaries: Arc::new(HunspellFolders::of_system(&sx_platform::process_env)),
-        system_languages: Arc::new(SessionLanguages::new(sx_platform::process_env)),
+        dictionaries: system_dictionaries(),
+        system_languages: session_languages(),
         personal_words: Arc::new(WordFile::new(paths.words_file())),
     })
 }

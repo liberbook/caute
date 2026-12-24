@@ -22,7 +22,7 @@ use sx_presentation::conversation::{ConversationView, Row, SearchView};
 use sx_presentation::files::BrowsePurpose;
 use sx_presentation::modal::{Modal, SheetLine};
 use sx_presentation::{
-    ClockInfo, Context, Focus, Intent, MessageAction, Presenter, Screen, StatusView, TextEdit, TextInput, UnlockStage,
+    ClockInfo, Context, Focus, Intent, MessageAction, Presenter, Screen, SpellingIntent, StatusView, TextEdit, TextInput, UnlockStage,
 };
 use sx_ui::draw::{Point, Rect};
 use sx_ui::{
@@ -239,6 +239,7 @@ impl Shell {
         presenter.set_front_end(concat!("simplex-lite ", env!("CARGO_PKG_VERSION")), options.tray);
         presenter.offer_appearance(options.dark);
         presenter.force_appearance(options.style, options.keys);
+        presenter.offer_spelling();
         Self {
             style: style::for_setting(presenter.appearance().style),
             appearance: None,
@@ -571,6 +572,7 @@ impl Shell {
             Msg::ShowPicture(id) => self.show_picture(id, ui),
             Msg::ClosePicture => self.close_picture(ui),
             Msg::Text(field) => self.push_text(field, ui),
+            Msg::MarkMenu(at) => self.intent(Intent::Spelling(SpellingIntent::SuggestAt(at))),
             Msg::FieldPressed(field) => {
                 self.enter_field(field);
             }
@@ -807,6 +809,28 @@ impl Shell {
         if known.text() != text {
             *known = TextInput::with_text(text);
             ui.with::<Field, _>(field_widget(field), |widget| widget.set_text(text));
+        }
+    }
+
+    /// Corrections the presenter made (a suggestion was picked) become
+    /// edits of the widget, so they can be undone and the caret stays.
+    fn pull_corrections(&mut self, ui: &mut Ui<Msg>) {
+        for edit in self.presenter.take_corrections() {
+            let TextEdit::Replace { start, end, text } = &edit else { continue };
+            let Some(known) = self.fields.get_mut(&FieldId::Composer) else { continue };
+            let done = ui.with::<Field, _>(msg::COMPOSER, |widget| widget.text() == known.text() && widget.replace_range(*start..*end, text));
+            if done == Some(true) {
+                known.apply(&edit);
+            }
+        }
+    }
+
+    /// The composer's caret, where the presenter has it.
+    fn pull_caret(&mut self, cursor: usize, ui: &mut Ui<Msg>) {
+        let known = self.fields.entry(FieldId::Composer).or_default();
+        if known.cursor() != cursor {
+            known.set_cursor(cursor);
+            ui.repaint_with::<Field>(msg::COMPOSER, |widget| widget.set_caret(cursor));
         }
     }
 
@@ -1244,12 +1268,15 @@ impl Shell {
             }
             return;
         };
+        self.pull_corrections(ui);
         let closed = view.disabled.clone().map(|reason| (reason, prompt));
         let before = self.drawn.composer.take();
         let prompt = self.prompt();
         let rebuilt = before.as_ref().map(|drawn| (&drawn.closed, &drawn.prompt)) != Some((&closed, &prompt));
         if rebuilt {
             self.fields.remove(&FieldId::Composer);
+            // The same text goes on in the new field, with its undo steps.
+            let buffer = ui.read::<Field, _>(msg::COMPOSER, |old| old.buffer().clone()).filter(|buffer| buffer.text() == view.text);
             let content = match &closed {
                 Some((reason, prompt)) => self.style.composer_closed(reason, prompt.as_ref()),
                 None => {
@@ -1258,6 +1285,9 @@ impl Shell {
                 }
             };
             set_slot(ui, msg::COMPOSER_SLOT, content);
+            if let (Some(buffer), None) = (buffer, &closed) {
+                ui.with::<Field, _>(msg::COMPOSER, |field| field.set_buffer(buffer));
+            }
             self.drawn.focus = None;
         }
         if closed.is_none() {
@@ -1274,6 +1304,9 @@ impl Shell {
                 ui.with::<Button<Msg>, _>(msg::SEND, |button| button.set_label(label));
             }
             self.pull_text(FieldId::Composer, &view.text, ui);
+            self.pull_caret(view.cursor, ui);
+            let (marks, current) = (self.presenter.spelling_marks(), self.presenter.current_mark());
+            ui.repaint_with::<Field>(msg::COMPOSER, |field| field.set_marks(marks, current));
         }
         self.drawn.composer = Some(ComposerDrawn { closed, extras: view, prompt });
     }
@@ -1360,8 +1393,18 @@ impl Shell {
         let ids = LayerIds::at(depth);
         match modal {
             Modal::Menu(menu) => {
-                let anchor = self.menu_at.map_or(Anchor::Center, Anchor::At);
-                let widget = view::layers::menu(menu, self.menu_at.is_none());
+                // About a word being written: under it, however it was asked for.
+                let theme = ui.theme().clone();
+                let word = menu.about.clone().and_then(|range| {
+                    ui.layout_now();
+                    ui.read::<Field, _>(msg::COMPOSER, |field| field.range_rect(&theme, range)).flatten()
+                });
+                let anchor = match (word, self.menu_at) {
+                    (Some(word), _) => Anchor::Below(word),
+                    (None, Some(at)) => Anchor::At(at),
+                    (None, None) => Anchor::Center,
+                };
+                let widget = view::layers::menu(menu, self.menu_at.is_none() || menu.about.is_some());
                 ui.open_layer(LayerKind::Menu, anchor, Box::new(widget))
             }
             Modal::Confirm(confirm) => ui.show_dialog(view::layers::confirm(confirm, ids)),

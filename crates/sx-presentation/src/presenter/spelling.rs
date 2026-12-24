@@ -186,7 +186,10 @@ impl Presenter {
             }
             S::SuggestAt(at) => {
                 if let Some(mark) = self.checker().and_then(|checker| checker.mark_at(at)) {
-                    self.suggest(mark);
+                    // The caret stays where the user writes.
+                    if let Some(checker) = self.checker() {
+                        checker.suggest(mark);
+                    }
                 }
             }
             ref key @ S::Suggest => self.with_mark(key, |checker| checker.here().or_else(|| checker.beside(true)), Self::suggest),
@@ -245,6 +248,7 @@ impl Presenter {
         }
     }
 
+    /// Suggestions asked for with a key: the caret goes along.
     fn suggest(&mut self, mark: Range<usize>) {
         self.go_to_mark(mark.clone());
         if let Some(checker) = self.checker() {

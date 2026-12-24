@@ -113,6 +113,8 @@ pub fn area(view: &ComposerView, prompt: &Prompt) -> W {
         .submit_on_enter()
         .text_value(&view.text)
         .on_change(|_| Msg::Text(FieldId::Composer))
+        .on_caret(|| Msg::Text(FieldId::Composer))
+        .on_mark(Msg::MarkMenu)
         .with_id(COMPOSER);
     let plus = Pressable::new(Panel::new(Label::new("+").size(16.0).mono().muted()).padding((4.0, 0.0)))
         .radius(radius(4.0))

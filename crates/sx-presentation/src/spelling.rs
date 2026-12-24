@@ -149,7 +149,7 @@ impl SpellingVm {
             self.words = words::words(text);
             self.cancel_request();
         }
-        if self.current.as_ref().is_some_and(|mark| changed || !(mark.start..=mark.end).contains(&cursor)) {
+        if self.current.as_ref().is_some_and(|mark| changed || (moved && !(mark.start..=mark.end).contains(&cursor))) {
             self.current = None;
         }
         self.look();
@@ -340,9 +340,10 @@ impl SpellingVm {
     }
 }
 
-/// The menu of a misspelled word.
+/// The menu of a misspelled word. It opens at the word, which is shown on a
+/// band meanwhile, so a title only says what the entries do not.
 fn suggestion_menu(word: &str, mark: &Range<usize>, suggestions: Vec<String>) -> Menu {
-    let title = if suggestions.is_empty() { format!("No suggestions for “{word}”") } else { format!("“{word}”") };
+    let title = if suggestions.is_empty() { format!("No suggestions for “{word}”") } else { String::new() };
     // Enter on a menu without suggestions must not add the misspelling.
     let selected = usize::from(suggestions.is_empty());
     let mut items: Vec<MenuItem> = suggestions

@@ -29,6 +29,8 @@ mod shell;
 mod tests;
 #[cfg(test)]
 mod tests_keys;
+#[cfg(test)]
+mod tests_spelling;
 mod text_sync;
 mod view;
 mod widgets;
@@ -500,7 +502,9 @@ fn run(args: Args, started: Instant, output: &CoreOutput) -> ExitCode {
         }
     });
     let ports = match &demo {
-        Some(demo) => Ok(demo.ports()),
+        // Spelling with the real dictionaries, which are the system's and no
+        // data of the user's; added words stay in memory.
+        Some(demo) => Ok(sx_wiring::with_system_spelling(demo.ports())),
         None => {
             // The clipboard the window uses, for the application's copies too.
             let clipboard = clipboard::SessionClipboard::start(sx_ui::system_clipboard);
