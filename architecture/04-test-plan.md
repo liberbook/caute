@@ -45,13 +45,14 @@ Counts are `#[test]` functions on `master` (unit tests in `src/` and integration
 | `sx-dbus` | infrastructure | 14 | unit (wire format, connection) | `src/` |
 | `sx-wiring` | composition | 11 | unit (settings precedence, guard) | `src/` |
 | `simplex-tui` | front end | 43 | draws into a test buffer | `src/ui/tests.rs`, `src/keys.rs` |
-| `sx-draw` | front end support | 44 | unit (canvas, text, images) | `src/` |
+| `sx-font` | front end support | 38 | unit (every table, on tables built in the tests), damaged fonts (`damage.rs`, with an `#[ignore]`d long run), digests of whole installed fonts (`golden.rs`) | `src/`, `tests/` |
+| `sx-draw` | front end support | 47 | unit (canvas, text, images) | `src/` |
 | `sx-ui` | front end support | 73 | unit + behaviour of widgets | `src/`, `tests/behaviour.rs` |
 | `sx-tray` | front end support | 15 | unit | `src/` |
 | `simplex-lite` | front end | 70 | drives `Shell` on a headless `Ui` | `src/tests.rs` and others |
 | `sx-probe` | tool | 0 | (a spike binary) | |
 
-Total: 795 test functions.
+Total: 836 test functions.
 
 ### The fake backend
 

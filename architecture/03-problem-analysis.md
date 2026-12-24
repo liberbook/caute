@@ -221,11 +221,11 @@ abstraction gap" (p. 95). Here the gap is large on both sides:
 | Side | What the problem speaks of | What the technology offers | Gap filled by (design) |
 |---|---|---|---|
 | Chat engine | chats, messages, files, profiles, events | a C ABI (`chat_migrate_init`, `chat_send_cmd`, `chat_recv_msg_wait`, ...) over a Haskell runtime. Commands are strings such as `/_send ...`, answers are JSON `{"result"}`/`{"error"}`, every returned string must be `free()`d, and field names change between core versions | three adaptation crates: `sx-ffi` (safe handle over `dlopen` and the GHC runtime), `sx-wire` (JSON types and command strings, tolerant of unknown tags), `sx-gateway` (ports implemented, JSON mapped to domain types) |
-| Window | lists, bubbles, text fields, menus, a tray | a pixel buffer (`softbuffer`), window events (`winit`), glyph outlines (`ab_glyph`), X11 and D-Bus protocols. There is no toolkit, by requirement N1 | `sx-draw` (canvas, fonts, images), `sx-ui` (retained widget tree, text editing, virtual list, file chooser), `sx-tray` (StatusNotifierItem and XEmbed), `sx-dbus` (a D-Bus client written by hand) |
+| Window | lists, bubbles, text fields, menus, a tray | a pixel buffer (`softbuffer`), window events (`winit`), font files, X11 and D-Bus protocols. There is no toolkit, by requirement N1 | `sx-font` (reads fonts, fills glyphs), `sx-draw` (canvas, choice of fonts, images), `sx-ui` (retained widget tree, text editing, virtual list, file chooser), `sx-tray` (StatusNotifierItem and XEmbed), `sx-dbus` (a D-Bus client written by hand) |
 | Terminal | the same screens | a character grid (`ratatui`, `crossterm`) | small: `simplex-tui/src/ui` |
 | Desktop | "notify", "open", "the classic app is running" | D-Bus `org.freedesktop.Notifications`, `xdg-open`, `fcntl` record locks, `/proc` scans, inotify | `sx-platform`, `sx-ffi::record_lock`, `sx-wiring::guard` |
 
-Filling the window gap required about 18,000 lines (`sx-draw`, `sx-ui`, `sx-tray`, `sx-dbus`).
+Filling the window gap required about 21,000 lines (`sx-font`, `sx-draw`, `sx-ui`, `sx-tray`, `sx-dbus`).
 This is the price of requirement N1, and the largest single risk (below).
 
 ## 3.6 *Analisi dei rischi* (risk analysis)
