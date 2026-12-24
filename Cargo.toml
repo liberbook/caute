@@ -31,9 +31,9 @@ serde_json = "1"
 ratatui = { version = "0.30", default-features = false, features = ["crossterm", "underline-color"] }
 crossterm = "0.29"
 unicode-width = "0.2"
-# Its Wayland title bars (sctk-adwaita) are what still brings ab_glyph and ttf-parser into the
-# tree; our own fonts are read by sx-font. See "Fonts" in docs/ARCHITECTURE.md.
-winit = "0.30"
+# The default features, but its own Wayland title bars (GNOME) come without the title's text:
+# writing it brings ab_glyph and the unmaintained ttf-parser. See "Fonts" in docs/ARCHITECTURE.md.
+winit = { version = "0.30", default-features = false, features = ["rwh_06", "x11", "wayland", "wayland-dlopen", "wayland-csd-adwaita-notitle"] }
 softbuffer = "0.4"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "gif", "webp"] }
 arboard = { version = "3", default-features = false }

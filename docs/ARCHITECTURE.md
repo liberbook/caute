@@ -459,7 +459,7 @@ the look of all text a little.
 modern fonts no longer have. `Face::pair_positioning` reads the newer table; using it in
 `FontSet` would tighten text in those fonts and move line breaks, so it is a separate decision.
 
-**What remains of `ttf-parser`.** winit draws window title bars itself on Wayland desktops that
-do not (GNOME), through `sctk-adwaita`, which writes the title with `ab_glyph`. winit's feature
-`wayland-csd-adwaita-notitle` would drop both crates and the title's text, but keep the bar and
-its buttons.
+**No title text on GNOME's Wayland.** winit draws window title bars itself on Wayland desktops
+that do not (GNOME), through `sctk-adwaita`, which would write the title with `ab_glyph` and
+`ttf-parser`. The feature `wayland-csd-adwaita-notitle` leaves out both crates and the text; the
+bar and its buttons stay. Other desktops, and X11, draw the title themselves.

@@ -952,6 +952,7 @@ Known gaps, from the code:
 * **Fonts.** Variable fonts are drawn at their default instance, glyphs are not hinted, and
   only the older `kern` table is used for kerning, not `GPOS`. Emoji need a font with PNG
   pictures (`CBDT` or `sbix`); layered vector emoji (`COLR`, `SVG`) are not drawn in colour.
+* **Window title on GNOME with Wayland.** The title bar there has its buttons but no text.
 * **Wayland app id.** The window client does not set one. On X11 its `WM_CLASS` is the
   program name, `simplex-lite`, which matches the `.desktop` file. On Wayland, some
   compositors may not link the window with its menu entry and icon.
