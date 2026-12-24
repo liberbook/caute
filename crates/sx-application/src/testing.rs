@@ -12,6 +12,7 @@ mod settings;
 mod folders;
 mod ports;
 mod seed;
+mod spelling;
 
 use std::collections::{HashMap, VecDeque};
 use std::path::PathBuf;
@@ -138,6 +139,8 @@ pub(crate) struct World {
     pub(crate) forgotten: Vec<FileId>,
     /// Behind the settings and details ports.
     pub(crate) settings: settings::SettingsData,
+    /// Behind the spelling ports.
+    pub(crate) spelling: spelling::SpellingData,
     /// Behind the reports, chat-opening and reset ports.
     pub(crate) reports: reports::ReportData,
 }
@@ -196,6 +199,7 @@ impl World {
             forgotten: Vec::new(),
             settings: settings::SettingsData::default(),
             reports: reports::ReportData::default(),
+            spelling: spelling::SpellingData::default(),
         }
     }
 
@@ -546,7 +550,10 @@ impl FakeBackend {
             opening: this.clone(),
             profile_control: this.clone(),
             reset: this.clone(),
-            folders: this,
+            folders: this.clone(),
+            dictionaries: this.clone(),
+            system_languages: this.clone(),
+            personal_words: this,
         }
     }
 
