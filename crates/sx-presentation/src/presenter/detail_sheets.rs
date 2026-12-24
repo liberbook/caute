@@ -32,6 +32,10 @@ fn when(at: &Timestamp, clock: &ClockInfo) -> String {
 pub(crate) fn lines(sheet: &Sheet, state: &AppState, clock: &ClockInfo) -> Option<(String, Vec<SheetLine>)> {
     let mut lines = Vec::new();
     let title = match &sheet.kind {
+        SheetKind::Spelling { on, overview } => {
+            lines = crate::spelling::settings_lines(*on, overview.as_ref());
+            "Spelling".to_owned()
+        }
         SheetKind::ContactPreferences { contact, preferences, lifetime } => {
             let chat = ChatRef::Direct(*contact);
             match preferences {

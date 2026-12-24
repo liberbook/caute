@@ -26,6 +26,7 @@ mod chat_details;
 mod settings;
 mod people;
 mod sheets;
+mod spelling;
 pub(crate) mod status_clock;
 mod detail_sheets;
 
@@ -62,6 +63,8 @@ impl std::fmt::Debug for SheetUpdate {
 /// Something a job on the worker thread found out, on its way to the view models.
 #[derive(Debug)]
 pub(crate) enum Reply {
+    /// The spelling desk answered.
+    Spelling(sx_application::spelling::Answer),
     /// Data for the sheets of the settings and of the newer screens.
     Update(SheetUpdate),
     /// A chat was made from a link; show who it leads to.
@@ -96,8 +99,16 @@ pub(crate) struct Inbox {
 
 impl Inbox {
     pub(crate) fn post(&self, reply: Reply) {
+        self.put(reply, true);
+    }
+
+    /// Leaves a reply; without `wake` it waits until something else wakes
+    /// the front end.
+    pub(crate) fn put(&self, reply: Reply, wake: bool) {
         self.replies.lock().unwrap_or_else(|p| p.into_inner()).push(reply);
-        (self.wake)();
+        if wake {
+            (self.wake)();
+        }
     }
 
     pub(crate) fn notice(&self, text: impl Into<String>) {
@@ -339,6 +350,8 @@ pub struct Presenter {
     /// The front end offers a choice of style, keys and colours; `Some`
     /// says which are in use (see [`crate::appearance`]).
     pub(crate) appearance: Option<Appearance>,
+    /// The front end marks misspelled words; `None`: it does not.
+    pub(crate) spelling: Option<spelling::Spelling>,
     /// A vim key sequence begun (see [`crate::keymode`]).
     pub(crate) pending_keys: Pending,
     /// A chat being opened and how many unread messages it had, to put the
@@ -401,6 +414,7 @@ impl Presenter {
             close_behavior: None,
             close_answer: None,
             appearance: None,
+            spelling: None,
             pending_keys: Pending::None,
             opening: None,
         }
@@ -451,6 +465,11 @@ impl Presenter {
     /// every key vim does not name, false: the front end's standard key map
     /// decides. See [`crate::keymode`].
     pub fn press(&mut self, press: KeyPress) -> bool {
+        if let KeyPress { key: keymode::Key::Char(ch), command: false } = press {
+            if self.spelling_key(ch) {
+                return true;
+            }
+        }
         if self.appearance().keys != KeyMode::Vim {
             return false;
         }
@@ -600,6 +619,11 @@ impl Presenter {
         });
         let _ = wait.recv();
         self.sync();
+        // One answer may lead to the next question (a key that waited for
+        // words to be looked up then asks for suggestions).
+        while self.wait_for_spelling() {
+            self.sync();
+        }
     }
 
     /// Takes in what changed since the last call: application state and
@@ -616,10 +640,17 @@ impl Presenter {
         }
         let replies = std::mem::take(&mut *self.inbox.replies.lock().unwrap_or_else(|p| p.into_inner()));
         for reply in replies {
-            dirty = true;
-            self.apply(reply);
+            match reply {
+                Reply::Spelling(answer) => dirty |= self.spelling_answer(answer),
+                reply => {
+                    dirty = true;
+                    self.apply(reply);
+                }
+            }
         }
         if dirty {
+            // A draft came back, or a mention's members.
+            self.refresh_spelling(false);
             self.refresh_sheets();
         }
         dirty
@@ -868,6 +899,12 @@ impl Presenter {
 
     /// Does what the user asked for.
     pub fn handle(&mut self, intent: Intent) {
+        let typed = Self::types(&intent);
+        self.dispatch(intent);
+        self.refresh_spelling(typed);
+    }
+
+    fn dispatch(&mut self, intent: Intent) {
         if intent == Intent::Quit {
             self.quit = true;
             return;
