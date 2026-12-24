@@ -64,13 +64,14 @@ flowchart TB
         UI["sx-ui"]
         TRAY["sx-tray"]
         DRAW["sx-draw"]
+        FONT["sx-font"]
         DBUS["sx-dbus"]
         FFI["sx-ffi"]
     end
     subgraph OSP["Piattaforma operativa (operating platform)"]
         direction LR
         CORE[("libsimplex.so<br/>(loaded at run time)")]
-        EXT["crates.io: winit, softbuffer, arboard,<br/>ab_glyph, image, ratatui, crossterm,<br/>serde, libloading, libc, x11rb"]
+        EXT["crates.io: winit, softbuffer, arboard,<br/>image, ratatui, crossterm,<br/>serde, libloading, libc, x11rb"]
         LNX["Linux, X11 / Wayland, D-Bus"]
     end
     TUI -.-> PRESN
@@ -128,6 +129,7 @@ package "Adattamento / servizi di base" {
   [sx-ui]
   [sx-tray]
   [sx-draw]
+  [sx-font]
   [sx-dbus]
   [sx-ffi]
 }
@@ -157,6 +159,7 @@ package "Piattaforma operativa" {
 [sx-tray] ..> [sx-dbus]
 [sx-tray] ..> [sx-draw]
 [sx-ui] ..> [sx-draw]
+[sx-draw] ..> [sx-font]
 [sx-ffi] ..> core : dlopen
 @enduml
 ```
@@ -188,7 +191,8 @@ compared with each `Cargo.toml`. They agree for every crate. Dev-dependencies ar
 | `sx-dbus` | 1,407 | *(none)* | | yes |
 | `sx-platform` | 3,718 | `sx-application`, `sx-domain`, `sx-dbus` | `sx-dbus[testing]` | yes: implements ports |
 | `sx-spell` | 453 | `sx-application`, `spellbook`, `x11rb` | | yes: implements ports |
-| `sx-draw` | 4,226 | `ab_glyph`, `ttf-parser`, `image`, `unicode-segmentation` | | yes |
+| `sx-font` | 3,543 | *(none)* | | yes: knows fonts only |
+| `sx-draw` | 4,584 | `sx-font`, `image`, `unicode-segmentation` | | yes |
 | `sx-ui` | 9,921 | `sx-draw`, `winit`, `softbuffer`, `arboard` | | yes |
 | `sx-tray` | 2,574 | `sx-dbus`, `sx-draw`, `x11rb` | | yes |
 | `sx-wiring` | 917 | `sx-application`, `sx-domain`, `sx-gateway`, `sx-platform`, `sx-spell`, `sx-ffi` | | yes: composition root |
@@ -200,7 +204,7 @@ Checks that follow from the table:
 
 - `sx-domain` has an empty dependency list, so the domain is pure.
 - No crate among `sx-domain`, `sx-application` and `sx-presentation` depends on `sx-wire`,
-  `sx-ffi`, `sx-gateway`, `sx-platform`, `sx-dbus`, `sx-ui`, `sx-draw` or `sx-tray`. The
+  `sx-ffi`, `sx-gateway`, `sx-platform`, `sx-dbus`, `sx-ui`, `sx-draw`, `sx-font` or `sx-tray`. The
   compiler enforces this.
 - `serde` / JSON appears only in `sx-wire` and `sx-gateway`.
 - `unsafe`: the workspace lint forbids it everywhere except `sx-ffi` (`docs/RULES.md`; the
@@ -217,7 +221,7 @@ Checks that follow from the table:
 | *Servizi di base* / middleware (adaptation layer, Exp09Platform in the example) for the chat engine | `sx-gateway`, `sx-wire` | translate between the contracts and the engine's command language |
 | *Infrastruttura* (POSA4) | `sx-platform`, `sx-dbus`, `sx-spell` | domain-independent services: notifications, opener, clipboard, preferences, locks, paths, dictionaries |
 | *Accesso* (POSA4: access to external stores) | `sx-gateway` (through the core, which owns the SQLite databases), `sx-platform::FilePreferences` (own preferences files) | this program never opens a database itself: the core does |
-| *Piattaforma di supporto* (support platform) | `sx-ffi` + `libsimplex.so`; `sx-ui`, `sx-draw`, `sx-tray` over winit/softbuffer/x11rb | the bindings and the hand-written UI toolkit form a platform that the views are built on |
+| *Piattaforma di supporto* (support platform) | `sx-ffi` + `libsimplex.so`; `sx-ui`, `sx-draw`, `sx-font`, `sx-tray` over winit/softbuffer/x11rb | the bindings and the hand-written UI toolkit form a platform that the views are built on |
 | *Sistema operativo* | Linux, X11/Wayland, D-Bus session bus | |
 | (no book layer) composition | `sx-wiring` and each binary's `main.rs` | chooses the concrete adapters (see 5.5) |
 

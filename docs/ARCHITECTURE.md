@@ -7,7 +7,7 @@ code. Where the two differ, this file describes the code.
 ## Layers
 
 ```
- front ends       simplex-tui            simplex-lite (+ sx-ui, sx-draw, sx-tray)
+ front ends       simplex-tui            simplex-lite (+ sx-ui, sx-draw, sx-font, sx-tray)
                         \                 /
  presentation            sx-presentation            Presenter, view models, Intent
                                |
@@ -456,3 +456,42 @@ when the next minute starts; the shell asks `sx-ui` for a timer then (`Ui::reque
 A third style touches: a new module under `view/style/`, a `UiStyle` variant (with its word
 and label), one arm in `for_setting`, and, if it wants its own palette, a `Look` in
 `sx-draw/src/theme.rs`.
+
+## Fonts
+
+Two crates with one border between them:
+
+* `sx-font` reads a font file and fills outlines. It has no dependencies and knows neither
+  the program nor which font is wanted. `Face<D>` holds the file's bytes (`D: AsRef<[u8]>`) and
+  the positions of its tables, checked once when it is opened; each table has its module.
+  Outlines go to an `OutlineSink`; `Outline` keeps one in a buffer that is reused, and
+  `Rasterizer` fills it. So the reader and the filler do not know each other.
+* `sx-draw/src/fonts` chooses. `FontLocator` finds files, `FontSet` loads faces, falls back to
+  other fonts, imitates bold and italic, applies emoji ligatures and keeps the caches. The rest
+  of the program sees only `FontMetrics` and `GlyphSource`.
+
+**Why our own.** `ttf-parser`, under `ab_glyph`, is no longer maintained (RUSTSEC-2026-0192),
+and only a small part of a font library is needed.
+
+**Fonts are not trusted.** Release builds abort on a panic, so `sx-font` must not panic. Reads
+are bounds-checked and return `Option`, positions are added with saturating arithmetic, and
+lints deny indexing, unchecked arithmetic and `unwrap` in it. `limits.rs` bounds the work per
+glyph, nesting, pictures and ligatures. `tests/damage.rs` checks it on damaged fonts; for longer:
+
+```
+SX_FONT_DAMAGE_SECONDS=600 cargo test --release -p sx-font --test damage -- --ignored --nocapture
+```
+
+**Same result as before.** The reader was compared with `ab_glyph` and `ttf-parser` on some
+2,900 faces. `tests/golden.rs` keeps digests of four of them, for the versions of the fonts it
+names. Curves are divided into as many lines as before on purpose: finer ones would change
+the look of all text a little.
+
+**`GPOS` is read but not used.** The old code kerned with the `kern` table alone, which many
+modern fonts no longer have. `Face::pair_positioning` reads the newer table; using it in
+`FontSet` would tighten text in those fonts and move line breaks, so it is a separate decision.
+
+**No title text on GNOME's Wayland.** winit draws window title bars itself on Wayland desktops
+that do not (GNOME), through `sctk-adwaita`, which would write the title with `ab_glyph` and
+`ttf-parser`. The feature `wayland-csd-adwaita-notitle` leaves out both crates and the text; the
+bar and its buttons stay. Other desktops, and X11, draw the title themselves.

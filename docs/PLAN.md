@@ -242,7 +242,7 @@ channels / relays / member admission / support chats / reports.
 
 ## Known limits of the custom-drawn GUI (stated up front)
 
-- `ab_glyph` does no text shaping: Latin, Cyrillic, Greek, CJK and single emoji draw well;
+- There is no text shaping: Latin, Cyrillic, Greek, CJK and single emoji draw well;
   Arabic, Indic scripts, right-to-left text and joined emoji sequences will not be correct
   until a shaping step is added (possible later behind the existing font traits).
 - No accessibility (screen readers), and the text field, menus and file chooser are our own

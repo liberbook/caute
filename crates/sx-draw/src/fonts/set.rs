@@ -1,10 +1,12 @@
+use std::borrow::Cow;
 use std::cell::RefCell;
 use std::collections::HashMap;
-use std::hash::{BuildHasherDefault, Hasher};
 use std::rc::Rc;
 
-use ab_glyph::{point, Font, FontArc, FontRef, FontVec, GlyphId, GlyphImageFormat, PxScale};
+use sx_font::{extract_face, GlyphId, Outline, Rasterizer};
 
+use super::hash::FastMap;
+use super::ligatures::Ligatures;
 use super::locate::{system_font_cache, FontLocator, FontQuery, FontSource, Fontconfig};
 use super::{
     CachedLocator, EmojiBitmap, Family, FontKey, FontMetrics, GlyphBitmap, GlyphSource, VMetrics, SUBPIXEL_STEPS,
@@ -41,137 +43,30 @@ const DIRECT_CHARS: usize = 0x530;
 /// Forget cached kerning pairs of a face beyond this many.
 const KERN_CACHE_LIMIT: usize = 16_384;
 
-/// A minimal multiplicative hasher for the small integer keys used here.
-/// The default SipHash defends against hostile keys, which glyph ids are
-/// not, and it dominated layout time when profiled.
-#[derive(Default)]
-struct FastHasher(u64);
-
-impl Hasher for FastHasher {
-    fn finish(&self) -> u64 {
-        self.0
-    }
-    fn write(&mut self, bytes: &[u8]) {
-        for &byte in bytes {
-            self.write_u64(u64::from(byte));
-        }
-    }
-    fn write_u8(&mut self, value: u8) {
-        self.write_u64(u64::from(value));
-    }
-    fn write_u16(&mut self, value: u16) {
-        self.write_u64(u64::from(value));
-    }
-    fn write_u32(&mut self, value: u32) {
-        self.write_u64(u64::from(value));
-    }
-    fn write_u64(&mut self, value: u64) {
-        self.0 = (self.0.rotate_left(5) ^ value).wrapping_mul(0x517c_c1b7_2722_0a95);
-    }
-}
-
-type FastMap<K, V> = HashMap<K, V, BuildHasherDefault<FastHasher>>;
+/// Tables a face is drawn without: vertical writing and its baselines, and
+/// the signature.
+const UNUSED_TABLES: [&[u8; 4]; 5] = [b"VORG", b"vmtx", b"vhea", b"BASE", b"DSIG"];
 
 /// One loaded font face.
 struct Face {
-    font: FontArc,
-    units_per_em: f32,
+    /// With the file's bytes: read into memory, or the program's own.
+    font: sx_font::Face<Cow<'static, [u8]>>,
     /// Kerning in em by `(left glyph << 16) | right glyph`.
     kerning: FastMap<u32, f32>,
     /// Read for the emoji font only.
     ligatures: Ligatures,
 }
 
-/// The ligature substitutions of a font: which runs of glyphs are drawn
-/// as one. This is how an emoji font says that two regional indicators
-/// are a flag, that a hand and a skin tone are one hand, and that people
-/// joined by zero-width joiners are a family. ab_glyph does not look at
-/// this table and there is no shaping engine here, so the little that
-/// emoji need is read directly.
-#[derive(Default)]
-struct Ligatures {
-    /// By first glyph, longest first, so that the fullest match wins.
-    by_first: FastMap<u16, Vec<Ligature>>,
-}
-
-/// The glyphs that must follow the first one, and the glyph drawn for
-/// the whole run.
-type Ligature = (Box<[u16]>, u16);
-
-/// Refuse tables that claim more entries than any real font has.
-const MAX_LIGATURES: usize = 100_000;
-
-impl Ligatures {
-    fn read(data: &[u8], index: u32) -> Self {
-        use ttf_parser::gsub::SubstitutionSubtable;
-        use ttf_parser::opentype_layout::Coverage;
-
-        let mut by_first: FastMap<u16, Vec<Ligature>> = FastMap::default();
-        let mut count = 0;
-        let face = ttf_parser::Face::parse(data, index).ok();
-        let lookups = face.as_ref().and_then(|face| face.tables().gsub).map(|gsub| gsub.lookups);
-        for lookup in lookups.into_iter().flatten() {
-            for subtable in lookup.subtables.into_iter::<SubstitutionSubtable<'_>>() {
-                let SubstitutionSubtable::Ligature(table) = subtable else {
-                    continue;
-                };
-                let firsts: Vec<u16> = match table.coverage {
-                    Coverage::Format1 { glyphs } => glyphs.into_iter().map(|glyph| glyph.0).collect(),
-                    Coverage::Format2 { records } => {
-                        records.into_iter().flat_map(|record| record.start.0..=record.end.0).collect()
-                    }
-                };
-                for (first, set) in firsts.into_iter().zip(table.ligature_sets) {
-                    for ligature in set {
-                        count += 1;
-                        if count > MAX_LIGATURES {
-                            return Self { by_first };
-                        }
-                        let rest: Box<[u16]> = ligature.components.into_iter().map(|glyph| glyph.0).collect();
-                        by_first.entry(first).or_default().push((rest, ligature.glyph.0));
-                    }
-                }
-            }
-        }
-        for candidates in by_first.values_mut() {
-            candidates.sort_by_key(|(rest, _)| std::cmp::Reverse(rest.len()));
-        }
-        Self { by_first }
-    }
-
-    /// Replace every run of glyphs that has a ligature by it. The flag
-    /// of each glyph says whether it is "glue" (a joiner, a skin tone);
-    /// a ligature never is.
-    fn apply(&self, glyphs: &mut Vec<(u16, bool)>) {
-        if self.by_first.is_empty() {
-            return;
-        }
-        // A result may itself start a longer sequence (a couple joined
-        // to a child): go over the run until nothing changes.
-        for _ in 0..4 {
-            let mut changed = false;
-            let mut at = 0;
-            while at < glyphs.len() {
-                let found = self.by_first.get(&glyphs[at].0).and_then(|candidates| {
-                    candidates.iter().find(|(rest, _)| {
-                        glyphs.len() - at > rest.len()
-                            && glyphs[at + 1..=at + rest.len()].iter().map(|(glyph, _)| glyph).eq(rest.iter())
-                    })
-                });
-                if let Some((rest, result)) = found {
-                    glyphs.splice(at..=at + rest.len(), [(*result, false)]);
-                    changed = true;
-                }
-                at += 1;
-            }
-            if !changed {
-                break;
-            }
-        }
-    }
-}
-
 impl Face {
+    fn em(&self) -> f32 {
+        f32::from(self.font.units_per_em())
+    }
+
+    /// Advance of a glyph, in em.
+    fn advance(&self, glyph: GlyphId) -> f32 {
+        f32::from(self.font.advance(glyph)) / self.em()
+    }
+
     fn kerning(&mut self, left: GlyphId, right: GlyphId) -> f32 {
         let key = (u32::from(left.0) << 16) | u32::from(right.0);
         if let Some(&known) = self.kerning.get(&key) {
@@ -180,7 +75,7 @@ impl Face {
         if self.kerning.len() >= KERN_CACHE_LIMIT {
             self.kerning.clear();
         }
-        let value = self.font.kern_unscaled(left, right) / self.units_per_em;
+        let value = f32::from(self.font.kerning(left, right)) / self.em();
         self.kerning.insert(key, value);
         value
     }
@@ -287,6 +182,9 @@ struct State {
     emoji_clusters: HashMap<Box<str>, Option<Rc<[EmojiGlyph]>>>,
     emoji: FastMap<(u16, u16), Option<Rc<EmojiBitmap>>>,
     emoji_bytes: usize,
+    /// Working memory for drawing a glyph.
+    outline: Outline,
+    rasterizer: Rasterizer,
 }
 
 /// The program's fonts: implements [`FontMetrics`] and [`GlyphSource`].
@@ -360,26 +258,21 @@ impl FontSet {
         if let Some(&known) = state.face_by_source.get(&source) {
             return known;
         }
-        let read = |data: &[u8], index: u32| if ligatures { Ligatures::read(data, index) } else { Ligatures::default() };
-        let font = match &source {
-            FontSource::File(file) => std::fs::read(&file.path).ok().and_then(|data| {
-                // Of a collection only the face in use is kept.
-                let (data, index) = match face_only(&data, file.index) {
-                    Some(alone) => (alone, 0),
-                    None => (data, file.index),
-                };
-                let ligatures = read(&data, index);
-                let font = FontVec::try_from_vec_and_index(data, index).ok()?;
-                Some((FontArc::new(font), ligatures))
+        let file = match &source {
+            // Of a collection only the face in use is kept.
+            FontSource::File(file) => std::fs::read(&file.path).ok().map(|data| {
+                match extract_face(&data, file.index, &UNUSED_TABLES) {
+                    Some(alone) => (Cow::Owned(alone), 0),
+                    None => (Cow::Owned(data), file.index),
+                }
             }),
             // Used where it lies in the program's own memory: no copy.
-            FontSource::Embedded(embedded) => FontRef::try_from_slice(embedded.data)
-                .ok()
-                .map(|font| (FontArc::new(font), read(embedded.data, 0))),
+            FontSource::Embedded(embedded) => Some((Cow::Borrowed(embedded.data), 0)),
         };
-        let loaded = font.and_then(|(font, ligatures)| {
-            let units_per_em = font.units_per_em().filter(|u| *u > 0.0)?;
-            state.faces.push(Face { font, units_per_em, kerning: FastMap::default(), ligatures });
+        let loaded = file.and_then(|(data, index)| {
+            let font = sx_font::Face::open(data, index).ok()?;
+            let ligatures = if ligatures { Ligatures::new(font.ligatures()) } else { Ligatures::default() };
+            state.faces.push(Face { font, kerning: FastMap::default(), ligatures });
             u16::try_from(state.faces.len() - 1).ok()
         });
         state.face_by_source.insert(source, loaded);
@@ -429,12 +322,10 @@ impl FontSet {
     fn resolve_uncached(&self, state: &mut State, key: FontKey, ch: char) -> Option<Resolved> {
         let (primary, synth) = self.primary(state, key)?;
         let lookup = |state: &State, face: u16| {
-            let glyph = state.faces[face as usize].font.glyph_id(ch);
-            (glyph.0 != 0).then_some((face, glyph))
+            state.faces[face as usize].font.glyph(ch).map(|glyph| (face, glyph))
         };
         let resolved = |state: &State, (face, glyph): (u16, GlyphId), synth: u8| {
-            let data = &state.faces[face as usize];
-            Resolved { face, glyph, advance: data.font.h_advance_unscaled(glyph) / data.units_per_em, synth }
+            Resolved { face, glyph, advance: state.faces[face as usize].advance(glyph), synth }
         };
         if let Some(found) = lookup(state, primary) {
             return Some(resolved(state, found, synth));
@@ -483,8 +374,7 @@ impl FontSet {
             // Only a font with embedded pictures is of use here; any other
             // answer (fontconfig always answers something) is ordinary text.
             let font = &state.faces[face as usize].font;
-            let probe = font.glyph_id('\u{1F600}');
-            probe.0 != 0 && font.glyph_raster_image2(probe, u16::MAX).is_some()
+            font.glyph('\u{1F600}').is_some_and(|probe| font.picture(probe, u16::MAX).is_some())
         });
         state.emoji_face = Some(face);
         face
@@ -501,10 +391,10 @@ impl FontSet {
             let data = &state.faces[face as usize];
             // Variation selectors only say "as emoji", which is what
             // happens here anyway.
-            let mut glyphs: Vec<(u16, bool)> = cluster
+            let mut glyphs: Vec<(GlyphId, bool)> = cluster
                 .chars()
                 .filter(|ch| !matches!(ch, '\u{fe00}'..='\u{fe0f}'))
-                .map(|ch| (data.font.glyph_id(ch).0, is_emoji_glue(ch)))
+                .map(|ch| (data.font.glyph(ch).unwrap_or_default(), is_emoji_glue(ch)))
                 .collect();
             data.ligatures.apply(&mut glyphs);
             // Glue the font did not use (a combination it has no
@@ -513,12 +403,9 @@ impl FontSet {
             let pictures: Option<Vec<EmojiGlyph>> = glyphs
                 .iter()
                 .map(|&(glyph, _)| {
-                    let glyph = GlyphId(glyph);
-                    let image = data.font.glyph_raster_image2(glyph, u16::MAX).filter(|_| glyph.0 != 0)?;
-                    matches!(image.format, GlyphImageFormat::Png).then(|| EmojiGlyph {
-                        glyph,
-                        advance: data.font.h_advance_unscaled(glyph) / data.units_per_em,
-                    })
+                    // Glyph 0: the font does not have the character.
+                    data.font.picture(glyph, u16::MAX).filter(|_| glyph != GlyphId::default())?;
+                    Some(EmojiGlyph { glyph, advance: data.advance(glyph) })
                 })
                 .collect();
             pictures.filter(|pictures| !pictures.is_empty()).map(Rc::from)
@@ -554,10 +441,10 @@ impl FontMetrics for FontSet {
         match self.primary(state, font) {
             Some((face, _)) => {
                 let face = &state.faces[face as usize];
-                let scale = px / face.units_per_em;
+                let scale = px / face.em();
                 VMetrics {
-                    ascent: face.font.ascent_unscaled() * scale,
-                    descent: -face.font.descent_unscaled() * scale,
+                    ascent: f32::from(face.font.ascent()) * scale,
+                    descent: -f32::from(face.font.descent()) * scale,
                 }
             }
             // No usable font at all: plausible numbers keep layout sane.
@@ -652,40 +539,26 @@ impl GlyphSource for FontSet {
         }
         let face = &state.faces[resolved.face as usize];
         let px = size / SIZE_STEPS;
-        // ab_glyph scales by line height, we size by em.
-        let scale = PxScale::from(px * face.font.height_unscaled() / face.units_per_em);
         let offset = f32::from(subpixel) / f32::from(SUBPIXEL_STEPS);
-        let bitmap = face
-            .font
-            .outline_glyph(resolved.glyph.with_scale_and_position(scale, point(offset, 0.0)))
-            .and_then(|outline| {
-                let bounds = outline.px_bounds();
-                let width = bounds.width().ceil() as u32;
-                let height = bounds.height().ceil() as u32;
-                if width == 0 || height == 0 || width > 4096 || height > 4096 {
-                    return None;
-                }
-                let mut coverage = vec![0u8; (width * height) as usize];
-                outline.draw(|x, y, c| {
-                    if let Some(cell) = coverage.get_mut((y * width + x) as usize) {
-                        *cell = (c.clamp(0.0, 1.0) * 255.0 + 0.5) as u8;
-                    }
-                });
-                let mut glyph = GlyphBitmap {
-                    left: bounds.min.x.floor() as i32,
-                    top: bounds.min.y.floor() as i32,
-                    width,
-                    height,
-                    coverage: coverage.into_boxed_slice(),
-                };
-                if resolved.synth & SYNTH_ITALIC != 0 {
-                    glyph = slant(&glyph);
-                }
-                if resolved.synth & SYNTH_BOLD != 0 {
-                    glyph = embolden(&glyph, (px / 14.0).round().max(1.0) as u32);
-                }
-                Some(Rc::new(glyph))
-            });
+        state.outline.clear();
+        let has_outline = face.font.outline(resolved.glyph, &mut state.outline);
+        let mask = state.rasterizer.fill(&state.outline, px, face.font.units_per_em(), offset);
+        let bitmap = mask.filter(|_| has_outline).map(|mask| {
+            let mut glyph = GlyphBitmap {
+                left: mask.left,
+                top: mask.top,
+                width: mask.width,
+                height: mask.height,
+                coverage: mask.coverage,
+            };
+            if resolved.synth & SYNTH_ITALIC != 0 {
+                glyph = slant(&glyph);
+            }
+            if resolved.synth & SYNTH_BOLD != 0 {
+                glyph = embolden(&glyph, (px / 14.0).round().max(1.0) as u32);
+            }
+            Rc::new(glyph)
+        });
         // The key and the map's own overhead count too, so that a flood
         // of empty glyphs is bounded as well.
         state.glyph_bytes += 48 + bitmap.as_ref().map_or(0, |b| b.coverage.len());
@@ -708,19 +581,19 @@ impl GlyphSource for FontSet {
         }
         let face = state.emoji_face.flatten()?;
         let font = &state.faces[face as usize].font;
-        let bitmap = font.glyph_raster_image2(emoji.glyph, size).and_then(|image| {
-            let decoded = image::load_from_memory_with_format(image.data, image::ImageFormat::Png).ok()?;
+        let bitmap = font.picture(emoji.glyph, size).and_then(|picture| {
+            let decoded = image::load_from_memory_with_format(picture.png, image::ImageFormat::Png).ok()?;
             let mut rgba = decoded.into_rgba8();
             premultiply(&mut rgba);
             // The picture is drawn for `pixels_per_em`; bring it to ours.
-            let ratio = f32::from(size) / f32::from(image.pixels_per_em.max(1));
+            let ratio = f32::from(size) / f32::from(picture.pixels_per_em);
             let width = (rgba.width() as f32 * ratio).round().max(1.0) as u32;
             let height = (rgba.height() as f32 * ratio).round().max(1.0) as u32;
             let scaled = scale(rgba, width, height);
-            // `origin` is the picture's bottom-left corner relative to the
-            // pen on the baseline, y upwards, in the picture's own pixels.
-            let left = (image.origin.x * ratio).round() as i32;
-            let top = -((image.origin.y * ratio).round() as i32) - height as i32;
+            // Its bottom-left corner is given relative to the pen on the
+            // baseline, y upwards, in the picture's own pixels.
+            let left = (f32::from(picture.left) * ratio).round() as i32;
+            let top = -((f32::from(picture.bottom) * ratio).round() as i32) - height as i32;
             let bitmap = Bitmap::from_rgba(width, height, scaled.into_raw())?;
             Some(Rc::new(EmojiBitmap { left, top, bitmap }))
         });
@@ -898,26 +771,6 @@ mod tests {
     }
 
     #[test]
-    fn ligatures_replace_the_longest_run() {
-        let mut ligatures = Ligatures::default();
-        ligatures.by_first.insert(1, vec![(vec![2, 3].into(), 10), (vec![2].into(), 11)]);
-        ligatures.by_first.insert(10, vec![(vec![4].into(), 20)]);
-        let run = |glyphs: &[u16]| {
-            let mut glyphs: Vec<(u16, bool)> = glyphs.iter().map(|g| (*g, true)).collect();
-            ligatures.apply(&mut glyphs);
-            glyphs
-        };
-        assert_eq!(run(&[1, 2, 3]), [(10, false)]);
-        assert_eq!(run(&[1, 2]), [(11, false)]);
-        assert_eq!(run(&[1, 2, 3, 4]), [(20, false)], "a result starts a longer run");
-        assert_eq!(run(&[5, 1, 2, 9]), [(5, true), (11, false), (9, true)]);
-        assert_eq!(run(&[1]), [(1, true)]);
-        assert_eq!(run(&[]), []);
-        // Garbage instead of a font: no ligatures, no panic.
-        assert!(Ligatures::read(b"not a font", 0).by_first.is_empty());
-    }
-
-    #[test]
     fn synthetic_styles_keep_the_glyph_sane() {
         let glyph = GlyphBitmap { left: 1, top: -4, width: 2, height: 4, coverage: vec![255; 8].into() };
         let bold = embolden(&glyph, 1);
@@ -935,99 +788,5 @@ mod tests {
             cells.iter().enumerate().map(|(x, &c)| x as f32 * f32::from(c)).sum::<f32>() / total
         };
         assert!(centre(0) > centre(3));
-    }
-}
-
-/// Tables a face is drawn without: vertical writing and its baselines.
-const UNUSED_TABLES: [&[u8; 4]; 5] = [b"VORG", b"vmtx", b"vhea", b"BASE", b"DSIG"];
-
-/// One face of a font collection (`.ttc`) as a font file of its own, with
-/// only the tables this program reads: a collection holds several faces
-/// (the CJK one: Japanese, Korean, Chinese...), and reading it whole would
-/// keep all of their tables in memory. `None` when `data` is no collection
-/// or does not read right (it is then used as it is).
-fn face_only(data: &[u8], index: u32) -> Option<Vec<u8>> {
-    let u16_at = |at: usize| data.get(at..at + 2).map(|b| u16::from_be_bytes([b[0], b[1]]));
-    let u32_at = |at: usize| data.get(at..at + 4).map(|b| u32::from_be_bytes([b[0], b[1], b[2], b[3]]));
-    if data.get(0..4)? != b"ttcf" || index >= u32_at(8)? {
-        return None;
-    }
-    let face = u32_at(12 + 4 * index as usize)? as usize;
-    let flavour = u32_at(face)?;
-    let count = usize::from(u16_at(face + 4)?);
-    let mut tables = Vec::with_capacity(count);
-    for n in 0..count {
-        let entry = face + 12 + 16 * n;
-        let tag: [u8; 4] = data.get(entry..entry + 4)?.try_into().ok()?;
-        let (checksum, offset, length) = (u32_at(entry + 4)?, u32_at(entry + 8)? as usize, u32_at(entry + 12)? as usize);
-        if !UNUSED_TABLES.contains(&&tag) {
-            tables.push((tag, checksum, data.get(offset..offset.checked_add(length)?)?));
-        }
-    }
-    let kept = tables.len();
-    let search = 1usize << (usize::BITS - 1 - kept.max(1).leading_zeros());
-    let mut out = Vec::with_capacity(12 + 16 * kept + tables.iter().map(|(_, _, t)| t.len() + 3).sum::<usize>());
-    out.extend(flavour.to_be_bytes());
-    out.extend((kept as u16).to_be_bytes());
-    out.extend(((search * 16) as u16).to_be_bytes());
-    out.extend((search.trailing_zeros() as u16).to_be_bytes());
-    out.extend(((kept * 16 - search * 16) as u16).to_be_bytes());
-    let mut offset = 12 + 16 * kept;
-    for (tag, checksum, table) in &tables {
-        out.extend(tag);
-        out.extend(checksum.to_be_bytes());
-        out.extend((offset as u32).to_be_bytes());
-        out.extend((table.len() as u32).to_be_bytes());
-        offset += table.len().next_multiple_of(4);
-    }
-    for (_, _, table) in &tables {
-        out.extend_from_slice(table);
-        out.resize(out.len().next_multiple_of(4), 0);
-    }
-    Some(out)
-}
-
-#[cfg(test)]
-mod collection_tests {
-    use super::face_only;
-
-    /// A collection of two faces sharing one table, each with one of its own.
-    fn collection() -> Vec<u8> {
-        let mut data = b"ttcf".to_vec();
-        data.extend(0x0001_0000u32.to_be_bytes());
-        data.extend(2u32.to_be_bytes());
-        data.extend(20u32.to_be_bytes());
-        data.extend(64u32.to_be_bytes());
-        // Face directories at 20 and 64; tables from 108.
-        let face = |own: &[u8; 4], own_at: u32| {
-            let mut dir = 0x0001_0000u32.to_be_bytes().to_vec();
-            dir.extend(2u16.to_be_bytes());
-            dir.extend([0u8; 6]);
-            for (tag, at, len) in [(b"cmap", 108u32, 4u32), (own, own_at, 4)] {
-                dir.extend(tag);
-                dir.extend(0u32.to_be_bytes());
-                dir.extend(at.to_be_bytes());
-                dir.extend(len.to_be_bytes());
-            }
-            dir
-        };
-        data.extend(face(b"glyf", 112));
-        data.extend(face(b"vmtx", 116));
-        data.extend(b"CMAPGLYFVMTX");
-        data
-    }
-
-    #[test]
-    fn one_face_of_a_collection_is_cut_out_with_its_tables() {
-        let data = collection();
-        let alone = face_only(&data, 0).expect("a face");
-        assert_eq!(&alone[0..4], &0x0001_0000u32.to_be_bytes());
-        assert_eq!(u16::from_be_bytes([alone[4], alone[5]]), 2);
-        assert!(alone.windows(4).any(|w| w == b"CMAP") && alone.windows(4).any(|w| w == b"GLYF"));
-        assert!(!alone.windows(4).any(|w| w == b"VMTX"));
-        // The second face loses its vertical table: only the shared one is left.
-        let second = face_only(&data, 1).expect("a face");
-        assert_eq!(u16::from_be_bytes([second[4], second[5]]), 1);
-        assert!(face_only(&data, 2).is_none() && face_only(b"OTTO and more", 0).is_none());
     }
 }

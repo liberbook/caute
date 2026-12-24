@@ -4,8 +4,8 @@ A small client for [SimpleX Chat](https://simplex.chat) on Linux, written in Rus
 front ends:
 
 * `simplex-tui` runs in a terminal.
-* `simplex-lite` opens a window. It draws its own interface on the CPU (winit + softbuffer +
-  ab_glyph). It uses no toolkit, no web engine and no GPU.
+* `simplex-lite` opens a window. It draws its own interface on the CPU (winit + softbuffer,
+  and a font reader of its own). It uses no toolkit, no web engine and no GPU.
 
 Both run on the official SimpleX chat core, `libsimplex.so`, the library inside the installed
 SimpleX desktop app. The library is loaded into the process. This project has no
@@ -653,7 +653,7 @@ check.
 
 ## Architecture
 
-A Cargo workspace of 14 crates in four layers. A crate depends only on crates further in.
+A Cargo workspace of 17 crates in four layers. A crate depends only on crates further in.
 The crate boundaries enforce this: a dependency in the wrong direction does not compile.
 
 ```
@@ -662,7 +662,9 @@ The crate boundaries enforce this: a dependency in the wrong direction does not 
                      |                               |    sx-ui     sx-tray
                      |                               |  widgets      tray icon
                      |                               |      \       /
-                     |                               |      sx-draw    canvas, fonts, images
+                     |                               |      sx-draw    canvas, choice of fonts, images
+                     |                               |         |
+                     |                               |      sx-font    reads font files, fills glyphs
                      \___________     _______________/
                                  \   /
  PRESENTATION               sx-presentation          view models, intents, presenter
@@ -693,7 +695,8 @@ The crate boundaries enforce this: a dependency in the wrong direction does not 
 | `sx-platform` | `DataPaths`, `ClassicSettings` (read-only), `FilePreferences`, `DataLock` + classic-app probes, `DesktopNotifier`, `SystemOpener`, `CommandClipboard`, `Osc52Clipboard`, core log | sx-domain, sx-application (std only) |
 | `sx-spell` | `HunspellFolders` (finds and reads the installed dictionaries), `SessionLanguages` (locale, X11 keyboard layouts); the only crate that knows `spellbook` | sx-application, spellbook, x11rb |
 | `sx-wiring` | `build()`: every port on the real core and this system; settings precedence; `SharedDataGuard`; `capture_core_output()` | sx-application, sx-gateway, sx-platform, sx-spell, sx-domain, sx-ffi |
-| `sx-draw` | Pixel canvas, fonts with fallback and colour emoji, text layout and hit testing, image decoding, PNG output | ab_glyph, ttf-parser, image, unicode-segmentation |
+| `sx-draw` | Pixel canvas, fonts with fallback and colour emoji, text layout and hit testing, image decoding, PNG output | sx-font, image, unicode-segmentation |
+| `sx-font` | One face of a TrueType or OpenType file: characters, metrics, outlines, kerning, ligatures, emoji pictures; filling an outline into a coverage mask. Knows nothing of the program | nothing |
 | `sx-ui` | Retained widget tree (`Widget`, `Ui`), virtual list, text input, menus, dialogs, file chooser, window host, headless `Harness` | sx-draw, winit, softbuffer, arboard |
 | `sx-tray` | Tray icon: StatusNotifierItem over D-Bus, or XEmbed with a popup menu | sx-draw, sx-dbus, x11rb |
 | `sx-dbus` | A small hand-written D-Bus client: session bus address, SASL EXTERNAL, marshalling, messages | (std only) |
@@ -858,7 +861,7 @@ tests drive the `Shell` over a headless `Ui`. The terminal client's tests draw i
 ratatui test buffer.
 
 ```
-cargo test -p sx-domain -p sx-wire -p sx-platform -p sx-spell -p sx-wiring -p sx-gateway -p sx-draw -p sx-ui -p sx-tray
+cargo test -p sx-domain -p sx-wire -p sx-platform -p sx-spell -p sx-wiring -p sx-gateway -p sx-font -p sx-draw -p sx-ui -p sx-tray
 cargo test -p sx-application --features testing     # the fake backend and the use-case tests need the feature
 cargo test -p sx-presentation -p simplex-tui -p simplex-lite
 cargo clippy -p <crate> --all-targets
@@ -1000,6 +1003,10 @@ Known gaps, from the code:
   terminal's message field does not mark words yet.
 * **Text selection** in the window client works within one message only, not across several
   messages.
+* **Fonts.** Variable fonts are drawn at their default instance, glyphs are not hinted, and
+  only the older `kern` table is used for kerning, not `GPOS`. Emoji need a font with PNG
+  pictures (`CBDT` or `sbix`); layered vector emoji (`COLR`, `SVG`) are not drawn in colour.
+* **Window title on GNOME with Wayland.** The title bar there has its buttons but no text.
 * **Wayland app id.** The window client does not set one. On X11 its `WM_CLASS` is the
   program name, `simplex-lite`, which matches the `.desktop` file. On Wayland, some
   compositors may not link the window with its menu entry and icon.

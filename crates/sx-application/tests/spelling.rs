@@ -121,7 +121,10 @@ fn languages_change_while_running_and_only_new_ones_are_loaded() {
     assert_eq!(rig.wrong("wrold миир"), ["wrold"]);
     rig.desk.choose(LanguageChoices::default());
     assert_eq!(rig.wrong("wrold миир"), ["wrold", "миир"]);
-    assert_eq!(backend.opened_dictionaries(), ["en_US", "ru_RU", "ru_RU"]);
+    // The first two load at the same time, in either order.
+    let mut opened = backend.opened_dictionaries();
+    opened[..2].sort();
+    assert_eq!(opened, ["en_US", "ru_RU", "ru_RU"]);
 }
 
 #[test]
