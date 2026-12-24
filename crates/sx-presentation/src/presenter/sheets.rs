@@ -512,7 +512,7 @@ fn lines(sheet: &Sheet, state: &AppState, clock: &ClockInfo) -> (String, Vec<She
 
 /// What the settings say about the front end: its name, and - with a
 /// tray - what closing the window does.
-fn front_end_lines(lines: &mut Vec<SheetLine>, client: &str, close: Option<crate::presenter::CloseBehavior>, appearance: Option<crate::appearance::Appearance>) {
+fn front_end_lines(lines: &mut Vec<SheetLine>, client: &str, close: Option<crate::presenter::CloseBehavior>, appearance: Option<crate::appearance::Appearance>, spelling: Option<bool>) {
     use crate::intent::SettingsIntent;
     if !client.is_empty() {
         for line in lines.iter_mut() {
@@ -539,17 +539,24 @@ fn front_end_lines(lines: &mut Vec<SheetLine>, client: &str, close: Option<crate
         ];
         lines.splice(at..at, rows);
     }
+    if let Some(on) = spelling {
+        let writes = Intent::Settings(SettingsIntent::Show(crate::intent::SettingsPage::Privacy));
+        let at = lines.iter().position(|line| line.intent() == Some(&writes)).unwrap_or(lines.len());
+        let row = SheetLine::hinted("Spelling…", if on { "on" } else { "off" }, Intent::Spelling(crate::intent::SpellingIntent::ShowPage));
+        lines.insert(at, row);
+    }
 }
 
 impl Presenter {
     /// Rebuilds the lines of every open sheet from the current data.
     pub(crate) fn refresh_sheets(&mut self) {
+        let spelling = self.spelling_setting();
         let (state, clock) = (&self.state, &self.clock);
         for modal in &mut self.modals {
             if let Modal::Sheet(sheet) = modal {
                 let (title, mut lines) = lines(sheet, state, clock);
                 if matches!(sheet.kind, SheetKind::Settings { .. }) {
-                    front_end_lines(&mut lines, &self.client, self.close_behavior, self.appearance);
+                    front_end_lines(&mut lines, &self.client, self.close_behavior, self.appearance, spelling);
                 }
                 sheet.set_lines(title, lines);
             }

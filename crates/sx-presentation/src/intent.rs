@@ -87,6 +87,34 @@ pub enum AppearanceIntent {
     ToggleTheme,
 }
 
+/// Something about the spelling of the message being written. Places are
+/// byte positions in the composer's text.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SpellingIntent {
+    /// Suggestions for the marked word at this place (a click on it).
+    SuggestAt(usize),
+    /// Suggestions for the marked word at the caret, else for the next one.
+    Suggest,
+    /// The same, but going on to the next word when the menu of the one at
+    /// the caret was closed again; so one key walks through them all.
+    SuggestNext,
+    SuggestPrevious,
+    /// The caret goes to the next or previous marked word.
+    Step { forward: bool },
+    /// The marked word at the caret becomes one of the user's own.
+    AddHere,
+    /// Puts `with` in the place of `word`, if it still stands there.
+    Replace { at: std::ops::Range<usize>, word: String, with: String },
+    /// A word is right from now on: kept, or for this run only.
+    Add(String),
+    Ignore(String),
+
+    /// The settings page.
+    ShowPage,
+    SetOn(bool),
+    SetLanguage { tag: String, on: bool },
+}
+
 /// Something asked for in the settings. One variant of [`Intent`] carries
 /// them all, so the settings can grow without crowding the main list.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -478,6 +506,8 @@ pub enum Intent {
     Settings(SettingsIntent),
     /// Style, keys and colours.
     Appearance(AppearanceIntent),
+    /// Spell checking of the message being written, and its settings.
+    Spelling(SpellingIntent),
     /// Starts the chat again from the "stopped" screen.
     StartChat,
 

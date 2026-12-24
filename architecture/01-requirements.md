@@ -40,6 +40,7 @@ against what `master` implements. The ids are used in [11-traceability.md](11-tr
 | R12 | An incoming call is announced, with the note that calls are not supported yet. There is a place in the architecture for a future call implementation. |
 | R13 | Two front ends, terminal and window, offer the same functions. The window client has a system tray and a choice of what closing the window does. |
 | R14 | Quitting stops the chat, closes the database and releases every lock. |
+| R15 | Misspelled words of the message being written are marked and can be corrected, with no setup, on this computer only (window client). |
 
 ## 1.3 Non-functional requirements
 
@@ -412,6 +413,19 @@ test situations, each of which can be written as a test case in terms of the dom
 | Scenari alternativi | 2a. No tray shows the icon: always `Quit` (the window could not be brought back). 2b. `Ask`: a question is shown, and the user may have the answer remembered. |
 | Postcondizioni | The window is hidden, or UC12 runs. |
 | Tests | `presenter.rs`: `closing_the_window_asks_once_and_the_settings_offer_three_choices` (covers `close_decision`) |
+
+### UC14 Correct a misspelled word
+
+| Field | Content |
+|---|---|
+| ID | UC14 (window client) |
+| Descrizione | Misspelled words of the message being written are marked, and the user corrects one. |
+| Attori | User; Desktop (installed dictionaries, locale, keyboard layouts) |
+| Precondizioni | A chat is open, spell checking is on, a dictionary of the user's language is installed. |
+| Scenario principale | 1. The user finishes a word. 2. The word is looked up in the languages that are on. 3. No language accepts it: it is marked. 4. The user asks for suggestions (right click, F7, `z=`). 5. The user picks one, and it replaces the word as one undo step. |
+| Scenari alternativi | 2a. A link, a name, code, a word with digits, in capitals or too long: not looked up. 2b. No language that is on has the word's alphabet: not marked. 2c. A dictionary is too slow: it is no longer used, and the settings say so. 4a. The text changes before the suggestions arrive: they are dropped. 5a. "Add to dictionary": the word is kept in the user's own list. 5b. "Ignore": it is accepted until the program ends. |
+| Postcondizioni | The message holds the correction. Nothing of the text was stored or sent. |
+| Tests | `sx-application/tests/spelling.rs`, `sx-presentation/tests/spelling.rs`, `simplex-lite/src/tests_spelling.rs`, `sx-spell/tests/dictionaries.rs` |
 
 ## 1.7 Traceability of this phase
 

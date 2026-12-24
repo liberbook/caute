@@ -510,6 +510,7 @@ impl Presenter {
             Intent::ShowFirstMessageForm(chat) => self.show_first_message_form(chat),
             Intent::Settings(intent) => self.settings(intent),
             Intent::Appearance(intent) => self.appearance_intent(intent),
+            Intent::Spelling(intent) => self.spelling_intent(intent),
             Intent::StartChat => self.start_chat(),
             Intent::LoadNewer => self.load_newer(),
             Intent::ShowReports(group) => self.show_reports(group),

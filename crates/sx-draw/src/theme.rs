@@ -83,6 +83,12 @@ pub struct Theme {
     pub success: Color,
     /// Something partly working: some servers answering, not all.
     pub warning: Color,
+    /// The wavy line under marked text (a misspelled word). Red, as
+    /// everywhere, where the look has a red for warnings. In the terminal
+    /// look the dim colour: its orange is kept for failures, its hues for
+    /// people and its green for what can be done, so there the shape of
+    /// the line says it and not its colour.
+    pub mark: Color,
     /// Background of inline code and code blocks.
     pub code_background: Color,
     /// Drawn translucently over the window under a modal dialog.
@@ -122,6 +128,7 @@ impl Theme {
             danger: Color::hex(0xD23B3B),
             success: Color::hex(0x2E9D57),
             warning: Color::hex(0xD9A021),
+            mark: Color::hex(0xD23B3B),
             code_background: Color::hex(0xE4E7EC),
             scrim: Color::hex(0x000000),
             band: Color::hex(0xE6E9EE),
@@ -159,6 +166,7 @@ impl Theme {
             danger: Color::hex(0xEF6464),
             success: Color::hex(0x4CC27A),
             warning: Color::hex(0xE3B341),
+            mark: Color::hex(0xEF6464),
             code_background: Color::hex(0x30353D),
             scrim: Color::hex(0x000000),
             band: Color::hex(0x2B2F36),
@@ -208,6 +216,7 @@ impl Theme {
             danger: p.warn.unwrap_or(p.people[3]),
             success: p.accent,
             warning: p.warn.unwrap_or(p.people[2]),
+            mark: if terminal { p.dim } else { p.people[3] },
             code_background: p.band,
             scrim: Color::hex(0x000000),
             band: p.band,
@@ -382,6 +391,20 @@ mod tests {
             if c <= 0.039_28 { c / 12.92 } else { ((c + 0.055) / 1.055).powf(2.4) }
         };
         0.2126 * channel(color.0) + 0.7152 * channel(color.1) + 0.0722 * channel(color.2)
+    }
+
+    #[test]
+    fn marks_are_seen_and_say_no_more_than_they_should() {
+        for look in [Look::Classic, Look::Soft, Look::Terminal] {
+            for dark in [false, true] {
+                let theme = Theme::of(look, dark);
+                // 3:1 is what WCAG asks of graphics.
+                assert!(contrast(theme.mark, theme.background) >= 3.0 && contrast(theme.mark, theme.band) >= 3.0, "{look:?} {dark}");
+                if look == Look::Terminal {
+                    assert!(theme.mark != theme.danger && theme.mark != theme.accent && !theme.people.contains(&theme.mark));
+                }
+            }
+        }
     }
 
     /// WCAG contrast ratio of two colours.

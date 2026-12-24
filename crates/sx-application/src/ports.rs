@@ -387,6 +387,7 @@ mod profile_control;
 mod reports;
 mod reset;
 mod server_address;
+mod spelling;
 
 pub use console::{Console, ConsoleEntry, ConsoleKind};
 pub use database::{
@@ -407,3 +408,4 @@ pub use profile_control::ProfileControl;
 pub use reports::Reports;
 pub use reset::DataReset;
 pub use server_address::ServerAddress;
+pub use spelling::{Dictionary, DictionarySource, InstalledDictionary, NoSpelling, PersonalWords, SystemLanguages};

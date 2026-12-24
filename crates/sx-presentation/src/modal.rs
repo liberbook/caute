@@ -51,11 +51,20 @@ pub struct Menu {
     pub title: String,
     pub items: Vec<MenuItem>,
     pub selected: usize,
+    /// The part of the message being written it is about (byte range), so
+    /// a view with a pointer can open it there.
+    pub about: Option<std::ops::Range<usize>>,
 }
 
 impl Menu {
     pub fn new(title: impl Into<String>, items: Vec<MenuItem>) -> Self {
-        Self { title: title.into(), items, selected: 0 }
+        Self { title: title.into(), items, selected: 0, about: None }
+    }
+
+    #[must_use]
+    pub fn about_draft(mut self, range: std::ops::Range<usize>) -> Self {
+        self.about = Some(range);
+        self
     }
 }
 
@@ -341,6 +350,8 @@ pub enum SheetKind {
     /// The developer console: the sheet's input field takes a raw command,
     /// `output` is what the core said, oldest first.
     Console { output: Vec<String>, recording: bool },
+    /// Spell checking: `overview` is `None` until it was found out.
+    Spelling { on: bool, overview: Option<sx_application::spelling::Overview> },
     /// The reports of a group, oldest first: for a moderator what members
     /// reported, for another member their own reports. An archived report
     /// has its `deletion` set.

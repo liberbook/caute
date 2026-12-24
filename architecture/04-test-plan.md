@@ -35,24 +35,25 @@ Counts are `#[test]` functions on `master` (unit tests in `src/` and integration
 
 | Crate | Layer | Tests | Kind | Where |
 |---|---|---|---|---|
-| `sx-domain` | domain | 33 | unit, functional | next to each type |
-| `sx-application` | application | 118 | unit (worker, notifications, network address parsing) and integration against `FakeBackend` | `tests/usecases.rs`, `reducer.rs`, `isolation.rs`, `links.rs`, `reports_and_reading.rs`, `settings_and_details.rs` |
-| `sx-presentation` | presentation | 101 | integration: intents in, view models out | `tests/presenter.rs`, `tests/reports_and_reading.rs`, unit tests in `src/` |
+| `sx-domain` | domain | 34 | unit, functional | next to each type |
+| `sx-application` | application | 142 | unit (worker, notifications, network address parsing) and integration against `FakeBackend` | `tests/usecases.rs`, `reducer.rs`, `isolation.rs`, `links.rs`, `reports_and_reading.rs`, `settings_and_details.rs`, `spelling.rs` |
+| `sx-presentation` | presentation | 159 | integration: intents in, view models out | `tests/presenter.rs`, `tests/reports_and_reading.rs`, `tests/spelling.rs`, unit tests in `src/` |
 | `sx-wire` | infrastructure | 37 | unit: decoding of fixtures, exact command strings (checked against the official `SimpleXAPI.kt`) | `src/commands.rs`, `src/responses.rs` |
 | `sx-gateway` | infrastructure | 137 | unit: mapping of recorded fixtures (`map/`, `session.rs`). End to end: 4 tests | `src/**`, `tests/e2e.rs` |
 | `sx-ffi` | infrastructure | 13 | unit (RTS options, record lock, output capture, inotify) | `src/` |
-| `sx-platform` | infrastructure | 86 | unit (paths, classic settings, preferences, notifier on `FakeBus`, opener, lock) | `src/` |
+| `sx-platform` | infrastructure | 88 | unit (paths, classic settings, preferences, notifier on `FakeBus`, opener, lock) | `src/` |
+| `sx-spell` | infrastructure | 16 | unit (encodings, locale and layout names) and the engine on small dictionaries made in the test; the real en, it and ru ones where installed | `src/`, `tests/dictionaries.rs` |
 | `sx-dbus` | infrastructure | 14 | unit (wire format, connection) | `src/` |
 | `sx-wiring` | composition | 11 | unit (settings precedence, guard) | `src/` |
-| `simplex-tui` | front end | 43 | draws into a test buffer | `src/ui/tests.rs`, `src/keys.rs` |
+| `simplex-tui` | front end | 44 | draws into a test buffer | `src/ui/tests.rs`, `src/keys.rs` |
 | `sx-font` | front end support | 38 | unit (every table, on tables built in the tests), damaged fonts (`damage.rs`, with an `#[ignore]`d long run), digests of whole installed fonts (`golden.rs`) | `src/`, `tests/` |
-| `sx-draw` | front end support | 47 | unit (canvas, text, images) | `src/` |
-| `sx-ui` | front end support | 73 | unit + behaviour of widgets | `src/`, `tests/behaviour.rs` |
+| `sx-draw` | front end support | 51 | unit (canvas, text, images) | `src/` |
+| `sx-ui` | front end support | 81 | unit + behaviour of widgets | `src/`, `tests/behaviour.rs` |
 | `sx-tray` | front end support | 15 | unit | `src/` |
-| `simplex-lite` | front end | 70 | drives `Shell` on a headless `Ui` | `src/tests.rs` and others |
+| `simplex-lite` | front end | 131 | drives `Shell` on a headless `Ui` | `src/tests.rs` and others |
 | `sx-probe` | tool | 0 | (a spike binary) | |
 
-Total: 836 test functions.
+Total: 1011 test functions.
 
 ### The fake backend
 

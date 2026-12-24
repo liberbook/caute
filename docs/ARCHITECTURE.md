@@ -15,7 +15,7 @@ code. Where the two differ, this file describes the code.
                                |
  domain                    sx-domain                plain types and rules
 
- composition    sx-wiring  ->  sx-gateway (-> sx-wire, sx-ffi), sx-platform
+ composition    sx-wiring  ->  sx-gateway (-> sx-wire, sx-ffi), sx-platform, sx-spell
 ```
 
 The rules, enforced by the `[dependencies]` of each crate:
@@ -32,7 +32,7 @@ The rules, enforced by the `[dependencies]` of each crate:
 * `sx-presentation` depends only on the two above. It knows nothing of terminals, pixels or
   JSON. Its output is plain data (`ChatListView`, `ConversationView`, `ComposerView`,
   `Modal`, `StatusView`, `Context`), already worded and ordered.
-* Infrastructure (`sx-wire`, `sx-ffi`, `sx-gateway`, `sx-platform`) implements the ports.
+* Infrastructure (`sx-wire`, `sx-ffi`, `sx-gateway`, `sx-platform`, `sx-spell`) implements the ports.
   No inner crate depends on it. JSON types never cross the gateway: `sx-gateway/src/map/`
   turns them into domain types.
 * `sx-wiring` is the shared composition root. `sx_wiring::build(&Options, clipboard)`
@@ -54,6 +54,7 @@ The rules, enforced by the `[dependencies]` of each crate:
 | picture loader | `simplex-lite/src/pictures.rs` | Reads (through the presenter's `FileReader`, decrypted in memory) and scales pictures stored on this device away from the UI thread |
 | notifier | `sx_platform::DesktopNotifier` | `sx-notify` takes notifications from a bounded queue (16; more are dropped, `notify` never blocks) and calls `org.freedesktop.Notifications.Notify` through `sx-dbus`; `sx-notify-read` reads replies and the service's signals (a click calls the hook given by the composition root). Connects on the first notification, again after the bus is lost. `notify-send` only without any session bus, with content-free text, because its command line is public |
 | helpers | `sx-platform` | Short threads that wait for `notify-send`, `xdg-open` and clipboard tools, so no zombie processes are left |
+| `sx-spell`, `sx-spell-<tag>` | `SpellingDesk` (`sx-application/src/spelling/desk.rs`), when something is first written in the window client | One thread per dictionary loads it and looks words up; the desk's thread hands out the questions and waits with a time limit. All sleep while nothing is asked |
 | core-log size | `sx-wiring/src/output.rs` | Every 60 s, cuts `core.log` back when it is over its limit |
 
 The Haskell runtime inside `libsimplex.so` has threads of its own. The core may be called
@@ -303,6 +304,36 @@ the window and launcher, transparent for the tray, with a light grey ramp when t
 panel is dark (`sx_tray::IconLook`).
 No X11 class or Wayland app id is set explicitly, so winit uses the executable name as
 `WM_CLASS` on X11 and sets no app id on Wayland.
+
+### Spell checking
+
+| Piece | Where | Knows |
+|---|---|---|
+| `DictionarySource`, `Dictionary`, `SystemLanguages`, `PersonalWords`, `NoSpelling` | `sx-application/src/ports/spelling.rs` | what is asked of the system |
+| which languages, which parts of a text are words, `SpellingDesk` | `sx-application/src/spelling/` | the rules; threads and time limits |
+| `SpellingVm`, the menu, the settings lines, `SpellingIntent` | `sx-presentation/src/spelling.rs`, `presenter/spelling.rs` | what is marked and offered |
+| marked ranges, `on_mark`, `replace_range` | `sx-ui` `TextInput` | ranges, nothing of spelling |
+| `draw_wave`, `Theme::mark` | `sx-draw` | pixels |
+| `HunspellFolders`, `SessionLanguages` | `sx-spell` | Hunspell files, `spellbook`, X11 |
+
+After every intent the presenter compares the composer's text with the one it checked last
+(`refresh_spelling`). Words it has judged before come from a bounded memory; the others go
+to the desk with an *epoch*, which changes with the languages and the user's words, and
+suggestions carry a *ticket*. Answers with an old epoch or ticket are dropped, and an answer is about words, not
+places, so a late one cannot mark the wrong part of a text that has changed. The desk wakes
+the window only for a word that is wrong or an answer somebody waits for.
+
+`SpellingDesk` limits how long a dictionary may take (30 s to load, 2 s for 64 words, 8 s to
+suggest). One that is slower is left behind on its thread and named in the settings: a
+broken or malicious `.aff` file can make the engine run for very long
+(helix-editor/spellbook issue 22), which is also why words over 30 letters are never asked
+and the threads have 16 MB of stack.
+
+A correction is made in the presenter's text and handed to the window as a `TextEdit`
+(`take_corrections`), so the field makes the same edit in its own undo history. The caret
+goes both ways (`on_caret`, `Shell::pull_caret`), because `]s` moves it from the presenter
+and F7 starts from where the field has it. A front end that never calls
+`Presenter::offer_spelling` (the terminal client) has no checker and no settings row.
 
 ## The terminal client
 

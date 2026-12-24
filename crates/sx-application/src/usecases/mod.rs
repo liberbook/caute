@@ -18,6 +18,7 @@ pub mod profiles;
 pub mod reports;
 pub mod session;
 pub mod settings;
+pub mod spelling;
 
 use sx_domain::{Chat, ChatRef, Message, MessageId, ProfileId};
 

@@ -29,6 +29,8 @@ mod shell;
 mod tests;
 #[cfg(test)]
 mod tests_keys;
+#[cfg(test)]
+mod tests_spelling;
 mod text_sync;
 mod view;
 mod widgets;
@@ -95,7 +97,7 @@ use std::time::{Duration, Instant};
 
 use sx_application::{App, Ports};
 use sx_presentation::files::{PREF_ATTACH_DIR, PREF_SAVE_DIR};
-use sx_presentation::{close_decision, CloseBehavior, CloseDecision, Intent, Screen, SettingsIntent};
+use sx_presentation::{close_decision, CloseBehavior, CloseDecision, Intent, Screen, SettingsIntent, SpellingIntent, TextEdit};
 use sx_tray::{Tray, TrayConfig, TrayEvent, TrayState};
 use sx_ui::draw::{Align, FontSet, Point, Theme};
 use sx_wiring::CoreOutput;
@@ -430,12 +432,50 @@ fn bench(output: &CoreOutput, headless: &mut Headless, demo: &Demo, started: Ins
             h.harness.render();
         })
     });
+    // Off until its own turn, so that nothing is loaded before.
+    headless.shell.message(Msg::Do(Intent::Spelling(SpellingIntent::SetOn(false))), &mut headless.harness.ui);
     time(output, headless, "typing a character (key map, field, presenter, paint of the damage)", 200, &mut |h, _| {
         timed(&mut || {
             h.type_text("a");
             h.harness.paint_damage();
         })
     });
+    // Words this time, about one in four of them misspelled.
+    let words = "hello my frend привет как дила this is teh message ";
+    for (on, name, marked) in [
+        (false, "typing words, spelling off", ""),
+        (true, "typing words, spelling on", "a word finished, until its mark is painted (the check included)"),
+    ] {
+        headless.shell.message(Msg::Do(Intent::Spelling(SpellingIntent::SetOn(on))), &mut headless.harness.ui);
+        headless.shell.message(Msg::Do(Intent::Edit(TextEdit::Clear)), &mut headless.harness.ui);
+        headless.type_text("hello ");
+        // The dictionaries are loaded here, on their own threads.
+        headless.idle();
+        headless.harness.paint_damage();
+        print(output, &format!("RSS {} MB, spelling {}", rss_mb(), if on { "on" } else { "off" }));
+        let mut letters = words.chars().cycle();
+        time(output, headless, name, 200, &mut |h, _| {
+            let letter = letters.next().unwrap_or(' ').to_string();
+            timed(&mut || {
+                h.type_text(&letter);
+                h.harness.paint_damage();
+            })
+        });
+        headless.idle();
+        if on {
+            time(output, headless, marked, 50, &mut |h, run| {
+                // A word not seen before, so nothing comes from memory.
+                h.type_text(&format!("wrol{}{}", char::from(b'a' + (run % 26) as u8), char::from(b'q' + (run / 26) as u8)));
+                h.idle();
+                h.harness.paint_damage();
+                timed(&mut || {
+                    h.type_text(" ");
+                    h.idle();
+                    h.harness.paint_damage();
+                })
+            });
+        }
+    }
     time(output, headless, "a wheel notch in the conversation (rows built, paint)", 200, &mut |h, run| {
         let size = h.harness.ui.size();
         timed(&mut || {
@@ -500,7 +540,9 @@ fn run(args: Args, started: Instant, output: &CoreOutput) -> ExitCode {
         }
     });
     let ports = match &demo {
-        Some(demo) => Ok(demo.ports()),
+        // Spelling with the real dictionaries, which are the system's and no
+        // data of the user's; added words stay in memory.
+        Some(demo) => Ok(sx_wiring::with_system_spelling(demo.ports())),
         None => {
             // The clipboard the window uses, for the application's copies too.
             let clipboard = clipboard::SessionClipboard::start(sx_ui::system_clipboard);

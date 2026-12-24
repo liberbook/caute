@@ -224,6 +224,7 @@ abstraction gap" (p. 95). Here the gap is large on both sides:
 | Window | lists, bubbles, text fields, menus, a tray | a pixel buffer (`softbuffer`), window events (`winit`), font files, X11 and D-Bus protocols. There is no toolkit, by requirement N1 | `sx-font` (reads fonts, fills glyphs), `sx-draw` (canvas, choice of fonts, images), `sx-ui` (retained widget tree, text editing, virtual list, file chooser), `sx-tray` (StatusNotifierItem and XEmbed), `sx-dbus` (a D-Bus client written by hand) |
 | Terminal | the same screens | a character grid (`ratatui`, `crossterm`) | small: `simplex-tui/src/ui` |
 | Desktop | "notify", "open", "the classic app is running" | D-Bus `org.freedesktop.Notifications`, `xdg-open`, `fcntl` record locks, `/proc` scans, inotify | `sx-platform`, `sx-ffi::record_lock`, `sx-wiring::guard` |
+| Spelling | "this word is misspelled", "did you mean" | Hunspell `.aff`/`.dic` files in one of many encodings, the `spellbook` engine, `_XKB_RULES_NAMES` on the X11 root window | `sx-spell`; `SpellingDesk` for threads and time limits |
 
 Filling the window gap required about 21,000 lines (`sx-font`, `sx-draw`, `sx-ui`, `sx-tray`, `sx-dbus`).
 This is the price of requirement N1, and the largest single risk (below).

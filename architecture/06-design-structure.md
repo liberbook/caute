@@ -11,7 +11,7 @@ pattern and its role (catalogue: [10-patterns.md](10-patterns.md)). The legend i
 
 ## 6.1 Control: the ports (contracts) and their implementers
 
-`sx-application` declares **36 port traits**, in `ports.rs` and `ports/*.rs`. All are
+`sx-application` declares **40 port traits**, in `ports.rs` and `ports/*.rs`. All are
 `Send + Sync` and are held as `Arc<dyn Trait>` in the struct `Ports` (`app.rs`). Three kinds of
 implementer exist: `CoreGateway` (one object implementing 29 ports on the chat core), platform
 adapters, and `FakeBackend` (all 36).
@@ -179,7 +179,7 @@ Locations: `FilePreferences`, `RoutedPreferences` (`sx-platform/src/preferences.
 lock and the `simplex.show` watcher. `LayeredPreferences` wraps `Preferences` and adds the
 classic app's values as fallbacks. `SavedNetwork` wraps the gateway's `NetworkControl` and saves
 each change. **Composite**: `RoutedPreferences` routes keys to one of two stores. **Null
-Object**: `NoCalls`, `SilentNotifier`. **Strategy**: the clipboard chosen at the composition
+Object**: `NoCalls`, `SilentNotifier`, `NoSpelling`. **Strategy**: the clipboard chosen at the composition
 root.
 
 ### 6.1.3 All ports
@@ -189,6 +189,7 @@ root.
 | `Session`, `EventStream`, `Profiles`, `ChatRepository`, `Messaging`, `FileTransfers`, `LocalFiles`, `Markdown`, `Connections`, `Contacts`, `Groups` | `ports.rs` | `CoreGateway` |
 | `Preferences`, `PassphraseSource`, `InstanceGuard`, `Notifier`, `Opener`, `Clipboard`, `CallHandler` | `ports.rs` | platform adapters (above) |
 | `Console` | `ports/console.rs` | `CoreGateway` |
+| `DictionarySource`, `Dictionary`, `SystemLanguages`, `PersonalWords` | `ports/spelling.rs` | `HunspellFolders`, its dictionaries and `SessionLanguages` (`sx-spell`), `WordFile` (`sx-platform`); `NoSpelling` |
 | `Database`, `CoreControl`, `Privacy`, `ProfileEditor` | `ports/database.rs` | `CoreGateway` |
 | `PreparedConnections` | `ports/linking.rs` | `CoreGateway` |
 | `GroupMembers`, `ReactionDetails`, `GroupLinks`, `TagEditor` | `ports/members.rs` | `CoreGateway` |
@@ -199,7 +200,7 @@ root.
 | `Reports` | `ports/reports.rs` | `CoreGateway` |
 | `DataReset` | `ports/reset.rs` | `CoreGateway` |
 
-`FakeBackend` implements all 36 ports. `ports/server_address.rs` holds a value type
+`FakeBackend` implements all 40 ports. `ports/server_address.rs` holds a value type
 (`ServerAddress`) and no port. The plan's ports `Clock` and the planned `FileOpener` name do not
 exist: the clock is a value of the presentation layer (`ClockInfo`), and the opener is called
 `Opener`.
@@ -249,7 +250,7 @@ classDiagram
         +transfers: Arc~FileTransfers~
         +notifier: Arc~Notifier~
         +calls: Arc~CallHandler~
-        ... 36 fields
+        ... 39 fields
     }
     class Queries {
         +contact_details(contact) Result

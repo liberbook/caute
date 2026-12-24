@@ -42,21 +42,26 @@ impl FilePreferences {
         for (key, value) in values {
             properties::write_entry(&mut text, key, value);
         }
-        let dir = self.file.parent().unwrap_or(Path::new("."));
-        std::fs::create_dir_all(dir).map_err(|error| io_error("create", dir, &error))?;
-
-        // The temporary file is in the same folder, so the rename cannot
-        // cross file systems and is atomic.
-        let mut name = self.file.file_name().unwrap_or_default().to_os_string();
-        name.push(format!(".{}.tmp", std::process::id()));
-        let temporary = self.file.with_file_name(name);
-        let written = write_private(&temporary, text.as_bytes())
-            .and_then(|()| std::fs::rename(&temporary, &self.file));
-        written.map_err(|error| {
-            let _ = std::fs::remove_file(&temporary);
-            io_error("write", &self.file, &error)
-        })
+        replace_private(&self.file, text.as_bytes())
     }
+}
+
+/// Replaces a file in one step with one only the user can read, creating
+/// its folder first when needed.
+pub(crate) fn replace_private(file: &Path, bytes: &[u8]) -> Result<()> {
+    let dir = file.parent().unwrap_or(Path::new("."));
+    std::fs::create_dir_all(dir).map_err(|error| io_error("create", dir, &error))?;
+
+    // The temporary file is in the same folder, so the rename cannot
+    // cross file systems and is atomic.
+    let mut name = file.file_name().unwrap_or_default().to_os_string();
+    name.push(format!(".{}.tmp", std::process::id()));
+    let temporary = file.with_file_name(name);
+    let written = write_private(&temporary, bytes).and_then(|()| std::fs::rename(&temporary, file));
+    written.map_err(|error| {
+        let _ = std::fs::remove_file(&temporary);
+        io_error("write", file, &error)
+    })
 }
 
 /// Writes a file only the user can read, and waits until it is on disk.
@@ -116,7 +121,7 @@ impl Preferences for RoutedPreferences {
     }
 }
 
-fn io_error(action: &str, path: &Path, error: &std::io::Error) -> AppError {
+pub(crate) fn io_error(action: &str, path: &Path, error: &std::io::Error) -> AppError {
     AppError::Io(format!("Cannot {action} {}: {error}", path.display()))
 }
 

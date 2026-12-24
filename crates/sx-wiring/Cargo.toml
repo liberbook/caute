@@ -9,6 +9,7 @@ license.workspace = true
 sx-application.workspace = true
 sx-gateway.workspace = true
 sx-platform.workspace = true
+sx-spell.workspace = true
 sx-domain.workspace = true
 # The classic app's instance lock (`RecordLock`) and the capture of the core's
 # own printing (`OutputCapture`).

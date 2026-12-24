@@ -11,8 +11,11 @@ use crate::ports::{
     EventStream, FileTransfers, GroupLinks, GroupMembers, Groups, InstanceGuard, LocalFiles, Markdown,
     MessageLifetimes, Messaging, NetworkControl, Notifier, Opener, PassphraseSource, PreparedConnections,
     Preferences, Privacy, ProfileControl, ProfileEditor, Profiles, ReactionDetails, Reports, Servers, Session, TagEditor,
+    DictionarySource, PersonalWords, SystemLanguages,
 };
 use crate::notifications::Notification;
+use crate::spelling::desk::Tools;
+use crate::spelling::{Answer, Limits, SpellingDesk};
 use crate::state::Store;
 use sx_domain::ProfileId;
 use crate::usecases::{
@@ -66,6 +69,9 @@ pub struct Ports {
     pub profile_control: Arc<dyn ProfileControl>,
     pub reset: Arc<dyn DataReset>,
     pub folders: Arc<dyn Folders>,
+    pub dictionaries: Arc<dyn DictionarySource>,
+    pub system_languages: Arc<dyn SystemLanguages>,
+    pub personal_words: Arc<dyn PersonalWords>,
 }
 
 impl std::fmt::Debug for Ports {
@@ -129,6 +135,23 @@ impl App {
     /// a front end may call it from its own thread.
     pub fn folders(&self) -> Arc<dyn Folders> {
         Arc::clone(&self.ports.folders)
+    }
+
+    /// A desk that checks words, for one text field. Nothing is loaded and no
+    /// thread started before the first question; `reply` is called with each
+    /// answer, on the desk's thread. Dropping the desk ends its threads.
+    pub fn spelling(&self, reply: impl Fn(Answer) + Send + 'static) -> SpellingDesk {
+        self.spelling_within(Limits::default(), reply)
+    }
+
+    /// [`App::spelling`] with other time limits (tests use short ones).
+    pub fn spelling_within(&self, limits: Limits, reply: impl Fn(Answer) + Send + 'static) -> SpellingDesk {
+        let tools = Tools {
+            dictionaries: Arc::clone(&self.ports.dictionaries),
+            languages: Arc::clone(&self.ports.system_languages),
+            words: Arc::clone(&self.ports.personal_words),
+        };
+        SpellingDesk::new(tools, limits, reply)
     }
 
     /// Read-only questions (details, settings, who reacted, ...). Call them
@@ -484,6 +507,10 @@ impl App {
 
     pub fn change_servers(&self) -> settings::ChangeServers<'_> {
         settings::ChangeServers { servers: &*self.ports.servers, store: &self.store }
+    }
+
+    pub fn add_word(&self) -> crate::usecases::spelling::AddWord<'_> {
+        crate::usecases::spelling::AddWord { words: &*self.ports.personal_words }
     }
 
     pub fn save_setting(&self) -> settings::SaveSetting<'_> {

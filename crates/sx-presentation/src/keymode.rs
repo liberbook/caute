@@ -16,7 +16,7 @@
 //! feed them. Must not know about widgets, terminals or pixels.
 
 use crate::appearance::KeyMode;
-use crate::intent::{Focus, Intent, MessageAction};
+use crate::intent::{Focus, Intent, MessageAction, SpellingIntent};
 use crate::text::TextEdit;
 
 /// A key as the machine needs to know it.
@@ -68,6 +68,8 @@ pub enum Pending {
     None,
     /// `g` was pressed: `gg`, `gt`, `gT`, or `g` alone (get the file).
     G,
+    /// The first key of a two-key binding: `z` of `z=`, `]` of `]s`.
+    Prefix(char),
     /// Digits of a chat number, waiting for Enter.
     Number(u32),
 }
@@ -78,6 +80,7 @@ impl Pending {
         match self {
             Self::None => String::new(),
             Self::G => "g".to_owned(),
+            Self::Prefix(first) => first.to_string(),
             Self::Number(number) => number.to_string(),
         }
     }
@@ -130,6 +133,23 @@ const fn sequence(keys: &'static str, words: &'static str) -> Binding {
     Binding { keys, words, key: None, act: Act::Intents(&[]), thread_only: false }
 }
 
+/// Two keys, one after the other, that do something in the conversation.
+const fn chord(keys: &'static str, words: &'static str, act: &'static [Intent]) -> Binding {
+    Binding { keys, words, key: None, act: Act::Intents(act), thread_only: true }
+}
+
+impl Binding {
+    /// The two keys of a [`chord`]. (`gg` and its like are done by the
+    /// machine itself: `g` alone means something, too.)
+    fn chord(&self) -> Option<(char, char)> {
+        let mut keys = self.keys.chars();
+        match (self.key, &self.act) {
+            (None, Act::Intents(act)) if !act.is_empty() => Some((keys.next()?, keys.next()?)),
+            _ => None,
+        }
+    }
+}
+
 /// The keys of NORMAL, as the soft design's table "Keys in each mode" gives them.
 pub const NORMAL_KEYS: &[Binding] = &[
     bind('j', "j", "move down", Act::Intents(&[Intent::Down]), false),
@@ -149,6 +169,12 @@ pub const NORMAL_KEYS: &[Binding] = &[
     bind('a', "a", "attach file", Act::Intents(&[Intent::ShowAttach]), true),
     bind(':', ":", "command", Act::Commands, false),
     sequence("1…9 ↵", "chat by number"),
+    // The spelling of the message being written, with vim's own keys. The
+    // keys stay in NORMAL; only the composer's caret moves.
+    chord("]s", "next misspelled word", &[Intent::Spelling(SpellingIntent::Step { forward: true })]),
+    chord("[s", "previous misspelled word", &[Intent::Spelling(SpellingIntent::Step { forward: false })]),
+    chord("z=", "suggestions", &[Intent::Spelling(SpellingIntent::Suggest)]),
+    chord("zg", "add to dictionary", &[Intent::Spelling(SpellingIntent::AddHere)]),
 ];
 
 /// The letter that acts on a file in the vim table (`o`pen, `s`ave,
@@ -206,7 +232,7 @@ pub fn step(pending: Pending, press: KeyPress, place: Place) -> (Pending, Outcom
         (Pending::G, Key::Char('g')) => (Pending::None, Outcome::Do(vec![Intent::Top])),
         (Pending::G, Key::Char('t')) => (Pending::None, Outcome::Do(vec![Intent::GoToChat(crate::intent::ChatJump::Next)])),
         (Pending::G, Key::Char('T')) => (Pending::None, Outcome::Do(vec![Intent::GoToChat(crate::intent::ChatJump::Previous)])),
-        (Pending::G | Pending::Number(_), Key::Escape) => (Pending::None, Outcome::Wait),
+        (Pending::G | Pending::Number(_) | Pending::Prefix(_), Key::Escape) => (Pending::None, Outcome::Wait),
         (Pending::G, _) => {
             // `g` alone gets the file; the key after it counts as well.
             let mut intents = if place == Place::Thread { vec![Intent::Message(MessageAction::ReceiveFile)] } else { Vec::new() };
@@ -218,6 +244,15 @@ pub fn step(pending: Pending, press: KeyPress, place: Place) -> (Pending, Outcom
                 (next, _) => (next, Outcome::Do(intents)),
             }
         }
+        (Pending::Prefix(first), Key::Char(second)) => {
+            let binding = NORMAL_KEYS.iter().find(|binding| binding.chord() == Some((first, second)));
+            match binding.map(|binding| &binding.act) {
+                Some(Act::Intents(intents)) => (Pending::None, Outcome::Do(intents.to_vec())),
+                // As in vim, an unknown pair does nothing at all.
+                _ => (Pending::None, Outcome::Wait),
+            }
+        }
+        (Pending::Prefix(_), _) => (Pending::None, Outcome::Pass),
         (Pending::Number(number), Key::Char(digit @ '0'..='9')) => {
             let number = (number * 10 + digit.to_digit(10).unwrap_or(0)).min(9999);
             (Pending::Number(number), Outcome::Wait)
@@ -239,6 +274,9 @@ pub fn step(pending: Pending, press: KeyPress, place: Place) -> (Pending, Outcom
                     (Pending::None, Outcome::Do(vec![search]))
                 }
             },
+            None if place == Place::Thread && NORMAL_KEYS.iter().filter_map(Binding::chord).any(|(first, _)| first == ch) => {
+                (Pending::Prefix(ch), Outcome::Wait)
+            }
             None => (Pending::None, Outcome::Pass),
         },
         (Pending::None, _) => (Pending::None, Outcome::Pass),
