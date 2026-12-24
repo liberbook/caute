@@ -60,6 +60,7 @@ flowchart TB
         GW["sx-gateway"]
         WIRE["sx-wire"]
         PLATF["sx-platform"]
+        SPELL["sx-spell"]
         UI["sx-ui"]
         TRAY["sx-tray"]
         DRAW["sx-draw"]
@@ -82,9 +83,11 @@ flowchart TB
     GUI -.-> TRAY
     WIR -.-> GW
     WIR -.-> PLATF
+    WIR -.-> SPELL
     WIR -.-> FFI
     GW -.->|implements ports of| APPL
     PLATF -.->|implements ports of| APPL
+    SPELL -.->|implements ports of| APPL
     GW -.-> WIRE
     GW -.-> FFI
     PLATF -.-> DBUS
@@ -121,6 +124,7 @@ package "Adattamento / servizi di base" {
   [sx-gateway]
   [sx-wire]
   [sx-platform]
+  [sx-spell]
   [sx-ui]
   [sx-tray]
   [sx-draw]
@@ -142,9 +146,11 @@ package "Piattaforma operativa" {
 [simplex-lite] ..> [sx-tray]
 [sx-wiring] ..> [sx-gateway]
 [sx-wiring] ..> [sx-platform]
+[sx-wiring] ..> [sx-spell]
 [sx-wiring] ..> [sx-ffi]
 [sx-gateway] ..> [sx-application] : implements ports
 [sx-platform] ..> [sx-application] : implements ports
+[sx-spell] ..> [sx-application] : implements ports
 [sx-gateway] ..> [sx-wire]
 [sx-gateway] ..> [sx-ffi]
 [sx-platform] ..> [sx-dbus]
@@ -181,10 +187,11 @@ compared with each `Cargo.toml`. They agree for every crate. Dev-dependencies ar
 | `sx-gateway` | 8,407 | `sx-application`, `sx-domain`, `sx-wire`, `sx-ffi`, `serde_json`, `image` | `sx-application[testing]` | yes: implements ports |
 | `sx-dbus` | 1,407 | *(none)* | | yes |
 | `sx-platform` | 3,718 | `sx-application`, `sx-domain`, `sx-dbus` | `sx-dbus[testing]` | yes: implements ports |
+| `sx-spell` | 453 | `sx-application`, `spellbook`, `x11rb` | | yes: implements ports |
 | `sx-draw` | 4,226 | `ab_glyph`, `ttf-parser`, `image`, `unicode-segmentation` | | yes |
 | `sx-ui` | 9,921 | `sx-draw`, `winit`, `softbuffer`, `arboard` | | yes |
 | `sx-tray` | 2,574 | `sx-dbus`, `sx-draw`, `x11rb` | | yes |
-| `sx-wiring` | 917 | `sx-application`, `sx-domain`, `sx-gateway`, `sx-platform`, `sx-ffi` | | yes: composition root |
+| `sx-wiring` | 917 | `sx-application`, `sx-domain`, `sx-gateway`, `sx-platform`, `sx-spell`, `sx-ffi` | | yes: composition root |
 | `simplex-tui` | 3,718 | `sx-application`, `sx-domain`, `sx-presentation`, `sx-wiring`, `ratatui`, `crossterm`, `unicode-width` | `sx-application[testing]` | see 5.5 |
 | `simplex-lite` | 7,851 | `sx-application`, `sx-domain`, `sx-presentation`, `sx-wiring`, `sx-ui`, `sx-tray` | `sx-application[testing]` | see 5.5 |
 | `sx-probe` | 262 | `sx-ffi` | | tool |
@@ -208,7 +215,7 @@ Checks that follow from the table:
 | *Presentazione* (Jacobson and POSA4), screen logic | `sx-presentation` | `Presenter`, view models, `Intent`; no terminal, pixels or JSON |
 | *Presentazione*, the views (boundary objects) | `simplex-tui` (`ui/`, `keys.rs`, `run.rs`), `simplex-lite` (`view/`, `shell.rs`, `keys.rs`, `rows.rs`) | draw view models, turn input into intents |
 | *Servizi di base* / middleware (adaptation layer, Exp09Platform in the example) for the chat engine | `sx-gateway`, `sx-wire` | translate between the contracts and the engine's command language |
-| *Infrastruttura* (POSA4) | `sx-platform`, `sx-dbus` | domain-independent services: notifications, opener, clipboard, preferences, locks, paths |
+| *Infrastruttura* (POSA4) | `sx-platform`, `sx-dbus`, `sx-spell` | domain-independent services: notifications, opener, clipboard, preferences, locks, paths, dictionaries |
 | *Accesso* (POSA4: access to external stores) | `sx-gateway` (through the core, which owns the SQLite databases), `sx-platform::FilePreferences` (own preferences files) | this program never opens a database itself: the core does |
 | *Piattaforma di supporto* (support platform) | `sx-ffi` + `libsimplex.so`; `sx-ui`, `sx-draw`, `sx-tray` over winit/softbuffer/x11rb | the bindings and the hand-written UI toolkit form a platform that the views are built on |
 | *Sistema operativo* | Linux, X11/Wayland, D-Bus session bus | |

@@ -11,7 +11,7 @@ The statements below are facts that can be checked in the files named.
 | Book element | How the project meets it |
 |---|---|
 | Layers, and "presentation depends on control, not the reverse" (p. 113-114, 149) | Crate boundaries enforce it, so the compiler rejects a wrong dependency. `sx-domain` has no dependencies. No inner crate depends on any adapter crate (table 5.3). |
-| Contracts placed in the control layer and realised outside (p. 153), Explicit Interface + Encapsulated Implementation (p. 126) | 36 port traits in `sx-application`, implemented by `sx-gateway`, `sx-platform`, `sx-wiring` and the fake. `App::ports()` is `pub(crate)`, so the presentation cannot bypass the use cases. |
+| Contracts placed in the control layer and realised outside (p. 153), Explicit Interface + Encapsulated Implementation (p. 126) | 40 port traits in `sx-application`, implemented by `sx-gateway`, `sx-platform`, `sx-wiring` and the fake. `App::ports()` is `pub(crate)`, so the presentation cannot bypass the use cases. |
 | Domain Model with entities whose rules are operations, immutable values (p. 125, 140-145) | `sx-domain`: plain data, rules as methods, no setters. Changes return new values (`progressed`, `with_my_reaction`, `GroupPreferences::with`). |
 | An "adaptation layer that could become a middleware" between the application and the platform (p. 148-149, 213) | `sx-gateway` + `sx-wire` + `sx-ffi` for the core. `sx-ui` + `sx-draw` + `sx-tray` + `sx-dbus` form an independent UI platform that could be reused. |
 | Test plan executable early through interfaces and stand-ins (p. 116, 175) | `FakeBackend` implements every port. Use cases, presenter and both front ends are tested without the core (795 tests). Real-core system tests exist (`sx-gateway/tests/e2e.rs`). |
@@ -81,7 +81,7 @@ The statements below are facts that can be checked in the files named.
 9. **Large central types.**
    - `Intent` has 157 variants.
    - The presenter is about 6,000 lines over `presenter.rs` and 11 modules.
-   - `Ports` has 36 fields.
+   - `Ports` has 39 fields.
    - `CoreGateway` implements 29 traits on one object.
 
    The code is split by concept into files, but the types are not split. For the book's quality

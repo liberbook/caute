@@ -11,6 +11,7 @@
 //!   with fallback, synthetic bold and italic, colour emoji, bounded caches.
 //! * [`TextLayout`] - styled text broken into lines, with hit testing and
 //!   caret and selection geometry; [`segment`] has the caret-movement rules.
+//! * [`draw_wave`] - the wavy line under marked text.
 //! * [`Bitmap`], [`decode_image`], [`ImageCache`] - pictures.
 //! * [`Theme`] - colours and the display scale.
 //! * [`encode_png`] / [`write_png`] - the headless path: paint into a

@@ -89,6 +89,9 @@ tray" on, to see the tray icon without going through the settings.
 The window demo creates a scratch folder `simplex-lite-demo` in the system's temporary
 folder, so that its file chooser has something to show.
 
+The window demo checks spelling with the system's real dictionaries; words added there are
+kept in memory only.
+
 ### First start
 
 * With no database in the data folder (the default is `~/.local/share/simplex`), the
@@ -189,6 +192,7 @@ check is skipped too, because the official app does not use that folder. The loc
 |---|---|
 | Its settings (including `gui.ui_style`, `gui.key_mode`, `gui.theme`) | `$XDG_CONFIG_HOME/simplex-lite/preferences.properties` (`~/.config/simplex-lite/`). Only the user can read the file, and it is replaced in one step on every change. The same file is used whatever `--data-dir` is. |
 | What the core prints by itself (terminal client) | `$XDG_STATE_HOME/simplex-lite/core.log` (`~/.local/state/simplex-lite/`). It holds only the core's own output and is cut back when it grows over 512 KB. |
+| Words you added to the spell checker (window client) | `words.txt` in the same folder, one word per line. Only the user can read it. |
 | Font lookup cache (window client) | `$XDG_CACHE_HOME/simplex-lite/fonts.tsv` (`~/.cache/simplex-lite/`). Safe to delete. |
 | Lock file | `<data>/simplex-lite.lock`. It stays after exit and is harmless. |
 | "Show the window" socket (window client) | `$XDG_RUNTIME_DIR`, else `$XDG_STATE_HOME/simplex-lite/run/` (mode 0700). The socket is removed at exit; its `.lock` file beside it stays and is harmless. |
@@ -362,6 +366,7 @@ the file chooser.
 | @name, Tab | mention a group member |
 | Ctrl+O, Ctrl+Shift+X | attach a file / remove the attachment |
 | Ctrl+T | disappearing-message timer |
+| F7, Shift+F7 | suggestions for the next / previous misspelled word ([Spelling](#spelling-window-client)) |
 | Ctrl+V with a file's path or `file://` URI on the clipboard | attach that file (what file managers put on the clipboard) |
 | Ctrl+C, Ctrl+X, Ctrl+V, Ctrl+A, Ctrl+Z | copy, cut, paste, select all, undo |
 
@@ -430,6 +435,9 @@ the key that does it (`[n]ew`, `[a]ttach`, `[o]pen`).
 | Reply to the current message | Ctrl+R (or `r` in the thread) | `r` |
 | Open / save / get a file | click the action (`o` `s` in the thread) | `o` / `s` / `g` |
 | Search | Ctrl+K (chat list), Ctrl+F (this chat) | `/` |
+| Suggestions for a misspelled word | F7 / Shift+F7 (next / previous), or right click on it | `z=` (F7 works too) |
+| Next / previous misspelled word | F7 / Shift+F7 | `]s` / `[s` |
+| Add a misspelled word to your dictionary | its menu | `zg` |
 | Next / previous chat | Alt+↓ / Alt+↑ | `gt` / `gT` (a contact request is opened without popping its accept/reject menu; Enter answers it) |
 | Go to chat by number | Alt+1…9 | `1…9` then Enter (more digits work) |
 | Commands | `/` in the field | `:` |
@@ -448,7 +456,38 @@ vim mode follows the design and standard mode keeps the old keys:
 * `/` in the chat list: both search the list. In the thread both search the chat.
 * digits: vim collects a chat number; in menus digits still pick an item.
 
-### Slash commands (window client, both styles and key modes)
+### Spelling (window client)
+
+Misspelled words in the message you are writing get a wavy line: red in the normal style,
+grey in the minimal one, where orange is kept for failures. The word you are typing is left
+alone until you finish it. There is nothing to set up: the program uses the Hunspell
+dictionaries installed on the system, for the languages of the system and of your keyboard
+layouts (on Wayland the layouts cannot be read, so only the system's language counts).
+
+* **Correct a word**: right-click it, or press F7 (Shift+F7 goes backwards). The menu has up
+  to five suggestions, "Add to dictionary" and "Ignore" (until the program is closed).
+  Enter takes the first one, a digit any of them, Ctrl+Z takes the correction back.
+* **Vim keys**, in NORMAL with the keys in the conversation: `]s` and `[s` go to the next
+  and previous marked word, `z=` shows the suggestions, `zg` adds the word. They act on the
+  message being written, as messages already sent cannot be corrected and are not checked.
+  NORMAL stays on; `i` goes on writing right after that word. `zg` for a word the caret is not
+  at only goes to it and shows it; the second `zg` adds it.
+* **Settings → Spelling** switches checking and each language on or off. If the dictionary of
+  the system's language is missing, it names the package to install, such as `hunspell-it`;
+  open the page again after installing it.
+
+A word is right if any of the languages that are on, in the word's alphabet, accepts it, so
+languages can be mixed in one message. A word in an alphabet without a dictionary
+is not marked. Links, addresses, `@names`, `#names`, commands, `` `code` ``, words with
+digits, words in capitals and words of more than 30 letters are not checked, nor is a text
+over 64 KB.
+
+Everything stays on this computer: nothing is downloaded, what you write is not logged, and
+only the words you add yourself are saved. Dictionaries are read when you first write
+something, on threads of their own; with checking off none is read. A dictionary that takes
+far too long is no longer used, and the settings page says so.
+
+
 
 Typing `/` as the first character in the message field lists the matching commands above it;
 Tab completes (a choice of words too: `/style m` → `/style minimal`), Enter runs. A command is
@@ -585,6 +624,7 @@ The crate boundaries enforce this: a dependency in the wrong direction does not 
  INFRASTRUCTURE    +-- sx-gateway    the application's ports on the chat core
                    |      +-- sx-wire   JSON types and command strings of the core API
                    |      '-- sx-ffi    libsimplex.so binding (the only crate with `unsafe`)
+                   |-- sx-spell      the system's Hunspell dictionaries and languages
                    '-- sx-platform   Linux: paths, settings, locks, notifications, opener, clipboard
 
  TOOLS          sx-probe     loads the core on a scratch folder, times start-up, records fixtures
@@ -599,7 +639,8 @@ The crate boundaries enforce this: a dependency in the wrong direction does not 
 | `sx-ffi` | Loads `libsimplex.so`, starts the Haskell runtime once, frees every returned string; `RecordLock` (fcntl) and `OutputCapture` (fd 1 and 2) | libloading, libc |
 | `sx-gateway` | `CoreGateway` implements the core-backed ports; maps wire types to domain types (`map/`); start-up sequence, migrations, events | sx-domain, sx-application, sx-wire, sx-ffi, serde_json, image |
 | `sx-platform` | `DataPaths`, `ClassicSettings` (read-only), `FilePreferences`, `DataLock` + classic-app probes, `DesktopNotifier`, `SystemOpener`, `CommandClipboard`, `Osc52Clipboard`, core log | sx-domain, sx-application (std only) |
-| `sx-wiring` | `build()`: every port on the real core and this system; settings precedence; `SharedDataGuard`; `capture_core_output()` | sx-application, sx-gateway, sx-platform, sx-domain, sx-ffi |
+| `sx-spell` | `HunspellFolders` (finds and reads the installed dictionaries), `SessionLanguages` (locale, X11 keyboard layouts); the only crate that knows `spellbook` | sx-application, spellbook, x11rb |
+| `sx-wiring` | `build()`: every port on the real core and this system; settings precedence; `SharedDataGuard`; `capture_core_output()` | sx-application, sx-gateway, sx-platform, sx-spell, sx-domain, sx-ffi |
 | `sx-draw` | Pixel canvas, fonts with fallback and colour emoji, text layout and hit testing, image decoding, PNG output | ab_glyph, ttf-parser, image, unicode-segmentation |
 | `sx-ui` | Retained widget tree (`Widget`, `Ui`), virtual list, text input, menus, dialogs, file chooser, window host, headless `Harness` | sx-draw, winit, softbuffer, arboard |
 | `sx-tray` | Tray icon: StatusNotifierItem over D-Bus, or XEmbed with a popup menu | sx-draw, sx-dbus, x11rb |
@@ -657,6 +698,7 @@ profiles; `Profiles` lists, creates, switches, renames and mutes them.
 | Network | `NetworkControl` | `sx_wiring` `SavedNetwork` (the gateway, plus saving to preferences) |
 | Platform | `Preferences`, `PassphraseSource`, `InstanceGuard`, `Notifier`, `Opener`, `Clipboard` | `FilePreferences`, `ClassicSettings`, `SharedDataGuard` over `DataLock`, `DesktopNotifier`, `SystemOpener`, `CommandClipboard` / `Osc52Clipboard` (terminal) or the window's clipboard thread (`simplex-lite/src/clipboard.rs`) |
 | Calls | `CallHandler` | `NoCalls` (null object) |
+| Spelling | `DictionarySource`, `Dictionary`, `SystemLanguages`, `PersonalWords` | `sx_spell` `HunspellFolders`, `SessionLanguages`; `sx_platform::WordFile`; `NoSpelling` (null object) |
 
 ### Patterns used, and where
 
@@ -685,6 +727,7 @@ profiles; `Profiles` lists, creates, switches, renames and mutes them.
 | Calls | `sx_application::ports::CallHandler` | `NoCalls` |
 | Another notification mechanism | `ports::Notifier` | `sx_platform::DesktopNotifier`, `SilentNotifier` |
 | Another way to open files | `ports::Opener` | `sx_platform::SystemOpener` |
+| Another spelling engine | `ports::DictionarySource` and `ports::Dictionary` | `sx_spell::HunspellFolders` |
 | Another clipboard | `ports::Clipboard` (application) or `sx_ui::Clipboard` (widgets) | `CommandClipboard`, `Osc52Clipboard`, `sx_ui::ArboardClipboard` |
 | Another passphrase source (keyring) | `ports::PassphraseSource` | `sx_platform::ClassicSettings` |
 | Another check for a running official app | `sx_platform::ClassicAppProbe` | `LockTableProbe`, `ProcessScan` |
@@ -729,9 +772,12 @@ The user interface without the core, in demo mode:
 | First frame without a window (fonts loaded, glyphs drawn) | 10-22 ms | `--bench` |
 | Full repaint / full layout + repaint, 1280×800, conversation open | about 1.0 ms / 0.9 ms | `--bench --open-chat "Rust friends"` |
 | Typing one character (key map, field, presenter, partial paint) | 0.1 ms average, 1.8 ms worst | same |
+| Typing words, spell checking off / on (two languages) | 0.26 ms / 0.28 ms average | `--bench` |
+| A misspelled word finished, until its mark is painted | 0.8 ms average | same |
+| Memory for the dictionaries of two languages | 22 MB, once something is written | same |
 | One wheel notch in the conversation | 0.35 ms average, 2.1 ms worst | same |
 | An incoming message (state, views, row appended, layout, paint) | 1.6-2.0 ms average, 3.9 ms worst | same |
-| Binary size (stripped, thin LTO) | `simplex-tui` 6.8 MB, `simplex-lite` 10.8 MB | `ls -l` |
+| Binary size (stripped, thin LTO) | `simplex-tui` 6.8 MB, `simplex-lite` 11.6 MB (0.65 MB of it spelling) | `ls -l` |
 
 So on real data, expect roughly 150 MB for the core plus 5-30 MB for the interface. Memory
 grows with what the core loads. This was not measured on a large real database.
@@ -758,7 +804,7 @@ tests drive the `Shell` over a headless `Ui`. The terminal client's tests draw i
 ratatui test buffer.
 
 ```
-cargo test -p sx-domain -p sx-wire -p sx-platform -p sx-wiring -p sx-gateway -p sx-draw -p sx-ui -p sx-tray
+cargo test -p sx-domain -p sx-wire -p sx-platform -p sx-spell -p sx-wiring -p sx-gateway -p sx-draw -p sx-ui -p sx-tray
 cargo test -p sx-application --features testing     # the fake backend and the use-case tests need the feature
 cargo test -p sx-presentation -p simplex-tui -p simplex-lite
 cargo clippy -p <crate> --all-targets
@@ -896,6 +942,8 @@ Known gaps, from the code:
   are drawn correctly. The terminal client relies on the terminal.
 * **Accessibility.** The window client has no accessibility tree, so screen readers cannot
   read it. The terminal client is plain text in a terminal.
+* **Spelling in the terminal client.** The spell checker is wired in and shared, but the
+  terminal's message field does not mark words yet.
 * **Text selection** in the window client works within one message only, not across several
   messages.
 * **Wayland app id.** The window client does not set one. On X11 its `WM_CLASS` is the

@@ -1095,11 +1095,12 @@ mod tests {
         h.ui.focus(Some(id));
         h.render();
         let before = h.pixels().to_vec();
-        h.ui.repaint_with::<TextInput<Said>>(id, |field| field.set_marks(&[4..7], None));
+        let marks = [4..7, 8..11];
+        h.ui.repaint_with::<TextInput<Said>>(id, |field| field.set_marks(&marks, None));
         assert!(h.ui.needs_paint());
         h.render();
         assert_ne!(h.pixels(), &before[..], "the wave is drawn");
-        h.ui.repaint_with::<TextInput<Said>>(id, |field| field.set_marks(&[4..7], None));
+        h.ui.repaint_with::<TextInput<Said>>(id, |field| field.set_marks(&marks, None));
         assert!(!h.ui.needs_paint(), "the same marks cost nothing");
         let rect = h.ui.locate::<TextInput<Said>, _>(id, |field, cx| field.range_rect(cx, 4..7)).flatten().unwrap();
         h.messages();
