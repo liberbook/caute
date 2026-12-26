@@ -92,7 +92,7 @@ impl Draft {
     }
 
     /// The text as a message to another chat, whatever it was meant as.
-    pub(crate) fn as_message(self) -> Draft {
+    pub(crate) fn into_message(self) -> Draft {
         Draft { mode: ComposerMode::New, ..self }
     }
 }

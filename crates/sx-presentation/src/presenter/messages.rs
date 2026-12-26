@@ -596,7 +596,7 @@ impl Presenter {
                     let sent = app.send_message().execute(to, comment);
                     inbox.post(Reply::Show(to));
                     // The messages are there: only the comment is left to send.
-                    sent.inspect_err(|_| inbox.post(Reply::NotSent { chat: to, content: content.as_message() }))
+                    sent.inspect_err(|_| inbox.post(Reply::NotSent { chat: to, content: content.into_message() }))
                 });
             }
         }
