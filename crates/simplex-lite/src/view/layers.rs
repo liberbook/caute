@@ -18,20 +18,20 @@ use crate::widgets::Watch;
 /// A menu. With `titled`, its title is the first, unchoosable line (a menu
 /// in the middle of the window says what it is about; one at the pointer
 /// is about what was clicked).
-pub fn menu(menu: &Menu, titled: bool) -> sx_ui::Menu<Msg> {
+pub fn menu(menu: &Menu, depth: usize, titled: bool) -> sx_ui::Menu<Msg> {
     let mut widget = sx_ui::Menu::new();
     if titled && !menu.title.is_empty() {
         widget = widget.entry(&menu.title, None, "", false, false, || Msg::Wake).separator();
     }
     let offset = if titled && !menu.title.is_empty() { 2 } else { 0 };
     for (index, item) in menu.items.iter().enumerate() {
-        widget = widget.entry(&item.label, None, &item.hint, item.danger, true, move || Msg::Pick(index));
+        widget = widget.entry(&item.label, None, &item.hint, item.danger, true, move || Msg::Choose { depth, index });
     }
     widget.highlighted(menu.selected + offset)
 }
 
 /// The two buttons of a question; the one Enter presses stands out.
-pub fn confirm_buttons(confirm: &Confirm) -> W {
+pub fn confirm_buttons(confirm: &Confirm, depth: usize) -> W {
     let (cancel, agree) = match (confirm.danger, confirm.confirm_focused) {
         (true, true) => (ButtonKind::Secondary, ButtonKind::Danger),
         (true, false) => (ButtonKind::Primary, ButtonKind::Danger),
@@ -41,14 +41,15 @@ pub fn confirm_buttons(confirm: &Confirm) -> W {
     row::<Msg>()
         .gap(8.0)
         .main_align(MainAlign::End)
-        .child(Button::new("Cancel").kind(cancel).on_click(|| Msg::Pick(1)))
-        .child(Button::new(&confirm.confirm_label).kind(agree).on_click(|| Msg::Pick(0)))
+        .child(Button::new("Cancel").kind(cancel).on_click(move || Msg::Pick { depth, index: 1 }))
+        .child(Button::new(&confirm.confirm_label).kind(agree).on_click(move || Msg::Pick { depth, index: 0 }))
         .boxed()
 }
 
-pub fn confirm(confirm: &Confirm, ids: LayerIds) -> Dialog<Msg> {
+pub fn confirm(confirm: &Confirm, depth: usize) -> Dialog<Msg> {
+    let ids = LayerIds::at(depth);
     let mut buttons = Slot::new(spacer::<Msg>()).with_id(ids.buttons());
-    buttons.set_boxed(confirm_buttons(confirm));
+    buttons.set_boxed(confirm_buttons(confirm, depth));
     Dialog::builder(&confirm.title).text(&confirm.text).content(buttons).build()
 }
 
@@ -84,7 +85,8 @@ pub fn form(form: &Form, depth: usize) -> Dialog<Msg> {
     dialog.content(Panel::new(buttons).padding([0.0, 6.0, 0.0, 0.0])).build()
 }
 
-fn sheet_line(index: usize, line: &SheetLine, selected: bool, ids: LayerIds, avatars: &Avatars) -> W {
+fn sheet_line(index: usize, line: &SheetLine, selected: bool, depth: usize, avatars: &Avatars) -> W {
+    let ids = LayerIds::at(depth);
     match line {
         SheetLine::Header(text) => {
             Panel::new(Label::new(text.to_uppercase()).size(11.5).bold().muted()).padding([10.0, 14.0, 10.0, 4.0]).boxed()
@@ -108,7 +110,7 @@ fn sheet_line(index: usize, line: &SheetLine, selected: bool, ids: LayerIds, ava
             line = line.child(IconView::new(Icon::ChevronRight).size(14.0).color(Paint::Muted));
             let fill = if selected { Paint::SurfaceHover } else { Paint::None };
             let body = Panel::new(line).background(fill).radius(8.0);
-            Pressable::new(body).radius(8.0).on_click(move || Msg::Pick(index)).with_id(ids.line(index)).boxed()
+            Pressable::new(body).radius(8.0).on_click(move || Msg::Pick { depth, index }).with_id(ids.line(index)).boxed()
         }
         SheetLine::Person { image, name, hint, intent } => {
             let picture = avatars.get(image.as_deref());
@@ -127,22 +129,22 @@ fn sheet_line(index: usize, line: &SheetLine, selected: bool, ids: LayerIds, ava
             line = line.child(IconView::new(Icon::ChevronRight).size(14.0).color(Paint::Muted));
             let fill = if selected { Paint::SurfaceHover } else { Paint::None };
             let body = Panel::new(line).background(fill).radius(8.0);
-            Pressable::new(body).radius(8.0).on_click(move || Msg::Pick(index)).with_id(ids.line(index)).boxed()
+            Pressable::new(body).radius(8.0).on_click(move || Msg::Pick { depth, index }).with_id(ids.line(index)).boxed()
         }
         SheetLine::Toggle { label, on, .. } => {
             let fill = if selected { Paint::SurfaceHover } else { Paint::None };
-            let switch = Checkbox::toggle(label, *on).on_toggle(move |_| Msg::Pick(index));
+            let switch = Checkbox::toggle(label, *on).on_toggle(move |_| Msg::Pick { depth, index });
             let body = Panel::new(switch).padding((10.0, 6.0)).background(fill).radius(8.0);
-            Pressable::new(body).radius(8.0).on_click(move || Msg::Pick(index)).with_id(ids.line(index)).boxed()
+            Pressable::new(body).radius(8.0).on_click(move || Msg::Pick { depth, index }).with_id(ids.line(index)).boxed()
         }
     }
 }
 
 /// The lines of a sheet, for the slot inside its scroll area.
-pub fn sheet_lines(sheet: &Sheet, ids: LayerIds, avatars: &Avatars) -> W {
+pub fn sheet_lines(sheet: &Sheet, depth: usize, avatars: &Avatars) -> W {
     let mut lines = column::<Msg>().padding([0.0, 0.0, 10.0, 0.0]);
     for (index, line) in sheet.lines.iter().enumerate() {
-        lines.push(sheet_line(index, line, index == sheet.selected && line.is_selectable(), ids, avatars), 0);
+        lines.push(sheet_line(index, line, index == sheet.selected && line.is_selectable(), depth, avatars), 0);
     }
     if sheet.lines.is_empty() {
         lines = lines.child(Panel::new(Label::new("Nothing here.").muted()).padding((10.0, 8.0)));
@@ -171,7 +173,7 @@ pub fn sheet(sheet: &Sheet, depth: usize, max_height: f32, avatars: &Avatars) ->
         dialog = dialog.content(Watch::new(input, move || Msg::FieldPressed(which)));
     }
     let mut body = Slot::new(spacer::<Msg>()).with_id(ids.body());
-    body.set_boxed(sheet_lines(sheet, ids, avatars));
+    body.set_boxed(sheet_lines(sheet, depth, avatars));
     let scroll = ScrollArea::new(body).with_id(ids.scroll());
     dialog.content(Panel::new(scroll).max_height(max_height)).build()
 }

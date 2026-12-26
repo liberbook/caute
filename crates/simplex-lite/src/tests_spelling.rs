@@ -161,7 +161,8 @@ impl Rig {
     /// Clicks an entry of the menu on screen.
     fn pick(&mut self, label: &str) {
         let index = self.labels().iter().position(|item| item == label).unwrap_or_else(|| panic!("no {label} in {:?}", self.labels()));
-        self.h.shell.message(Msg::Pick(index), &mut self.h.harness.ui);
+        let depth = self.h.shell.presenter().modals().len() - 1;
+        self.h.shell.message(Msg::Choose { depth, index }, &mut self.h.harness.ui);
         self.h.idle();
     }
 }

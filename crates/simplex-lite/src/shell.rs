@@ -275,6 +275,7 @@ impl Shell {
     /// The window's close button while the choice is "ask": the question,
     /// in the middle of the window with its title (not where a menu last was).
     pub fn ask_on_close(&mut self, ui: &mut Ui<Msg>) {
+        self.heal(ui);
         self.menu_at = None;
         self.intent(Intent::Settings(sx_presentation::SettingsIntent::AskOnClose { remember: true }));
         self.settle(ui);
@@ -323,7 +324,9 @@ impl Shell {
     pub fn message(&mut self, message: Msg, ui: &mut Ui<Msg>) {
         // A menu that closed because one of its items was chosen is not a
         // menu the user left: the choice itself closes it in the presenter.
-        if !matches!(message, Msg::Pick(_)) {
+        // Only the top menu's own items: every other message, also from the
+        // sheet below it, comes after the user left the menu.
+        if !matches!(message, Msg::Choose { depth, .. } if depth + 1 == self.layers.len()) {
             self.heal(ui);
         }
         self.push_selection(ui);
@@ -466,8 +469,11 @@ impl Shell {
     /// A menu closes by itself when the user clicks beside it; the
     /// presenter is told here, before anything else is done.
     fn heal(&mut self, ui: &mut Ui<Msg>) {
-        let closed = self.layers.last().is_some_and(|top| matches!(top.modal, Modal::Menu(_)) && !ui.has_layer(top.layer));
-        if closed && self.presenter.context() == Context::Menu && self.presenter.modals().len() == self.layers.len() {
+        while self.layers.last().is_some_and(|top| matches!(top.modal, Modal::Menu(_)) && !ui.has_layer(top.layer))
+            && self.presenter.context() == Context::Menu
+            && self.presenter.modals().len() == self.layers.len()
+        {
+            self.layers.pop();
             self.intent(Intent::Back);
         }
     }
@@ -547,7 +553,12 @@ impl Shell {
             Msg::Wake => {}
             Msg::ClockTick => self.clock_tick(ui),
             Msg::Do(intent) => self.intent(intent),
-            Msg::Pick(index) => self.intent(Intent::Pick(index)),
+            // The number means something in the layer it was drawn in only.
+            Msg::Choose { depth, index } | Msg::Pick { depth, index } => {
+                if depth + 1 == self.presenter.modals().len() {
+                    self.intent(Intent::Pick(index));
+                }
+            }
             Msg::ChatClicked(chat) => self.intent(Intent::OpenChat(chat)),
             Msg::ChatMenu(chat, at) => {
                 self.menu_at = Some(at);
@@ -1421,7 +1432,6 @@ impl Shell {
     }
 
     fn open_layer(&mut self, depth: usize, modal: &Modal, ui: &mut Ui<Msg>) -> LayerId {
-        let ids = LayerIds::at(depth);
         match modal {
             Modal::Menu(menu) => {
                 // About a word being written: under it, however it was asked for.
@@ -1431,10 +1441,10 @@ impl Shell {
                     (None, Some(at)) => Anchor::At(at),
                     (None, None) => Anchor::Center,
                 };
-                let widget = view::layers::menu(menu, self.menu_at.is_none() || menu.about.is_some());
+                let widget = view::layers::menu(menu, depth, self.menu_at.is_none() || menu.about.is_some());
                 ui.open_layer(LayerKind::Menu, anchor, Box::new(widget))
             }
-            Modal::Confirm(confirm) => ui.show_dialog(view::layers::confirm(confirm, ids)),
+            Modal::Confirm(confirm) => ui.show_dialog(view::layers::confirm(confirm, depth)),
             Modal::Form(form) => {
                 for (index, field) in form.fields.iter().enumerate() {
                     self.fields.insert(FieldId::Form { depth, index }, field.input.clone());
@@ -1455,7 +1465,7 @@ impl Shell {
     fn update_layer(&mut self, depth: usize, modal: &Modal, ui: &mut Ui<Msg>) {
         let ids = LayerIds::at(depth);
         match modal {
-            Modal::Confirm(confirm) => set_slot(ui, ids.buttons(), view::layers::confirm_buttons(confirm)),
+            Modal::Confirm(confirm) => set_slot(ui, ids.buttons(), view::layers::confirm_buttons(confirm, depth)),
             Modal::Form(form) => {
                 ui.with::<Label, _>(ids.note(), |label| label.set_text(form.note.as_str()));
                 for (index, field) in form.fields.iter().enumerate() {
@@ -1465,7 +1475,7 @@ impl Shell {
             Modal::Sheet(sheet) => {
                 let moved = !matches!(&self.layers[depth].modal, Modal::Sheet(old) if old.selected == sheet.selected);
                 ui.with::<Label, _>(ids.title(), |label| label.set_text(sheet.title.as_str()));
-                set_slot(ui, ids.body(), view::layers::sheet_lines(sheet, ids, &self.shared.avatars));
+                set_slot(ui, ids.body(), view::layers::sheet_lines(sheet, depth, &self.shared.avatars));
                 if let Some(filter) = &sheet.filter {
                     self.pull_text(FieldId::SheetFilter { depth }, filter.text(), ui);
                 }
