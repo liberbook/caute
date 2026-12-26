@@ -351,6 +351,116 @@ fn going_on_without_encryption_stays_possible() {
     assert!(rig.backend.is_open());
 }
 
+// ---------------------------------------------------------------- late answers
+
+fn draft(rig: &Rig) -> String {
+    rig.ui.composer().map(|composer| composer.text).unwrap_or_default()
+}
+
+// review F7
+#[test]
+fn the_question_about_a_link_does_not_open_over_what_is_being_written() {
+    let mut rig = rig();
+    rig.open(ids::BOB);
+    let busy = rig.busy();
+    rig.at_once(Intent::ConnectVia(ids::GROUP_LINK.into()));
+    rig.at_once(Rig::insert("hello"));
+    drop(busy);
+    rig.ui.wait_idle();
+    assert!(rig.ui.modals().is_empty(), "{:?}", rig.ui.modals());
+    assert!(rig.notice().contains("Gardening"), "a notice says so: {}", rig.notice());
+    rig.at_once(Rig::insert(" bob"));
+    assert_eq!(draft(&rig), "hello bob");
+}
+
+// review F7
+#[test]
+fn a_link_of_a_known_contact_does_not_switch_the_chat_under_the_text() {
+    let mut rig = rig();
+    rig.open(ids::RUST);
+    let busy = rig.busy();
+    rig.at_once(Intent::ConnectVia(ids::KNOWN_LINK.into()));
+    rig.at_once(Rig::insert("hello"));
+    drop(busy);
+    rig.ui.wait_idle();
+    rig.ui.wait_idle();
+    assert_eq!(rig.ui.conversation().map(|c| c.chat), Some(ids::RUST));
+    assert!(rig.notice().contains("Bob"), "a notice says so: {}", rig.notice());
+}
+
+// review F7
+#[test]
+fn a_chat_made_from_a_link_waits_in_the_list_when_the_user_went_on() {
+    let mut rig = rig();
+    rig.open(ids::BOB);
+    let busy = rig.busy();
+    rig.at_once(Intent::ConnectVia("https://simplex.chat/a#key%2Fhelpdesk".into()));
+    rig.at_once(Intent::ShowSettings);
+    drop(busy);
+    rig.ui.wait_idle();
+    rig.ui.wait_idle();
+    assert_eq!(rig.sheet().title, "Settings");
+    assert_eq!(rig.ui.conversation().map(|c| c.chat), Some(ids::BOB));
+    assert!(rig.notice().contains("Helpdesk"), "a notice says so: {}", rig.notice());
+    assert!(rig.ui.chat_list().rows.iter().any(|row| row.title == "Helpdesk"));
+}
+
+// review F7
+#[test]
+fn a_pasted_picture_is_not_attached_in_another_chat() {
+    let mut rig = rig();
+    rig.open(ids::BOB);
+    // Typing on in the same chat keeps the picture.
+    let busy = rig.busy();
+    rig.at_once(Intent::PasteImage(b"\x89PNG\r\n\x1a\nxx".to_vec()));
+    rig.at_once(Rig::insert("look"));
+    drop(busy);
+    rig.ui.wait_idle();
+    assert!(rig.ui.composer().unwrap().attachment.is_some());
+    rig.act(Intent::RemoveAttachment);
+
+    let busy = rig.busy();
+    rig.at_once(Intent::PasteImage(b"\x89PNG\r\n\x1a\nxx".to_vec()));
+    rig.at_once(Intent::OpenChat(ids::RUST));
+    drop(busy);
+    rig.ui.wait_idle();
+    rig.ui.wait_idle();
+    assert_eq!(rig.ui.conversation().map(|c| c.chat), Some(ids::RUST));
+    assert!(rig.ui.composer().unwrap().attachment.is_none(), "it was pasted for another chat");
+    assert!(rig.notice().contains("not attached"), "{}", rig.notice());
+}
+
+// review F7
+#[test]
+fn a_connection_that_was_made_does_not_switch_away_from_what_is_being_written() {
+    let mut rig = rig();
+    rig.act(Intent::ConnectVia("https://simplex.chat/a#key%2Fhelpdesk".into()));
+    rig.ui.wait_idle();
+    let busy = rig.busy();
+    rig.pick_at_once("Connect with your profile");
+    rig.at_once(Intent::Back);
+    rig.at_once(Intent::OpenChat(ids::BOB));
+    drop(busy);
+    rig.ui.wait_idle();
+    rig.ui.wait_idle();
+    assert_eq!(rig.ui.conversation().map(|c| c.chat), Some(ids::BOB));
+    assert_eq!(rig.ui.focus(), Focus::Composer);
+}
+
+// review F7, the same mistake with what a late answer closes
+#[test]
+fn a_connection_that_was_made_closes_nothing_opened_since() {
+    let mut rig = rig();
+    rig.act(Intent::ConnectVia(ids::CONTACT_LINK.into()));
+    let busy = rig.busy();
+    rig.pick_at_once("Connect with your profile");
+    rig.at_once(Intent::ShowSettings);
+    drop(busy);
+    rig.ui.wait_idle();
+    assert!(rig.notice().starts_with("Connecting"), "{}", rig.notice());
+    assert_eq!(rig.sheet().title, "Settings");
+}
+
 // ---------------------------------------------------------------- lists in dialogs
 
 // review modal.rs:400

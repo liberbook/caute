@@ -7,7 +7,7 @@
 //! something runs the use case and reads the data again, so a sheet always
 //! shows what the core has.
 
-use sx_application::ports::ChatLifetime;
+use sx_application::ports::{ChatLifetime, LinkPlan};
 use sx_application::usecases::linking::Prepared;
 use sx_application::{App, Result};
 use sx_domain::{Allow, ChatKind, ChatRef, ContactFeature, ContactId, GroupFeature, GroupId, MemberId, MessageId, Reaction, Role, TagId};
@@ -396,10 +396,7 @@ impl Presenter {
                 Ok(Prepared::Chat { chat, preview }) => {
                     inbox.post(Reply::Prepared { chat, preview });
                 }
-                Ok(Prepared::Known(chat)) => {
-                    inbox.notice("There already is a chat for this link.");
-                    inbox.post(Reply::Show(chat));
-                }
+                Ok(Prepared::Known(chat)) => inbox.post(Reply::Plan { link, plan: LinkPlan::Known(chat) }),
                 Ok(Prepared::Plain(plan)) => inbox.post(Reply::Plan { link, plan }),
                 Err(error) => return Err(error),
             }
