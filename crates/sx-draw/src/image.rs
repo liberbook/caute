@@ -97,7 +97,16 @@ pub fn decode_image(encoded: &[u8], width: u32, height: u32, fit: Fit) -> Option
     {
         return None;
     }
-    let image = image::load_from_memory(encoded).ok()?;
+    // A file gets the memory its header asks for and no more: a GIF frame can
+    // claim to be far larger than the picture it belongs to.
+    let mut reader = ImageReader::new(Cursor::new(encoded)).with_guessed_format().ok()?;
+    let mut limits = image::Limits::default();
+    limits.max_alloc = Some(u64::from(natural_width) * u64::from(natural_height) * 8 + (1 << 20));
+    reader.limits(limits);
+    let image = reader.decode().ok()?;
+    if (image.width(), image.height()) != (natural_width, natural_height) {
+        return None;
+    }
     let mut rgba = image.into_rgba8();
     premultiply(&mut rgba);
     let scaled = match fit {
@@ -426,5 +435,60 @@ mod tests {
         assert_eq!(big.byte_len(), 64);
         cache.clear();
         assert!(cache.is_empty() && cache.bytes() == 0);
+    }
+
+    /// A GIF of one colour whose only frame is `frame` pixels wide and high,
+    /// in a picture ("screen") of `screen` pixels: LZW with a full table.
+    fn gif_with_a_frame_larger_than_its_screen(screen: u16, frame: u16) -> Vec<u8> {
+        let (mut data, mut acc, mut bits) = (Vec::new(), 0u32, 0u32);
+        let mut put = |code: u32, width: u32, data: &mut Vec<u8>| {
+            acc |= code << bits;
+            bits += width;
+            while bits >= 8 {
+                data.push(acc as u8);
+                acc >>= 8;
+                bits -= 8;
+            }
+        };
+        put(4, 3, &mut data);
+        put(0, 3, &mut data);
+        let pixels = u64::from(frame) * u64::from(frame);
+        let (mut done, mut next, mut width) = (1u64, 6u32, 3u32);
+        while done < pixels {
+            // Code `next` is the run one longer than the one before.
+            let code = next.min(4095);
+            put(code, width, &mut data);
+            done += u64::from(code - 4);
+            if next < 4096 {
+                next += 1;
+            }
+            if next == (1 << width) && width < 12 {
+                width += 1;
+            }
+        }
+        put(5, width, &mut data);
+        put(0, 8, &mut data);
+        let (s, f) = (screen.to_le_bytes(), frame.to_le_bytes());
+        let mut gif = b"GIF89a".to_vec();
+        gif.extend([s[0], s[1], s[0], s[1], 0x80, 0, 0, 0, 0, 0, 255, 255, 255]);
+        gif.extend([0x2C, 0, 0, 0, 0, f[0], f[1], f[0], f[1], 0, 2]);
+        for chunk in data.chunks(255) {
+            gif.push(chunk.len() as u8);
+            gif.extend(chunk);
+        }
+        gif.extend([0, 0x3B]);
+        gif
+    }
+
+    // second review: the size check read the screen, the decoder the frame
+    #[test]
+    fn a_frame_larger_than_its_picture_is_not_decoded() {
+        let honest = gif_with_a_frame_larger_than_its_screen(40, 40);
+        assert_eq!(image_size(&honest), Some((40, 40)));
+        assert!(decode_image(&honest, 40, 40, Fit::Contain).is_some());
+        let hostile = gif_with_a_frame_larger_than_its_screen(40, 4600);
+        assert_eq!(image_size(&hostile), Some((40, 40)));
+        assert!(hostile.len() < 20_000, "{}", hostile.len());
+        assert_eq!(decode_image(&hostile, 40, 40, Fit::Contain), None);
     }
 }
