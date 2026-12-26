@@ -337,3 +337,20 @@ fn messages_stand_in_the_cores_order_which_is_not_always_the_order_of_sending() 
     assert_eq!(state.chat(BOB).unwrap().last.as_ref().unwrap().id, MessageId(11));
     assert_eq!(ids(&state), [8, 9, 10, 11]);
 }
+
+// review app-6 (state.rs:333)
+#[test]
+fn a_cleared_chat_is_empty_and_read() {
+    let mut state = state();
+    state.update_chat(BOB, |row| row.stats = ChatStats { unread: 3, unread_mentions: 1, marked_unread: true, reports: 2 });
+    // Cleared while the user had jumped back in time.
+    state.open.as_mut().unwrap().detached = true;
+    state.apply(&DomainEvent::ChatCleared(BOB));
+    assert_eq!(state.chat(BOB).unwrap().stats, ChatStats::default());
+    assert_eq!(state.unread_total(), 0);
+    assert!(open_ids(&state).is_empty());
+    // Nothing newer is left to load: what arrives now is shown.
+    state.apply(&DomainEvent::MessagesAdded { chat: BOB, messages: vec![message(30, "new", "2026-01-03T10:00:00Z", Delivery::Unread)] });
+    assert_eq!(open_ids(&state), [30]);
+    assert_eq!(state.chat(BOB).unwrap().stats.unread, 1);
+}

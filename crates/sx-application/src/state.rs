@@ -6,7 +6,7 @@
 
 use std::sync::{Arc, Mutex, MutexGuard};
 
-use sx_domain::{Chat, ChatRef, Delivery, Message, MessageId, Profile, Tag};
+use sx_domain::{Chat, ChatRef, ChatStats, Delivery, Message, MessageId, Profile, Tag};
 
 use crate::events::DomainEvent;
 
@@ -330,11 +330,16 @@ impl AppState {
                 None => Changes::NONE,
             },
             DomainEvent::ChatCleared(chat) => {
-                let cleared = self.update_chat(*chat, |row| row.last = None);
+                let cleared = self.update_chat(*chat, |row| {
+                    row.last = None;
+                    row.stats = ChatStats::default();
+                });
                 match self.open.as_mut().filter(|open| open.chat == *chat) {
                     Some(open) => {
                         open.messages.clear();
                         open.reached_start = true;
+                        open.detached = false;
+                        open.first_unread = None;
                         cleared.and(Changes::CONVERSATION)
                     }
                     None => cleared,
