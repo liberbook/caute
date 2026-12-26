@@ -13,7 +13,7 @@ use crate::errors;
 use crate::gateway::{conversation, CoreGateway};
 use crate::map;
 use crate::media::{self, FrameSource};
-use crate::picture::{self, Picture};
+use crate::picture::{self, Picture, PictureError};
 use crate::session::unexpected;
 
 fn ids(messages: &[MessageId]) -> Vec<i64> {
@@ -73,8 +73,7 @@ fn content(text: &str, has_attachment: bool, media: Media) -> NewContent {
         Media::Picture(image) => NewContent::Image { text, image },
         Media::Video(image, duration) => NewContent::Video { text, image, duration },
         Media::Voice(duration) => NewContent::Voice { text, duration },
-        // A picture without a preview, a film without a frame or a length,
-        // a sound that is no voice message: a file.
+        // A film without a frame or a length, a sound that is no voice message: a file.
         Media::Plain if has_attachment => NewContent::File { text },
         Media::Plain => NewContent::Text { text },
     }
@@ -133,20 +132,20 @@ impl CoreGateway {
     /// A picture as the classic app sends one: a preview inside the message
     /// and the picture re-encoded under a neutral name (`IMG_<time>.jpg`), so
     /// neither the camera's notes in the file nor its name leave the device.
-    /// An animation is sent as it is. `None` when the file is not a picture
-    /// this program can read; it then goes as a plain file.
-    fn store_picture(&self, original: &Path) -> Option<Result<(String, FileSource, PathBuf)>> {
-        let picture = Picture::open(original).ok()?;
-        let preview = picture.preview(picture::MAX_PREVIEW_CHARS).ok()?;
-        let stored = if picture.is_animation_format() {
-            self.store_outgoing(original)
+    /// An animation is sent as it is. A picture this program cannot prepare
+    /// is refused: as a plain file it would take all of that along.
+    fn store_picture(&self, original: &Path) -> Result<(String, FileSource, PathBuf)> {
+        let refused = |error: PictureError| AppError::Io(format!("{error}. Nothing was sent. An archive sends the file as it is."));
+        let picture = Picture::open(original).map_err(refused)?;
+        let preview = picture.preview(picture::MAX_PREVIEW_CHARS).map_err(refused)?;
+        let (source, path) = if picture.is_animation_format() {
+            self.store_outgoing(original)?
         } else {
-            picture.for_sending(picture::MAX_IMAGE_BYTES).map_err(|error| AppError::Io(error.0)).and_then(|encoded| {
-                let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64);
-                self.store_bytes(&format!("IMG_{}.{}", map::time::file_stamp(now), encoded.extension), &encoded.bytes)
-            })
+            let encoded = picture.for_sending(picture::MAX_IMAGE_BYTES).map_err(refused)?;
+            let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64);
+            self.store_bytes(&format!("IMG_{}.{}", map::time::file_stamp(now), encoded.extension), &encoded.bytes)?
         };
-        Some(stored.map(|(source, path)| (preview, source, path)))
+        Ok((preview, source, path))
     }
 
     /// The preview picture and the length of a film, when both can be
@@ -189,7 +188,7 @@ impl Messaging for CoreGateway {
         let target = conversation(chat)?;
         let attachment = message.attachment.as_ref();
         let picture = match attachment {
-            Some(Attachment { path, kind: AttachmentKind::Image }) if path.is_file() => self.store_picture(path).transpose()?,
+            Some(Attachment { path, kind: AttachmentKind::Image }) if path.is_file() => Some(self.store_picture(path)?),
             _ => None,
         };
         let (media, stored) = match (picture, attachment) {
@@ -315,6 +314,25 @@ mod tests {
         std::fs::write(folder.join(".hidden"), b"1").unwrap();
         assert_eq!(free_name(&folder, ".hidden"), ".hidden_1");
         assert_eq!(free_name(&folder, ""), "file");
+        std::fs::remove_dir_all(&folder).unwrap();
+    }
+
+    // review F12
+    #[test]
+    fn a_picture_that_cannot_be_prepared_is_not_sent_as_it_is() {
+        let folder = std::env::temp_dir().join(format!("sx-gateway-unsent-{}", std::process::id()));
+        let mut config = crate::GatewayConfig::new(folder.join("data"));
+        config.encrypt_local_files = false;
+        let gateway = CoreGateway::new(config);
+        std::fs::create_dir_all(&gateway.folders.files).unwrap();
+        let path = folder.join("IMG at home.jpg");
+        std::fs::write(&path, b"\xff\xd8\xff\xe1 GPS and no picture").unwrap();
+        let attach = |kind| Outgoing { attachment: Some(Attachment { path: path.clone(), kind }), ..Outgoing::default() };
+        let send = |kind| gateway.send(ChatRef::Direct(sx_domain::ContactId(1)), attach(kind)).unwrap_err().to_string();
+        let error = send(AttachmentKind::Image);
+        assert!(error.contains("IMG at home.jpg is not a picture this program can read") && error.contains("Nothing was sent"), "{error}");
+        // The same file attached as a file gets as far as the (closed) core.
+        assert!(send(AttachmentKind::File).contains("not open"));
         std::fs::remove_dir_all(&folder).unwrap();
     }
 
