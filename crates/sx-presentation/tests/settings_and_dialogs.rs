@@ -207,3 +207,65 @@ fn following_the_profiles_lifetime_asks_first_because_it_can_delete() {
     rig.act(Intent::Pick(0));
     assert_eq!(lifetime(&rig), ChatLifetime::FollowProfile);
 }
+
+// ---------------------------------------------------------------- settings changed quickly
+
+// review settings.rs:627
+#[test]
+fn a_second_quick_network_change_keeps_the_first() {
+    let mut rig = rig();
+    rig.act(Intent::Settings(SettingsIntent::Show(SettingsPage::Network)));
+    let busy = rig.busy();
+    rig.pick_at_once("SOCKS proxy");
+    rig.at_once(Rig::insert("127.0.0.1:9050"));
+    rig.at_once(Intent::Activate);
+    rig.pick_at_once("Use private routing");
+    rig.pick_at_once("never");
+    drop(busy);
+    rig.ui.wait_idle();
+    let network = rig.network();
+    assert_eq!(network.private_routing, PrivateRouting::Never);
+    assert_eq!(network.socks_proxy.as_deref(), Some("127.0.0.1:9050"), "the proxy was not undone");
+}
+
+// review settings.rs:627, the same mistake with the servers
+#[test]
+fn quick_changes_of_servers_and_operators_all_count() {
+    let mut rig = rig();
+    rig.act(Intent::Settings(SettingsIntent::Show(SettingsPage::Servers)));
+    let operators = |rig: &Rig| rig.app.queries().operators().unwrap().iter().map(|o| o.enabled).collect::<Vec<_>>();
+    assert_eq!(operators(&rig), [true, false]);
+    let busy = rig.busy();
+    rig.at_once(Intent::Settings(SettingsIntent::SetServerEnabled(0, false)));
+    rig.pick_at_once("Add a message server");
+    rig.at_once(Rig::insert("smp://abc@smp.example.org"));
+    rig.at_once(Intent::Activate);
+    rig.at_once(Intent::Settings(SettingsIntent::SetOperatorEnabled(1, false)));
+    rig.at_once(Intent::Settings(SettingsIntent::SetOperatorEnabled(2, true)));
+    drop(busy);
+    rig.ui.wait_idle();
+    let servers = rig.app.queries().servers().unwrap();
+    assert!(!servers[0].enabled, "the first change was not undone");
+    assert!(servers.iter().any(|s| s.address == "smp://abc@smp.example.org"), "{}", rig.notice());
+    assert_eq!(operators(&rig), [false, true]);
+}
+
+// review settings.rs:627, the same mistake with the own profile
+#[test]
+fn quick_changes_of_the_own_profile_all_count() {
+    let mut rig = rig();
+    let own = |rig: &Rig| rig.app.queries().own_profile().unwrap();
+    let with_picture = sx_application::ports::OwnProfile { image: Some("data:image/png;base64,AA==".into()), ..own(&rig) };
+    rig.app.update_own_profile().execute(&with_picture).unwrap();
+    rig.act(Intent::Settings(SettingsIntent::Show(SettingsPage::OwnProfile)));
+    let busy = rig.busy();
+    rig.at_once(Intent::Settings(SettingsIntent::RemovePicture));
+    rig.pick_at_once("Change name and description");
+    rig.at_once(Rig::insert("alicia"));
+    for _ in 0..3 {
+        rig.at_once(Intent::Activate);
+    }
+    drop(busy);
+    rig.ui.wait_idle();
+    assert_eq!((own(&rig).display_name.as_str(), own(&rig).image), ("alicia", None));
+}
