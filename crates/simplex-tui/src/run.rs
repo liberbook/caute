@@ -106,6 +106,9 @@ pub fn run(app: &Arc<App>, offset_minutes: i32, mouse: bool, screen: &dyn Fn() -
     loop {
         if redraw {
             presenter.set_clock(ClockInfo::now(offset_minutes));
+            if presenter.take_jump() {
+                view.show_selected();
+            }
             guard.terminal.draw(|frame| ui::draw(frame, &presenter, &mut view))?;
             presenter.set_page_size(view.page);
             ui::report_shown(&mut presenter, &mut view);

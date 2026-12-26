@@ -350,3 +350,125 @@ fn a_narrow_window_showing_the_chat_list_marks_nothing_of_the_open_chat_read() {
         wait_until(h, |h| unread(h, ids::CAROL) == 0);
     }
 }
+
+// ---------------------------------------------------------------- jumps end where they lead
+
+/// The row of the selected message, when all of it is on screen (or it fills the screen).
+fn selected_in_view(h: &mut Headless) -> Result<(), String> {
+    let row = selected(h).ok_or("nothing is selected")?;
+    let seen = visible(h);
+    let area = messages(h);
+    if !seen.contains(&row) {
+        return Err(format!("row {row} is not among {seen:?}"));
+    }
+    let id = h.shell.presenter().conversation().and_then(|c| match &c.rows[row] {
+        Row::Message(message) => Some(message.text.to_plain()),
+        _ => None,
+    });
+    let text = h.harness.ui.find_text(id.unwrap_or_default().split(' ').next().unwrap_or_default());
+    match text {
+        Some(text) if text.y >= area.y && text.bottom() <= area.bottom() => Ok(()),
+        other => Err(format!("row {row} of {seen:?}: its text is at {other:?} in {area:?}")),
+    }
+}
+
+/// Carol wrote `count` messages of one to eight lines, each with a word of its own first.
+fn rig_with_long_chat(count: usize) -> (Rig, Vec<sx_domain::MessageId>) {
+    let backend = FakeBackend::seeded();
+    let written: Vec<_> = (0..count)
+        .map(|n| {
+            let text = format!("word{n:03}x {}", "and some more text to fill a line of the bubble ".repeat(n * 7 % 11));
+            backend.receive_text(ids::CAROL, text.trim_end()).expect("received").id
+        })
+        .collect();
+    let mut rig = rig_with(backend);
+    wait_until(&mut rig.h, |h| h.shell.presenter().screen() == Screen::Main);
+    open_chat(&mut rig.h, ids::CAROL);
+    rig.h.idle();
+    (rig, written)
+}
+
+// review shell.rs:1212
+#[test]
+fn a_jump_to_a_message_ends_with_it_on_screen() {
+    for style in [sx_presentation::UiStyle::Normal, sx_presentation::UiStyle::Minimal] {
+        let (mut rig, written) = rig_with_long_chat(260);
+        let h = &mut rig.h;
+        ask(h, Intent::Appearance(sx_presentation::AppearanceIntent::SetStyle(style)));
+        let mut missed = Vec::new();
+        for step in 0..40 {
+            let target = written[(step * 97 + 31) % written.len()];
+            ask(h, Intent::JumpTo(target));
+            wait_until(h, |h| {
+                h.shell.presenter().conversation().is_some_and(|c| {
+                    !c.loading && c.selected.is_some_and(|row| matches!(&c.rows[row], Row::Message(m) if m.id == target))
+                })
+            });
+            if let Err(why) = selected_in_view(h) {
+                missed.push(format!("{step}: {why}"));
+            }
+        }
+        assert!(missed.is_empty(), "{style:?}: {} of 40 jumps ended off screen\n{}", missed.len(), missed.join("\n"));
+    }
+}
+
+fn message_named(h: &Headless, word: &str) -> Option<sx_domain::MessageId> {
+    let rows = h.shell.presenter().conversation()?.rows;
+    rows.iter().find_map(|row| match row {
+        Row::Message(message) if message.quote.is_none() && message.text.to_plain().starts_with(word) => Some(message.id),
+        _ => None,
+    })
+}
+
+// review shell.rs:1212
+#[test]
+fn a_click_on_a_quote_shows_the_quoted_message_every_time_and_one_goes_on_writing() {
+    // One quoted message is on the loaded page, one far above it.
+    for quoted in ["word240x", "word020x"] {
+        let (mut rig, written) = rig_with_long_chat(260);
+        let h = &mut rig.h;
+        let number: usize = quoted[4..7].parse().unwrap();
+        ask(h, Intent::JumpTo(written[number]));
+        wait_until(h, |h| selected(h).is_some() && message_named(h, quoted).is_some());
+        ask(h, Intent::Message(sx_presentation::MessageAction::Reply));
+        h.type_text("As you said");
+        press(h, Key::Enter, Mods::NONE);
+        wait_until(h, |h| composer_model(h).is_empty());
+        ask(h, Intent::Bottom);
+        let reply = rig.backend.messages(ids::CAROL).last().expect("the reply").id;
+        for time in 0..2 {
+            // Back at the end, where the reply is, by the wheel or the button.
+            if time > 0 && !detached(h) {
+                wheel_to_bottom(h);
+            } else {
+                h.shell.message(Msg::JumpToEnd, &mut h.harness.ui);
+                wait_until(h, |h| !detached(h) && !h.shell.presenter().conversation().is_some_and(|c| c.loading));
+            }
+            assert!(at_bottom(h));
+            ask(h, Intent::Focus(Focus::Composer));
+            h.shell.message(Msg::MessageAction(reply, sx_presentation::MessageAction::ShowQuoted), &mut h.harness.ui);
+            wait_until(h, |h| selected(h).is_some_and(|row| matches!(&h.shell.presenter().conversation().unwrap().rows[row], Row::Message(m) if m.id == written[number])));
+            assert_eq!(selected_in_view(h), Ok(()), "{quoted}, time {time}");
+            assert_eq!(h.shell.presenter().context(), Context::Composer, "{quoted}, time {time}");
+        }
+    }
+}
+
+// review shell.rs:1212
+#[test]
+fn the_next_match_is_shown_again_when_it_is_the_only_one() {
+    for keys in [sx_presentation::KeyMode::Standard, sx_presentation::KeyMode::Vim] {
+        let (mut rig, _) = rig_with_long_chat(60);
+        let h = &mut rig.h;
+        ask(h, Intent::Appearance(sx_presentation::AppearanceIntent::SetKeyMode(keys)));
+        press(h, Key::Char('f'), Mods::CTRL);
+        h.type_text("word010x");
+        press(h, Key::Enter, Mods::NONE);
+        wait_until(h, |h| selected(h).is_some());
+        assert_eq!(selected_in_view(h), Ok(()), "{keys:?}");
+        wheel_to_bottom(h);
+        assert!(selected_in_view(h).is_err());
+        press(h, Key::F(3), Mods::NONE);
+        assert_eq!(selected_in_view(h), Ok(()), "{keys:?}");
+    }
+}

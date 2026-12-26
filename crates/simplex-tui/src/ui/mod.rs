@@ -101,6 +101,12 @@ pub struct ViewState {
 }
 
 impl ViewState {
+    /// Bring the selected message into view at the next draw, also when it
+    /// was selected already.
+    pub fn show_selected(&mut self) {
+        self.conversation.selected = None;
+    }
+
     /// What was drawn at a cell, topmost first.
     pub fn hit(&self, column: u16, row: u16) -> Option<&Hit> {
         let at = Position::new(column, row);

@@ -1217,6 +1217,7 @@ impl Shell {
             Some(Row::Message(message)) => Some(message.id),
             _ => None,
         });
+        let jumped = self.presenter.take_jump();
         let moved = selected_id != was;
         // Deselected by the user on the way back to the end, where one
         // writes; not because the message was acted on, or is gone.
@@ -1229,7 +1230,7 @@ impl Shell {
         let want_end = self.drawn.want_end;
         // Asked for until the newest page is there.
         self.drawn.want_end &= self.drawn.detached || loading;
-        let reached_end_pending = self.drawn.want_end;
+        let end_came = want_end && !self.drawn.want_end;
         *self.shared.rows.borrow_mut() = rows;
         if !ops.is_empty() || moved {
             ui.with::<List, _>(msg::MESSAGES, |list| {
@@ -1256,16 +1257,26 @@ impl Shell {
                         Op::Rebuild(row) => list.invalidate(row),
                     }
                 }
-                let end_came = want_end && !reached_end_pending;
-                match selected {
-                    _ if end_came => list.scroll_to_bottom(),
-                    Some(row) if moved && !list.visible_rows().contains(&row) => list.scroll_to(row, RowAlign::Center),
-                    None if to_end || sent => list.scroll_to_bottom(),
-                    _ => {}
+                if end_came || (selected.is_none() && (to_end || sent)) {
+                    list.scroll_to_bottom();
                 }
             });
             if sent || to_end {
                 self.show_jump(self.drawn.detached, ui);
+            }
+        }
+        if let Some(row) = selected.filter(|_| (moved || jumped) && !end_came) {
+            // Laid out first: until then the list tells which rows were in
+            // view before the ones above came in.
+            ui.layout_now();
+            // The first and the last row may be cut off: enough for a step
+            // of the selection, not for a message that was gone to.
+            let seen = ui.read::<List, _>(msg::MESSAGES, |list| match list.visible_rows() {
+                rows if jumped => rows.start < row && row + 1 < rows.end,
+                rows => rows.contains(&row),
+            });
+            if seen == Some(false) {
+                ui.with::<List, _>(msg::MESSAGES, |list| list.scroll_to(row, RowAlign::Center));
             }
         }
         if self.drawn.detached {

@@ -429,6 +429,7 @@ impl Presenter {
         self.focus = Focus::Conversation;
         if self.loaded(message).is_some() {
             self.conversation.select(Some(message));
+            self.jumped = true;
             return;
         }
         // The use case replaces the loaded messages by those around the target;

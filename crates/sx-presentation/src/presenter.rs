@@ -339,6 +339,8 @@ pub struct Presenter {
     asked_read: (Option<ChatRef>, std::collections::BTreeSet<MessageId>, bool),
     /// A message to select as soon as it is loaded.
     pending_select: Option<MessageId>,
+    /// See [`Presenter::take_jump`].
+    jumped: bool,
     /// How many messages or rows a page key moves by; the view knows its height.
     page: usize,
     /// Set while the passphrase of a new database is being chosen: what was
@@ -417,6 +419,7 @@ impl Presenter {
             held_unread: None,
             asked_read: Default::default(),
             pending_select: None,
+            jumped: false,
             page: 10,
             new_database: None,
             folders,
@@ -718,6 +721,7 @@ impl Presenter {
                 if open.messages.iter().any(|m| m.id == wanted) {
                     self.conversation.select(Some(wanted));
                     self.pending_select = None;
+                    self.jumped = true;
                 }
             }
         }
@@ -729,6 +733,13 @@ impl Presenter {
         if self.held_unread.is_some() && self.held_unread != self.open_ref() {
             self.held_unread = None;
         }
+    }
+
+    /// Whether the selected message was gone to (a quoted or found one) since
+    /// the last call: it is to be brought into view, also when it was the
+    /// selected one before.
+    pub fn take_jump(&mut self) -> bool {
+        std::mem::take(&mut self.jumped)
     }
 
     /// The front end reports which rows of [`Presenter::conversation`]'s
