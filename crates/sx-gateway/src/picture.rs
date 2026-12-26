@@ -13,7 +13,7 @@ use std::path::Path;
 
 use image::codecs::jpeg::JpegEncoder;
 use image::imageops::FilterType;
-use image::{DynamicImage, ImageDecoder, ImageFormat, ImageReader};
+use image::{DynamicImage, GenericImageView, ImageDecoder, ImageFormat, ImageReader};
 
 /// The longest preview (the whole `data:` URI, in characters) of a picture
 /// or video message: `ComposeView.kt` asks for 14000.
@@ -132,7 +132,9 @@ impl Picture {
     /// The picture as it is sent: at most `max_bytes`, a PNG when it has
     /// transparency and a JPEG otherwise.
     pub fn for_sending(&self, max_bytes: usize) -> Result<Encoded, PictureError> {
-        let transparent = self.image.color().has_alpha();
+        // Looked for in the pixels: most screenshots have an alpha channel
+        // with nothing in it, and a PNG would have to be scaled down further.
+        let transparent = self.image.color().has_alpha() && self.image.pixels().any(|(_, _, pixel)| pixel[3] != u8::MAX);
         let encode = |image: &DynamicImage| if transparent { png(image) } else { jpeg(image) };
         let (bytes, _) = shrink_to(self.image.clone(), max_bytes, |image| encode(image).map(Bytes))?;
         Ok(Encoded { bytes: bytes.0, extension: if transparent { "png" } else { "jpg" } })
@@ -347,6 +349,21 @@ mod tests {
         let preview = decode_uri(&picture.preview(MAX_PREVIEW_CHARS).unwrap()).to_rgb8();
         // Column 0 is fully transparent in the source.
         assert!(preview.get_pixel(0, 10).0.iter().all(|channel| *channel > 100));
+    }
+
+    // review: picture.rs:135
+    #[test]
+    fn a_picture_that_could_be_transparent_but_is_not_goes_as_a_jpeg() {
+        // Screenshot tools write four channels, all of it opaque.
+        let opaque = DynamicImage::ImageRgba8(noisy(1200, 900, false).to_rgba8());
+        let sent = Picture::from_image(opaque).for_sending(MAX_IMAGE_BYTES).unwrap();
+        let without = Picture::from_image(noisy(1200, 900, false)).for_sending(MAX_IMAGE_BYTES).unwrap();
+        let width = |sent: &Encoded| image::load_from_memory(&sent.bytes).unwrap().width();
+        assert_eq!((sent.extension, width(&sent)), ("jpg", width(&without)));
+        // One pixel that shows what is behind it is enough to keep them.
+        let mut hole = noisy(64, 64, false).to_rgba8();
+        hole.get_pixel_mut(63, 63)[3] = 254;
+        assert_eq!(Picture::from_image(DynamicImage::ImageRgba8(hole)).for_sending(MAX_IMAGE_BYTES).unwrap().extension, "png");
     }
 
     #[test]
