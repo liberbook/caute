@@ -26,18 +26,18 @@ stateDiagram-v2
     WrongPassphrase --> Unlocking : Unlock.execute, passphrase typed again
     UpgradeNeeded --> Unlocking : Unlock.execute, allow_upgrade = true
     Failed --> Unlocking : Unlock.execute, retry with the same passphrase
-    Unlocking --> Failed : guard.acquire or open error, OpenOutcome Failed
+    Unlocking --> Failed : guard.acquire or open error, OpenOutcome Failed, or profiles and chats cannot be read
     Unlocking --> WrongPassphrase : OpenOutcome WrongPassphrase
     Unlocking --> UpgradeNeeded : OpenOutcome UpgradeNeeded
     Unlocking --> NoProfile : opened, no active profile
     Unlocking --> Running : Unlock.resume, Session.start
-    Unlocking --> Stopped : Unlock.resume, classic chatStopped
+    Unlocking --> Stopped : Unlock.resume, classic chatStopped, or the start fails
     NoProfile --> Running : CreateProfile then Unlock.resume
     Running --> Stopped : StopChat, or while_stopped during export, import, passphrase change
     Stopped --> Running : StartChat, or start_again after while_stopped
     Running --> Failed : ChangePassphrase cannot reopen
     Running --> Locked : DataClosed from ImportArchive, DeleteAllData
-    Stopped --> Locked : DataClosed
+    Stopped --> Locked : DataClosed, also after a failed import or deletion that closed the database
     Running --> [*] : App.shutdown
     Stopped --> [*] : App.shutdown
 ```
@@ -60,15 +60,21 @@ stateDiagram-v2
     New --> Reply : MessageAction Reply, set_mode(Reply)
     New --> Edit : MessageAction Edit, start_edit(message, source)
     New --> Forward : forward target chosen, set_mode(Forward)
-    Reply --> New : send, then set_mode(New)
-    Edit --> New : send (EditMessage), then set_mode(New)
-    Forward --> New : send (Forward then SendMessage comment), then set_mode(New)
+    Reply --> New : send
+    Edit --> New : send (EditMessage)
+    Forward --> New : send (Forward then SendMessage comment)
     Reply --> New : cancel_mode
     Edit --> New : cancel_mode, text dropped
     Forward --> New : cancel_mode
 ```
 
-What `send` does depends on the mode (`Presenter::send`, `presenter/messages.rs:513`):
+Edit and Forward set the unfinished message aside (text, reply, attachment, timer). When they
+end, by a send or by `cancel_mode`, that message comes back, so the mode after them is the
+one before them (`New` or `Reply`), not always `New`. A send that the core refuses puts the
+message back with its mode (`ComposerVm::put_back`); if another chat is open by then, it
+becomes the draft of its own chat.
+
+What `send` does depends on the mode (`Presenter::send` in `presenter/messages.rs`):
 
 - `New` and `Reply` run `SendMessage`. `Outgoing::reply_to` is set from the mode by
   `ComposerVm::take_outgoing`.

@@ -361,7 +361,7 @@ pub const HELP: &[(&str, &[(&str, &str)])] = &[
             ("Space", "mark for multi-select, then f, c or d"),
             ("o  s  x", "file: receive or open / save as / cancel transfer"),
             ("Q  L", "go to the quoted message / open the link"),
-            ("v", "show or hide secret text"),
+            ("v", "show or hide hidden text"),
             ("/  n  N", "search in this chat / next / previous match"),
             ("i  I", "message info / chat info"),
             ("q", "back to the chat list"),

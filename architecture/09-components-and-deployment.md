@@ -115,7 +115,7 @@ flowchart TB
 | Artefact | Owner | Used by (code) | Notes |
 |---|---|---|---|
 | `simplex_v1_chat.db`, `simplex_v1_agent.db` | the core | `Session::open` (`sx-gateway/src/session.rs`) | encrypted with the passphrase. Never opened by Rust code directly |
-| `simplex_v1_files/` and the other folders | the core | `GatewayConfig`'s `Folders`, `LocalFiles` | files may be stored encrypted ("encrypt local files"). Decrypted copies for opening are removed when another chat opens or the profile changes |
+| `simplex_v1_files/` and the other folders | the core | `GatewayConfig`'s `Folders`, `LocalFiles` | files may be stored encrypted ("encrypt local files"). Decrypted copies for opening are removed when another chat opens, when the open chat is cleared or deleted, with "Delete files", and when the profile changes |
 | `simplex.started` | classic app's convention | `RecordLock` (`sx-ffi/src/record_lock.rs`), `SharedDataGuard` | held while the program uses the data |
 | `simplex.show` | created by a classic app started later | `SharedDataGuard` watcher | deleted at once, and a notification tells the user |
 | `simplex-lite.lock` | this program | `DataLock` (`sx-platform/src/lock.rs`, `DataPaths::lock_file`) | the program's own lock **in the data folder** |

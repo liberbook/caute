@@ -307,9 +307,9 @@ test situations, each of which can be written as a test case in terms of the dom
 | Attori | User; Chat core; Desktop (file opener) |
 | Precondizioni | A message with a file in state `Offered` is shown (`FileTransfer::can_receive`). |
 | Scenario principale | 1. The user asks to receive. 2. The transfer waits, then runs, then completes, with progress shown. 3. The user opens the file (in the default program) or saves a copy. |
-| Scenari alternativi | 1a. The sender cancelled: the notice says so. 2a. The user cancels a running transfer (`can_cancel`); it stays cancelled. 3a. The local copy is encrypted: a decrypted copy is made to open it and removed when another chat is opened. Pictures shown in the program are decrypted in memory only. |
+| Scenari alternativi | 1a. The sender cancelled: the notice says so. 2a. The user cancels a running transfer (`can_cancel`); it stays cancelled. 3a. The local copy is encrypted: a decrypted copy is made to open it and removed when another chat is opened, when the open chat is cleared or deleted, and with "Delete files". Pictures shown in the program are decrypted in memory only. |
 | Postcondizioni | The file is `Complete`, with a local path. |
-| Tests | `usecases.rs`: `an_offered_file_is_received_step_by_step`, `a_running_transfer_can_be_cancelled_and_stays_cancelled`, `leaving_a_chat_removes_the_decrypted_copies_of_its_files`; `presenter.rs`: `a_file_is_received_opened_and_saved` |
+| Tests | `usecases.rs`: `an_offered_file_is_received_step_by_step`, `a_running_transfer_can_be_cancelled_and_stays_cancelled`, `decrypted_copies_do_not_outlive_the_chat_they_came_from`, `leaving_a_chat_removes_copies_of_messages_that_are_no_longer_loaded`; `presenter.rs`: `a_file_is_received_opened_and_saved` |
 
 ### UC6 Connect by link
 

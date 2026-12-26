@@ -57,5 +57,5 @@ process, as the book's own example assumes (p. 152), so there is no remote commu
 |---|---|
 | Factory `ContentView` per `MessageContent` | No `ContentView` type exists. Message content is turned into rows by `conversation.rs` (presentation), and each front end draws `MessageRow`s with a `match`. |
 | Observer on `EventStream` | `EventStream` is pulled (`next(timeout)`) by the pump, not observed. Observer is used on `Store` only. |
-| `Clock` port | Not present. Time zone and "now" come from `ClockInfo`, a value given to the presenter by the front end (`ClockInfo::now(offset_minutes)`). |
+| `Clock` port | Not present. Time zone and "now" come from `ClockInfo`, a value given to the presenter by the front end (`ClockInfo::now(zone)`, with a `TimeZone` that knows the offset of each date). |
 | Strategy for "message-content renderers per front end" | Not a separate abstraction: each view module draws rows. |

@@ -223,9 +223,9 @@ change the official app. At each start, each key is taken from the first of thes
 it: this client's saved value, then the official app's value, then the official default
 (`sx-wiring/src/settings.rs`).
 
-Not read: `ChatStopped`. If you stopped the chat in the official app, this client still
-starts it. `ConfirmDBUpgrades` is not needed, because this client always asks before an
-upgrade.
+`ChatStopped` is read: if you stopped the chat in the official app, this client opens with
+the chat stopped and offers to start it. `ConfirmDBUpgrades` is not needed, because this
+client always asks before an upgrade.
 
 ## Keys: terminal client (`simplex-tui`)
 
@@ -273,7 +273,7 @@ upgrade.
 | Space | mark for multi-select, then f, c or d |
 | o, s, x | file: receive or open / save as / cancel the transfer |
 | Q, L | go to the quoted message / open a link |
-| v | show or hide secret text |
+| v | show or hide hidden text |
 | i, I | message info / chat info |
 | /, n, N | search in the chat, older match, newer match |
 | ← or h | go to the chat list |
@@ -354,7 +354,7 @@ the file chooser.
 | Space | mark for multi-select |
 | o, s, x | file: receive or open / save as / cancel the transfer |
 | Q, L | go to the quoted message / open the link |
-| v | show or hide secret text |
+| v | show or hide hidden text |
 | i, I | message info / chat info |
 | /, n, N | search in the chat, next / previous match |
 | ← or h | go to the chat list |
@@ -443,7 +443,7 @@ the key that does it (`[n]ew`, `[a]ttach`, `[o]pen`).
 | Run a script on the message | F9, or right click in the field | `!` (F9 works too) |
 | Next / previous chat | Alt+↓ / Alt+↑ | `gt` / `gT` (a contact request is opened without popping its accept/reject menu; Enter answers it) |
 | Go to chat by number | Alt+1…9 | `1…9` then Enter (more digits work) |
-| Commands | `/` in the field | `:` |
+| Commands | `/` in the field | `:` (with an empty message field) |
 | New chat | Ctrl+N (`n` in the chat list) | `n` |
 | Attach a file | Ctrl+O | `a` (in the conversation) |
 | Send a failed message again | the message menu → "Send again", or `[retry]` (minimal style) | the same |
@@ -692,7 +692,7 @@ The crate boundaries enforce this: a dependency in the wrong direction does not 
 | `sx-wire` | The core's JSON as Rust types (tolerant: unknown tags are kept as `Unknown`), command-string builders | serde, serde_json |
 | `sx-ffi` | Loads `libsimplex.so`, starts the Haskell runtime once, frees every returned string; `RecordLock` (fcntl) and `OutputCapture` (fd 1 and 2) | libloading, libc |
 | `sx-gateway` | `CoreGateway` implements the core-backed ports; maps wire types to domain types (`map/`); start-up sequence, migrations, events | sx-domain, sx-application, sx-wire, sx-ffi, serde_json, image |
-| `sx-platform` | `DataPaths`, `ClassicSettings` (read-only), `FilePreferences`, `DataLock` + classic-app probes, `DesktopNotifier`, `SystemOpener`, `CommandClipboard`, `Osc52Clipboard`, core log | sx-domain, sx-application (std only) |
+| `sx-platform` | `DataPaths`, `ClassicSettings` (read-only), `FilePreferences`, `DataLock` + classic-app probes, `DesktopNotifier`, `SystemOpener`, `CommandClipboard`, `Osc52Clipboard`, `utc_offsets` (time zone table), core log | sx-domain, sx-application (std only) |
 | `sx-spell` | `HunspellFolders` (finds and reads the installed dictionaries), `SessionLanguages` (locale, X11 keyboard layouts); the only crate that knows `spellbook` | sx-application, spellbook, x11rb |
 | `sx-wiring` | `build()`: every port on the real core and this system; settings precedence; `SharedDataGuard`; `capture_core_output()` | sx-application, sx-gateway, sx-platform, sx-spell, sx-domain, sx-ffi |
 | `sx-draw` | Pixel canvas, fonts with fallback and colour emoji, text layout and hit testing, image decoding, PNG output | sx-font, image, unicode-segmentation |
@@ -911,7 +911,8 @@ with 120 unread messages read page by page. Each step prints `[PASS]` or `[FAIL]
   app's settings only when that app is set to store it. Changing it here (Settings →
   Database) re-encrypts the database through the core. A database exported by the core is a
   zip archive that is not encrypted beyond the database's own encryption, and the program
-  says so before exporting.
+  says so before exporting. Export is refused while the database still has the random
+  passphrase the official app gave it, because nobody could open that archive.
 * **Notifications** go to the desktop's notification service over the session bus
   (`org.freedesktop.Notifications`), as the chat's name and what the notification preview
   setting allows of the message (plain, escaped when the service reads markup, up to a length
@@ -980,7 +981,8 @@ Known gaps, from the code:
 * **Member support chats and admission review** are not shown. Their items are kept out of
   the group's conversation (only the group's row is refreshed); members waiting for review
   are listed as "pending approval".
-* **Drafts** are kept as in the classic app: one draft, in memory only, lost on restart.
+* **Drafts** are kept as in the classic app: one draft, in memory only, lost on restart. A
+  message that could not be sent is kept too, for its own chat.
 * **Linked mobile** (using the phone through the desktop), **device migration**.
 * **Channels and relays management**.
 * **Custom themes and wallpapers.** Only built-in light and dark themes, in the window client.
@@ -1011,7 +1013,6 @@ Known gaps, from the code:
   program name, `simplex-lite`, which matches the `.desktop` file. On Wayland, some
   compositors may not link the window with its menu entry and icon.
 * **One window.** No separate windows for chats or images.
-* **The official app's "chat stopped" setting** is not honoured (see above).
 * The settings sheet shows the client as `simplex-lite` in both front ends.
 * Only Linux. The core path, locks and tools are Linux-specific.
 * Tested only against chat core 7.1.6.

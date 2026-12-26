@@ -30,7 +30,7 @@ classDiagram
     }
     class EventStream {
         <<port>>
-        +next(timeout) Result~Option~DomainEvent~~
+        +next(timeout) Result~Option~Occurrence~~
     }
     class ChatRepository {
         <<port>>
@@ -110,6 +110,7 @@ classDiagram
     class PassphraseSource {
         <<port>>
         +stored() Option~String~
+        +is_initial_random() bool
     }
     class InstanceGuard {
         <<port>>
@@ -579,7 +580,7 @@ classDiagram
     class Tray { sx-tray lib.rs }
     class TuiLoop {
         simplex-tui run.rs
-        run(app, offset, mouse, out)
+        run(app, time_zone, mouse, screen)
     }
     class TuiKeys {
         simplex-tui keys.rs

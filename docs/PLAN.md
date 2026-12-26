@@ -219,7 +219,8 @@ channels / relays / member admission / support chats / reports.
   SimpleX Team") is shown as a chat prepared for connecting and connected with
   `/_connect contact <user> incognito=… <contact>`.
 - **Typed mentions.** `SendMessage` makes every `@name` of a group message a mention when the
-  core's markdown reads it as one and exactly one current member has that display name.
+  core's markdown reads it as one and exactly one current member has that profile name (the
+  name the others know, not a private alias).
 - **Voice and video.** An `.m4a` of at most five minutes goes out as a voice message, an MP4
   film as a video message when `ffmpeg` is installed to give its preview frame (optional;
   without it, a file). Lengths are read from the MP4 movie header.
@@ -300,7 +301,8 @@ Written after the build; the sections above are left as they were.
   when a front end reports them shown (`Presenter::rows_shown` / `messages_shown` →
   `MarkShownRead`).
 - **Drafts.** One draft, in memory only, as in the classic app (`ChatModel.draft`,
-  `draftChatId`); the build had kept one per chat.
+  `draftChatId`); the build had kept one per chat. A message the core refuses after another
+  chat was opened is kept as the draft of its own chat, beside that one.
 - **Pictures shown in the program** are read into memory decrypted (`LocalFiles::read`);
   decrypted copies on disk are made only to open a file in another program, and are removed
   when another chat is opened.

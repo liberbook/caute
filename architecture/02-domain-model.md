@@ -268,6 +268,7 @@ classDiagram
         <<entity>>
         +id: MemberId
         +display_name: String
+        +profile_name: String
         +role: Role
         +status: MemberStatus
         +blocked_by_me: bool

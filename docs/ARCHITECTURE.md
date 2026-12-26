@@ -47,7 +47,7 @@ The rules, enforced by the `[dependencies]` of each crate:
 | UI thread | the binary (`run::run` in the terminal client, `sx_ui::run` in the window client) | Waits for input or a wake-up, gives intents to the `Presenter`, calls `Presenter::sync`, draws. It never calls the core |
 | `tui-input` | `simplex-tui/src/run.rs` `spawn_input` | Blocks in crossterm's `read` and sends input to the UI thread's channel |
 | `sx-worker` | `App::new` (`sx-application/src/worker.rs`) | Runs the jobs given to `App::run`, one at a time, in order. Every use case runs here, so the core is called from here |
-| `sx-events` | `App::start_event_pump`, started by `Unlock::resume` once the chat runs | Loops on `EventStream::next(250 ms)` and calls `App::handle` for each `DomainEvent` |
+| `sx-events` | `App::start_event_pump`, started by `Unlock::resume` once the chat runs | Loops on `EventStream::next(5 s)` and calls `App::handle` for each `DomainEvent` |
 | guard watcher | `SharedDataGuard` (`sx-wiring/src/guard.rs`) | Every 200 ms, looks for `<data>/simplex.show` created by an official app that started later, deletes it and sends a notification |
 | tray | `sx_tray::Tray::start` | One thread per backend (StatusNotifierItem over D-Bus, XEmbed over X11). It sleeps in a blocking read and reports `TrayEvent`s through the window's `Waker` |
 | clipboard | `simplex-lite/src/clipboard.rs` `SessionClipboard` | Owns the window's clipboard, which belongs to one thread, for copies made on the worker |
@@ -365,7 +365,7 @@ of that chat. The edit goes to the window as a `TextEdit` through `take_correcti
 spelling correction, and is one step of the field's undo. A front end without an undo (the
 terminal client does not call `offer_corrections`) gets an "Undo" entry in the list instead.
 Drafts, held results and undo texts are forgotten together (`forget_unsent`) when the profile
-changes.
+changes, and those of a chat are forgotten when that chat is gone from the list.
 
 ## The terminal client
 

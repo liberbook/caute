@@ -25,7 +25,7 @@ and back:
 | UI thread | binary: `run::run` (terminal), `sx_ui::run` (window) | input → `Presenter::handle`, `Presenter::sync`, drawing | never |
 | `tui-input` | `simplex-tui/src/run.rs` `spawn_input` | blocks in crossterm `read`, sends `UiEvent::Input` to the UI channel | no |
 | `sx-worker` | `App::new` → `Worker::spawn` (`sx-application/src/worker.rs`) | every job given to `App::run`, one at a time, in order: all use cases and queries | **yes** (commands) |
-| `sx-events` | `App::start_event_pump` (from `Unlock::resume`) | `EventStream::next(250 ms)` → `App::handle` | no (reads the gateway's queue) |
+| `sx-events` | `App::start_event_pump` (from `Unlock::resume`) | `EventStream::next(5 s)` → `App::handle` | no (reads the gateway's queue) |
 | `sx-core-events` | `CoreGateway::start_receiver` (`sx-gateway/src/gateway.rs`), when the database opens | `Core::receive` (`chat_recv_msg_wait`, 1 s), `take_in` → `absorb` → queue. Reads chat rows when an event changes one | **yes** (receive, and row reads) |
 | GHC runtime threads | `libsimplex.so` | the core itself | |
 | guard watcher | `SharedDataGuard` (`sx-wiring/src/guard.rs`) | watches `<data>/simplex.show` | no |
@@ -57,7 +57,7 @@ sequenceDiagram
     W->>T: lock (App::run)
     W->>G: Messaging::send via core
     Note over G: sx-core-events queues a delivery event for the new message
-    P->>G: EventStream::next(250 ms)
+    P->>G: EventStream::next(5 s)
     G-->>P: MessageChanged (delivery)
     P->>T: lock (App::handle) blocks
     W->>S: dispatch(MessagesAdded)
@@ -190,7 +190,7 @@ sequenceDiagram
     end
     GW->>GW: announce_rows (re-reads chat rows), queue with owner profile
     GW--)P: wake.notify_all (Condvar)
-    P->>GW: EventStream::next(250 ms) via wait_pending
+    P->>GW: EventStream::next(5 s) via wait_pending
     GW-->>P: MessagesAdded{chat, messages}
     P->>A: handle(taken_for, event)
     A->>A: lock turn, drop if profile changed
