@@ -38,9 +38,10 @@ impl Presenter {
             _ => {
                 self.list.search = None;
                 if self.open_ref() != Some(chat) {
-                    self.drop_forward();
                     self.opening = Some((chat, row.stats.unread));
                     self.show_chat(chat);
+                } else {
+                    self.composer.bring_back(chat);
                 }
                 self.focus = if row.can_send() { Focus::Composer } else { Focus::Conversation };
                 if row.prepared {
@@ -207,16 +208,19 @@ impl Presenter {
     }
 
     pub(crate) fn toggle_tag(&mut self, chat: ChatRef, tag: TagId) {
-        let Some(mut tags) = self.state.chat(chat).map(|row| row.tags.clone()) else {
-            return;
-        };
-        match tags.iter().position(|t| *t == tag) {
-            Some(index) => {
-                tags.remove(index);
+        // Of the tags as they are by then: another may have been ticked just before.
+        self.app.run(move |app| {
+            let Some(mut tags) = app.store().read(|state| state.chat(chat).map(|row| row.tags.clone())) else {
+                return Ok(());
+            };
+            match tags.iter().position(|t| *t == tag) {
+                Some(index) => {
+                    tags.remove(index);
+                }
+                None => tags.push(tag),
             }
-            None => tags.push(tag),
-        }
-        self.app.run(move |app| app.change_chat().execute(chat, ChatChange::Tags(tags)));
+            app.change_chat().execute(chat, ChatChange::Tags(tags))
+        });
     }
 
     pub(crate) fn show_new_tag(&mut self) {

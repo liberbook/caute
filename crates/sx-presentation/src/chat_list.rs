@@ -437,7 +437,7 @@ impl ChatListVm {
             .into_iter()
             .enumerate()
             .map(|(index, chat)| {
-                let draft = draft(chat.chat).filter(|_| open != Some(chat.chat));
+                let draft = draft(chat.chat);
                 ChatRow {
                     chat: chat.chat,
                     number: index + 1,

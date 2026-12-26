@@ -269,21 +269,6 @@ fn a_refused_message_comes_back_whole() {
 
 // review F13
 #[test]
-fn a_refused_message_joins_what_was_written_since() {
-    let mut rig = rig(ids::BOB);
-    rig.write("first");
-    refuse(&rig);
-    let busy = rig.busy();
-    rig.quick(Intent::Activate);
-    rig.quick(Intent::Edit(TextEdit::Insert("second".into())));
-    drop(busy);
-    rig.ui.wait_idle();
-    assert_eq!(rig.text(), "first\nsecond");
-    assert_eq!(rig.composer().cursor, rig.text().len(), "typing goes on where it was");
-}
-
-// review F13
-#[test]
 fn a_refused_message_waits_as_the_draft_of_its_chat() {
     let mut rig = rig(ids::BOB);
     rig.write("for bob");
@@ -370,6 +355,8 @@ fn a_refused_message_does_not_mix_with_an_edit_begun_since() {
     rig.act(Intent::Activate);
     assert_eq!(rig.composer(), editing);
     rig.act(Intent::Back);
+    assert_eq!((rig.text().as_str(), rig.composer().action), ("", "Send"));
+    open_again(&mut rig, ids::BOB);
     assert_eq!((rig.text().as_str(), rig.composer().action), ("a new message", "Send"));
 }
 
@@ -541,4 +528,200 @@ fn text_for_a_chat_that_is_gone_never_reaches_another() {
     rig.app.store().dispatch(&sx_application::events::DomainEvent::ChatList { chats, tags: Vec::new() });
     rig.ui.wait_idle();
     assert_eq!(rig.draft(ids::BOB), None);
+}
+
+// ---- what the core refused after the user went on (second review, 1, 2, 5, 6)
+
+fn insert(text: &str) -> Intent {
+    Intent::Edit(TextEdit::Insert(text.into()))
+}
+
+/// What waits in the open chat comes back into its empty field.
+fn open_again(rig: &mut Rig, chat: ChatRef) {
+    rig.act(Intent::Back);
+    assert_eq!(rig.ui.focus(), Focus::ChatList);
+    rig.act(Intent::OpenChat(chat));
+}
+
+// second review 1
+#[test]
+fn a_late_refused_edit_leaves_the_field_to_the_message_being_typed() {
+    let mut rig = rig(ids::BOB);
+    rig.on("Lovely", MessageAction::Edit);
+    rig.write(" (changed)");
+    let edit = rig.composer();
+    refuse(&rig);
+    let busy = rig.busy();
+    rig.quick(Intent::Activate);
+    rig.quick(insert("see you at the "));
+    drop(busy);
+    rig.ui.wait_idle();
+    assert_eq!((rig.text().as_str(), rig.composer().action), ("see you at the ", "Send"));
+    assert!(rig.notice().starts_with("The edit was not sent: Large msg."), "{}", rig.notice());
+    rig.quick(insert("station"));
+    rig.act(Intent::Activate);
+    assert_eq!(rig.sent(ids::BOB).last().map(String::as_str), Some("see you at the station"));
+    // Nor does it come under the next message, typed right after that one.
+    assert_eq!((rig.text().as_str(), rig.composer().action), ("", "Send"));
+    assert!(rig.notice().contains("comes back"), "still said: {}", rig.notice());
+    open_again(&mut rig, ids::BOB);
+    assert_eq!(rig.composer(), edit);
+    rig.act(Intent::Activate);
+    assert!(rig.sent(ids::BOB).iter().any(|text| text.starts_with("Lovely") && text.ends_with(" (changed)")));
+    assert_eq!(rig.notice(), "", "nothing waits any more");
+}
+
+// second review 1
+#[test]
+fn a_late_refused_forward_does_not_take_what_is_typed_to_the_other_chat() {
+    let mut rig = rig(ids::BOB);
+    let carols = rig.sent(ids::CAROL).len();
+    forward(&mut rig, "Are you coming", ids::CAROL);
+    let forward = rig.composer();
+    refuse(&rig);
+    let busy = rig.busy();
+    rig.quick(Intent::Activate);
+    rig.quick(insert("only for "));
+    drop(busy);
+    rig.ui.wait_idle();
+    rig.quick(insert("bob"));
+    rig.act(Intent::Activate);
+    assert_eq!(rig.sent(ids::BOB).last().map(String::as_str), Some("only for bob"));
+    assert_eq!(rig.sent(ids::CAROL).len(), carols);
+    assert!(rig.draft(ids::BOB).is_some(), "the chat list shows that something waits");
+    // Another chat in between does not lose it, looked at or not.
+    rig.act(Intent::OpenChat(ids::NOTES));
+    rig.act(Intent::OpenChat(ids::BOB));
+    assert_eq!(rig.composer(), forward);
+    rig.act(Intent::OpenChat(ids::NOTES));
+    rig.act(Intent::OpenChat(ids::BOB));
+    assert_eq!(rig.composer(), forward);
+    rig.act(Intent::Activate);
+    assert_eq!(rig.sent(ids::CAROL)[carols..], ["Are you coming on Friday?"]);
+}
+
+// second review 1
+#[test]
+fn a_late_refused_message_does_not_mix_with_the_one_being_typed() {
+    let mut rig = rig(ids::BOB);
+    rig.write("first");
+    refuse(&rig);
+    let busy = rig.busy();
+    rig.quick(Intent::Activate);
+    rig.quick(insert("second"));
+    drop(busy);
+    rig.ui.wait_idle();
+    assert_eq!(rig.text(), "second");
+    // With something in the field, opening the chat changes nothing.
+    open_again(&mut rig, ids::BOB);
+    assert_eq!(rig.text(), "second");
+    rig.act(Intent::Activate);
+    open_again(&mut rig, ids::BOB);
+    assert_eq!(rig.text(), "first");
+}
+
+// second review 2
+#[test]
+fn a_refused_message_survives_going_back_to_its_chat() {
+    let mut rig = rig(ids::BOB);
+    rig.write("a long text for bob");
+    refuse(&rig);
+    let busy = rig.busy();
+    rig.quick(Intent::Activate);
+    rig.quick(Intent::OpenChat(ids::CAROL));
+    rig.quick(insert("hi carol"));
+    drop(busy);
+    rig.ui.wait_idle();
+    assert_eq!(rig.draft(ids::BOB).as_deref(), Some("a long text for bob"));
+    rig.act(Intent::OpenChat(ids::BOB));
+    assert_eq!(rig.text(), "a long text for bob");
+    // Only looked at: the draft in the other chat is not lost for it, nor it for the draft.
+    rig.act(Intent::OpenChat(ids::CAROL));
+    assert_eq!(rig.text(), "hi carol");
+    rig.act(Intent::OpenChat(ids::BOB));
+    assert_eq!(rig.text(), "a long text for bob");
+}
+
+// second review 5
+#[test]
+fn two_refused_messages_come_back_in_the_order_they_were_sent() {
+    let mut rig = rig(ids::BOB);
+    let backend = rig.backend.clone();
+    let busy = rig.busy();
+    refuse(&rig);
+    rig.quick(insert("first"));
+    rig.quick(Intent::Activate);
+    rig.app.run(move |_| {
+        backend.fail_next(AppError::Core("Large msg".into()));
+        Ok(())
+    });
+    rig.quick(insert("second"));
+    rig.quick(Intent::Activate);
+    drop(busy);
+    rig.ui.wait_idle();
+    assert_eq!(rig.text(), "first");
+    rig.act(Intent::Activate);
+    open_again(&mut rig, ids::BOB);
+    assert_eq!(rig.text(), "second");
+    rig.act(Intent::Activate);
+    assert!(rig.sent(ids::BOB).ends_with(&["first".to_owned(), "second".to_owned()]));
+}
+
+// second review 6
+#[test]
+fn a_refused_file_is_named_and_kept_when_another_was_attached_since() {
+    let mut rig = rig(ids::BOB);
+    let file = |name: &str| std::env::temp_dir().join(format!("sx-{name}-{}.odt", std::process::id()));
+    let (one, two) = (file("one"), file("two"));
+    rig.attach(one.to_str().unwrap());
+    refuse(&rig);
+    let busy = rig.busy();
+    rig.quick(Intent::Activate);
+    std::fs::write(&two, b"x").unwrap();
+    rig.quick(Intent::ShowAttach);
+    rig.quick(Intent::Paste(two.to_str().unwrap().into()));
+    drop(busy);
+    rig.ui.wait_idle();
+    assert!(rig.composer().attachment.unwrap().contains("sx-two"));
+    assert!(rig.notice().contains("sx-one"), "{}", rig.notice());
+    rig.act(Intent::Activate);
+    open_again(&mut rig, ids::BOB);
+    assert!(rig.composer().attachment.unwrap().contains("sx-one"));
+    let _ = (std::fs::remove_file(one), std::fs::remove_file(two));
+}
+
+fn far_from_its_end() -> Rig {
+    let mut rig = rig(ids::BOB);
+    for n in 0..150 {
+        rig.backend.receive_text(ids::CAROL, &format!("line {n}")).unwrap();
+    }
+    rig.ui.wait_idle();
+    rig
+}
+
+// second review 4
+#[test]
+fn a_message_sent_before_the_chat_has_loaded_is_shown() {
+    let mut rig = far_from_its_end();
+    let busy = rig.busy();
+    rig.quick(Intent::OpenChat(ids::CAROL));
+    rig.quick(insert("quick"));
+    rig.quick(Intent::Activate);
+    drop(busy);
+    rig.ui.wait_idle();
+    let open = rig.ui.state().open.as_ref().unwrap();
+    assert!(open.messages.iter().any(|m| m.text.to_plain() == "quick"), "{} loaded", open.messages.len());
+}
+
+// second review 4: the same question asked too early
+#[test]
+fn the_end_asked_for_before_the_chat_has_loaded_is_shown() {
+    let mut rig = far_from_its_end();
+    let busy = rig.busy();
+    rig.quick(Intent::OpenChat(ids::CAROL));
+    rig.quick(Intent::Bottom);
+    drop(busy);
+    rig.ui.wait_idle();
+    let open = rig.ui.state().open.as_ref().unwrap();
+    assert_eq!(open.messages.last().map(|m| m.text.to_plain()).as_deref(), Some("line 149"));
 }

@@ -498,3 +498,85 @@ fn the_highlight_stays_on_the_person_when_the_list_is_sorted_anew() {
     rig.act(Intent::Edit(TextEdit::Backspace));
     assert_eq!(rig.sheet().selected, 0);
 }
+
+// second review 3
+#[test]
+fn enter_meant_for_a_message_does_not_answer_a_question_that_opened_late() {
+    // Each is something the user does while the link is looked up.
+    let went_on = [
+        vec![Intent::Focus(Focus::Conversation), Intent::Up, Intent::Up],
+        vec![Intent::Focus(Focus::Conversation)],
+        vec![Intent::Focus(Focus::Composer)],
+        vec![Intent::FocusNext],
+        vec![Intent::SelectChat(ids::CAROL)],
+        vec![Intent::Message(MessageAction::Copy)],
+    ];
+    for steps in went_on {
+        let mut rig = rig();
+        rig.open(ids::BOB);
+        let busy = rig.busy();
+        rig.at_once(Intent::ConnectVia(ids::GROUP_LINK.into()));
+        for step in &steps {
+            rig.at_once(step.clone());
+        }
+        drop(busy);
+        rig.ui.wait_idle();
+        assert!(rig.ui.modals().is_empty(), "{steps:?}: {:?}", rig.ui.modals());
+        assert!(rig.notice().contains("Gardening"), "{steps:?}: a notice says so: {}", rig.notice());
+        rig.act(Intent::Activate);
+        assert!(!rig.notice().starts_with("Connecting"), "{steps:?}: {}", rig.notice());
+    }
+}
+
+// second review 3
+#[test]
+fn what_a_front_end_does_by_itself_is_not_the_user_going_on() {
+    let mut rig = rig();
+    rig.open(ids::BOB);
+    let busy = rig.busy();
+    rig.at_once(Intent::ConnectVia(ids::GROUP_LINK.into()));
+    for own in [Intent::LoadOlder, Intent::LoadNewer, Intent::Edit(TextEdit::SetCursor(0)), Intent::Deselect, Intent::BackToWriting] {
+        rig.at_once(own);
+    }
+    drop(busy);
+    rig.ui.wait_idle();
+    assert!(matches!(rig.ui.modals(), [Modal::Menu(_)]), "{:?}", rig.ui.modals());
+}
+
+// second review 7
+#[test]
+fn two_tags_ticked_quickly_are_both_changed() {
+    let mut rig = rig();
+    let tags: Vec<_> = rig.ui.state().tags.iter().map(|tag| tag.id).collect();
+    assert!(tags.len() > 1);
+    let has = |rig: &Rig| -> Vec<bool> {
+        let row = rig.ui.state().chat(ids::RUST).unwrap();
+        tags.iter().map(|tag| row.tags.contains(tag)).collect()
+    };
+    let before = has(&rig);
+    let busy = rig.busy();
+    for tag in &tags {
+        rig.at_once(Intent::ToggleChatTag(ids::RUST, *tag));
+    }
+    drop(busy);
+    rig.ui.wait_idle();
+    assert_eq!(has(&rig), before.iter().map(|had| !had).collect::<Vec<_>>());
+}
+
+// second review 7
+#[test]
+fn a_tag_moved_twice_quickly_moves_two_places() {
+    let mut rig = rig();
+    rig.app.run(|app| app.edit_tags().create(None, "Third"));
+    rig.ui.wait_idle();
+    let order = |rig: &Rig| -> Vec<_> { rig.ui.state().tags.iter().map(|tag| tag.id).collect() };
+    let before = order(&rig);
+    let last = *before.last().unwrap();
+    assert!(before.len() > 2);
+    let busy = rig.busy();
+    rig.at_once(Intent::MoveTag(last, true));
+    rig.at_once(Intent::MoveTag(last, true));
+    drop(busy);
+    rig.ui.wait_idle();
+    assert_eq!(order(&rig).iter().position(|tag| *tag == last), Some(before.len() - 3));
+}
