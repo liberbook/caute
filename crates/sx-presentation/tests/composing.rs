@@ -1,0 +1,544 @@
+//! What is being written reaches the chat it was written for, once, and is
+//! not lost: driven as a front end would, against the in-memory backend.
+
+use std::sync::mpsc::Sender;
+use std::sync::Arc;
+
+use sx_application::testing::{ids, FakeBackend};
+use sx_application::{App, AppError};
+use sx_domain::{ChatRef, MessageId};
+use sx_presentation::modal::Menu;
+use sx_presentation::composer::ComposerView;
+use sx_presentation::{ClockInfo, Focus, Intent, MessageAction, Modal, Presenter, TextEdit};
+
+struct Rig {
+    backend: FakeBackend,
+    app: Arc<App>,
+    ui: Presenter,
+}
+
+impl Drop for Rig {
+    fn drop(&mut self) {
+        self.app.shutdown();
+    }
+}
+
+/// The seeded data, with this chat open.
+fn rig(chat: ChatRef) -> Rig {
+    rig_on(FakeBackend::seeded(), chat)
+}
+
+fn rig_on(backend: FakeBackend, chat: ChatRef) -> Rig {
+    let app = App::new(backend.ports());
+    let clock = ClockInfo { today: "2026-12-21".into(), offset_minutes: 0, now: None };
+    let mut ui = Presenter::new(Arc::clone(&app), clock, || {});
+    ui.start();
+    ui.wait_idle();
+    let mut rig = Rig { backend, app, ui };
+    rig.act(Intent::OpenChat(chat));
+    rig
+}
+
+impl Rig {
+    fn act(&mut self, intent: Intent) {
+        self.ui.handle(intent);
+        self.ui.wait_idle();
+    }
+
+    /// What the user does while the worker is busy with something slow.
+    fn quick(&mut self, intent: Intent) {
+        self.ui.handle(intent);
+        self.ui.sync();
+    }
+
+    /// Keeps the worker busy until the returned end is dropped.
+    fn busy(&self) -> Sender<()> {
+        let (free, wait) = std::sync::mpsc::channel::<()>();
+        self.app.run(move |_| {
+            let _ = wait.recv();
+            Ok(())
+        });
+        free
+    }
+
+    fn write(&mut self, text: &str) {
+        self.act(Intent::Edit(TextEdit::Insert(text.into())));
+    }
+
+    fn composer(&self) -> ComposerView {
+        self.ui.composer().expect("a chat to write in")
+    }
+
+    fn text(&self) -> String {
+        self.composer().text
+    }
+
+    fn attach(&mut self, path: &str) {
+        std::fs::write(path, b"x").unwrap();
+        self.act(Intent::ShowAttach);
+        self.act(Intent::Paste(path.into()));
+        assert!(self.composer().attachment.is_some());
+    }
+
+    fn message(&self, text: &str) -> MessageId {
+        let open = self.ui.state().open.as_ref().expect("an open chat");
+        open.messages.iter().rev().find(|m| m.text.to_plain().contains(text)).expect("the message is loaded").id
+    }
+
+    /// Selects the newest message with this text and does something with it.
+    fn on(&mut self, text: &str, action: MessageAction) {
+        self.act(Intent::SelectMessage(self.message(text)));
+        self.act(Intent::Message(action));
+    }
+
+    fn menu(&self) -> Menu {
+        match self.ui.modals().last() {
+            Some(Modal::Menu(menu)) => menu.clone(),
+            other => panic!("expected a menu, found {other:?}"),
+        }
+    }
+
+    fn pick(&mut self, label: &str) {
+        let at = self.menu().items.iter().position(|item| item.label.starts_with(label));
+        self.act(Intent::Pick(at.unwrap_or_else(|| panic!("no \"{label}\" in {:?}", self.menu()))));
+    }
+
+    fn open_chat(&self) -> Option<ChatRef> {
+        self.ui.conversation().map(|view| view.chat)
+    }
+
+    fn sent(&self, chat: ChatRef) -> Vec<String> {
+        self.backend.messages(chat).iter().map(|m| m.text.to_plain()).collect()
+    }
+
+    fn notice(&self) -> String {
+        self.ui.status().notice.unwrap_or_default()
+    }
+
+    fn draft(&self, chat: ChatRef) -> Option<String> {
+        self.ui.chat_list().rows.iter().find(|row| row.chat == chat).filter(|row| row.draft).map(|row| row.preview.clone())
+    }
+}
+
+/// An edit left with the pointer while names are offered: nothing is left
+/// to choose from (review composer.rs:168; it crashed the window client).
+#[test]
+fn leaving_an_edit_takes_the_offered_names_away() {
+    let mut rig = rig(ids::RUST);
+    rig.write("a message of mine");
+    rig.act(Intent::Activate);
+    rig.on("a message of mine", MessageAction::Edit);
+    rig.write(" @");
+    assert!(rig.composer().mention.is_some());
+    rig.act(Intent::CancelComposerMode);
+    assert_eq!(rig.composer().mention, None);
+    rig.act(Intent::PickMention(0));
+    assert_eq!(rig.text(), "");
+}
+
+// review composer.rs:299
+#[test]
+fn a_disappearing_timer_is_for_one_message() {
+    let mut rig = rig(ids::BOB);
+    rig.act(Intent::SetTimer(Some(300)));
+    rig.write("gone soon");
+    rig.act(Intent::Activate);
+    assert_eq!(rig.backend.messages(ids::BOB).last().unwrap().disappears_after, Some(300));
+    assert_eq!(rig.composer().timer, None);
+    rig.write("to keep");
+    rig.act(Intent::Activate);
+    assert_eq!(rig.backend.messages(ids::BOB).last().unwrap().disappears_after, None);
+}
+
+// review composer.rs:299
+#[test]
+fn a_timer_without_a_message_replaces_no_draft() {
+    let mut rig = rig(ids::BOB);
+    rig.write("half a thought");
+    rig.act(Intent::OpenChat(ids::CAROL));
+    rig.act(Intent::SetTimer(Some(300)));
+    rig.act(Intent::OpenChat(ids::NOTES));
+    assert_eq!(rig.draft(ids::BOB).as_deref(), Some("half a thought"));
+}
+
+fn forward(rig: &mut Rig, text: &str, to: ChatRef) {
+    rig.on(text, MessageAction::Forward);
+    rig.act(Intent::ForwardTo(to));
+    assert_eq!(rig.composer().action, "Forward");
+}
+
+// review F10
+#[test]
+fn a_forward_leaves_the_unfinished_message_where_it_was() {
+    let mut rig = rig(ids::BOB);
+    rig.write("only for bob");
+    let file = std::env::temp_dir().join(format!("sx-plan-{}.odt", std::process::id()));
+    rig.attach(file.to_str().unwrap());
+    rig.act(Intent::SetTimer(Some(300)));
+    let before = rig.composer();
+    let carols = rig.sent(ids::CAROL).len();
+
+    forward(&mut rig, "Are you coming", ids::CAROL);
+    let composer = rig.composer();
+    assert_eq!((composer.text.as_str(), composer.attachment, composer.timer), ("", None, None), "a comment starts empty");
+    rig.act(Intent::Activate);
+    rig.ui.wait_idle();
+    assert_eq!(rig.open_chat(), Some(ids::CAROL));
+    assert_eq!(rig.sent(ids::CAROL)[carols..], ["Are you coming on Friday?"], "the message and nothing else");
+    assert_eq!(rig.text(), "");
+    rig.act(Intent::OpenChat(ids::BOB));
+    assert_eq!(rig.composer(), before);
+    let _ = std::fs::remove_file(file);
+}
+
+// review F10
+#[test]
+fn a_cancelled_forward_gives_the_unfinished_message_back() {
+    let mut rig = rig(ids::BOB);
+    rig.write("only for bob");
+    forward(&mut rig, "Are you coming", ids::CAROL);
+    rig.write("a comment");
+    rig.act(Intent::Back);
+    assert_eq!((rig.text().as_str(), rig.composer().action), ("only for bob", "Send"));
+
+    // Leaving the chat gives up the forward, not the message.
+    forward(&mut rig, "Are you coming", ids::CAROL);
+    rig.act(Intent::OpenChat(ids::NOTES));
+    assert_eq!(rig.draft(ids::BOB).as_deref(), Some("only for bob"));
+}
+
+// review F10
+#[test]
+fn a_timer_chosen_before_a_forward_or_an_edit_is_still_on_after_it() {
+    let mut rig = rig(ids::BOB);
+    rig.act(Intent::SetTimer(Some(300)));
+    rig.on("Lovely", MessageAction::Edit);
+    assert_eq!(rig.composer().timer, None);
+    rig.act(Intent::Back);
+    assert_eq!(rig.composer().timer.as_deref(), Some("5min"));
+    forward(&mut rig, "Are you coming", ids::CAROL);
+    rig.write("a comment");
+    rig.act(Intent::Back);
+    assert_eq!((rig.text().as_str(), rig.composer().timer.as_deref()), ("a comment", Some("5min")));
+}
+
+/// The same for an edit, which takes the field as a forward does.
+#[test]
+fn an_edit_gives_the_unfinished_message_back() {
+    let mut rig = rig(ids::BOB);
+    rig.write("half a thought");
+    rig.on("Lovely", MessageAction::Edit);
+    assert!(rig.text().starts_with("Lovely"));
+    rig.write("!!");
+    rig.act(Intent::Activate);
+    assert!(rig.sent(ids::BOB).iter().any(|text| text.starts_with("Lovely") && text.ends_with("!!")));
+    assert_eq!((rig.text().as_str(), rig.composer().action), ("half a thought", "Send"));
+
+    // From an edit to a reply: the edited text is not the answer.
+    rig.on("Lovely", MessageAction::Edit);
+    rig.on("Are you coming", MessageAction::Reply);
+    assert_eq!((rig.text().as_str(), rig.composer().action), ("half a thought", "Send"));
+}
+
+fn refuse(rig: &Rig) {
+    rig.backend.fail_next(AppError::Core("Large msg".into()));
+}
+
+// review F13
+#[test]
+fn a_refused_message_comes_back_whole() {
+    let mut rig = rig(ids::BOB);
+    rig.on("Are you coming", MessageAction::Reply);
+    rig.write("a long answer");
+    let file = std::env::temp_dir().join(format!("sx-moved-{}.odt", std::process::id()));
+    rig.attach(file.to_str().unwrap());
+    rig.act(Intent::SetTimer(Some(300)));
+    let before = rig.composer();
+    refuse(&rig);
+    rig.act(Intent::Activate);
+    assert_eq!(rig.notice(), "Large msg");
+    assert_eq!(rig.composer(), before);
+    // Sent again, it goes out as it was meant.
+    rig.act(Intent::Activate);
+    let sent = rig.backend.messages(ids::BOB).pop().unwrap();
+    assert_eq!((sent.text.to_plain().as_str(), sent.disappears_after), ("a long answer", Some(300)));
+    assert!(sent.quote.is_some() && sent.file.is_some());
+    assert_eq!(rig.text(), "");
+    let _ = std::fs::remove_file(file);
+}
+
+// review F13
+#[test]
+fn a_refused_message_joins_what_was_written_since() {
+    let mut rig = rig(ids::BOB);
+    rig.write("first");
+    refuse(&rig);
+    let busy = rig.busy();
+    rig.quick(Intent::Activate);
+    rig.quick(Intent::Edit(TextEdit::Insert("second".into())));
+    drop(busy);
+    rig.ui.wait_idle();
+    assert_eq!(rig.text(), "first\nsecond");
+    assert_eq!(rig.composer().cursor, rig.text().len(), "typing goes on where it was");
+}
+
+// review F13
+#[test]
+fn a_refused_message_waits_as_the_draft_of_its_chat() {
+    let mut rig = rig(ids::BOB);
+    rig.write("for bob");
+    refuse(&rig);
+    let busy = rig.busy();
+    rig.quick(Intent::Activate);
+    rig.quick(Intent::OpenChat(ids::CAROL));
+    drop(busy);
+    rig.ui.wait_idle();
+    assert_eq!((rig.open_chat(), rig.text().as_str()), (Some(ids::CAROL), ""));
+    assert_eq!(rig.draft(ids::BOB).as_deref(), Some("for bob"));
+    rig.act(Intent::OpenChat(ids::BOB));
+    assert_eq!(rig.text(), "for bob");
+}
+
+// review F13
+#[test]
+fn a_refused_edit_is_still_an_edit() {
+    let mut rig = rig(ids::BOB);
+    rig.write("half a thought");
+    rig.on("Lovely", MessageAction::Edit);
+    rig.write(" (changed)");
+    let before = rig.composer();
+    refuse(&rig);
+    rig.act(Intent::Activate);
+    assert_eq!(rig.notice(), "Large msg");
+    assert_eq!(rig.composer(), before);
+    rig.act(Intent::Activate);
+    assert!(rig.sent(ids::BOB).iter().any(|text| text.ends_with(" (changed)")));
+    assert_eq!(rig.text(), "half a thought", "the message begun before the edit");
+}
+
+// review F13
+#[test]
+fn a_refused_forward_can_be_tried_again() {
+    let mut rig = rig(ids::BOB);
+    forward(&mut rig, "Are you coming", ids::CAROL);
+    rig.write("see this");
+    let before = rig.composer();
+    refuse(&rig);
+    rig.act(Intent::Activate);
+    assert_eq!((rig.open_chat(), rig.notice().as_str()), (Some(ids::BOB), "Large msg"));
+    assert_eq!(rig.composer(), before);
+    rig.act(Intent::Activate);
+    assert_eq!(rig.open_chat(), Some(ids::CAROL));
+    assert!(rig.sent(ids::CAROL).ends_with(&["Are you coming on Friday?".to_owned(), "see this".to_owned()]));
+}
+
+// review F13
+#[test]
+fn a_comment_refused_after_its_forward_is_left_in_the_other_chat() {
+    let mut rig = rig(ids::BOB);
+    // Only a group's mentions are asked for between the two: the forward
+    // itself goes through, the comment does not.
+    forward(&mut rig, "Are you coming", ids::RUST);
+    rig.write("see this");
+    let backend = rig.backend.clone();
+    rig.app.store().subscribe(move |changes| {
+        if changes.chat_list {
+            backend.fail_next(AppError::Core("Large msg".into()));
+        }
+    });
+    rig.act(Intent::Activate);
+    assert_eq!(rig.sent(ids::RUST).last().map(String::as_str), Some("Are you coming on Friday?"));
+    assert_eq!((rig.open_chat(), rig.text().as_str(), rig.composer().action), (Some(ids::RUST), "see this", "Send"));
+}
+
+// review F13
+#[test]
+fn a_refused_message_does_not_mix_with_an_edit_begun_since() {
+    let mut rig = rig(ids::BOB);
+    rig.write("a new message");
+    refuse(&rig);
+    let busy = rig.busy();
+    rig.quick(Intent::Activate);
+    rig.quick(Intent::SelectMessage(rig.message("Lovely")));
+    rig.quick(Intent::Message(MessageAction::Edit));
+    let editing = rig.composer();
+    drop(busy);
+    rig.ui.wait_idle();
+    assert_eq!(rig.composer(), editing);
+    // The edit refused in turn is taken up again before the message.
+    refuse(&rig);
+    rig.act(Intent::Activate);
+    assert_eq!(rig.composer(), editing);
+    rig.act(Intent::Back);
+    assert_eq!((rig.text().as_str(), rig.composer().action), ("a new message", "Send"));
+}
+
+// review F6
+#[test]
+fn text_typed_right_after_choosing_a_chat_goes_to_that_chat() {
+    let mut rig = rig(ids::BOB);
+    let busy = rig.busy();
+    rig.quick(Intent::OpenChat(ids::CAROL));
+    let shown = rig.open_chat();
+    rig.quick(Intent::Edit(TextEdit::Insert("only for carol".into())));
+    rig.quick(Intent::Activate);
+    drop(busy);
+    rig.ui.wait_idle();
+    assert_eq!(rig.sent(ids::CAROL).last().map(String::as_str), Some("only for carol"));
+    assert!(!rig.sent(ids::BOB).contains(&"only for carol".to_owned()));
+    assert_eq!(shown, Some(ids::CAROL), "the chat chosen is the chat shown");
+}
+
+// review F6
+#[test]
+fn what_was_asked_in_the_chat_before_neither_fails_nor_brings_it_back() {
+    let mut rig = rig(ids::BOB);
+    rig.write("half a thought");
+    let old = rig.backend.messages(ids::BOB)[0].id;
+    let busy = rig.busy();
+    let shown = rig.message("Are you coming");
+    rig.quick(Intent::ReactWith { message: shown, emoji: "🚀".into() });
+    rig.quick(Intent::JumpTo(old));
+    rig.quick(Intent::OpenChat(ids::CAROL));
+    rig.quick(Intent::OpenChat(ids::BOB));
+    assert_eq!(rig.text(), "half a thought");
+    rig.quick(Intent::OpenChat(ids::CAROL));
+    rig.quick(Intent::Edit(TextEdit::Insert("for ".into())));
+    // Whatever the worker is at, the chat chosen last is the one shown.
+    let ui = &mut rig.ui;
+    drop(busy);
+    let (done, wait) = std::sync::mpsc::channel();
+    rig.app.run(move |_| {
+        let _ = done.send(());
+        Ok(())
+    });
+    while wait.try_recv().is_err() {
+        ui.sync();
+        assert_eq!(ui.conversation().map(|view| view.chat), Some(ids::CAROL));
+    }
+    rig.write("carol");
+    assert_eq!((rig.open_chat(), rig.text().as_str()), (Some(ids::CAROL), "for carol"));
+    assert!(!rig.ui.conversation().unwrap().rows.is_empty(), "its messages are loaded");
+    assert_eq!(rig.draft(ids::BOB).as_deref(), Some("half a thought"));
+    let reacted = rig.backend.messages(ids::BOB).into_iter().find(|m| m.id == shown).unwrap();
+    assert!(reacted.reactions.iter().any(|r| r.mine), "what was asked for before is done");
+}
+
+// review F6
+#[test]
+fn a_chat_that_cannot_be_opened_does_not_stay_on_screen() {
+    let mut rig = rig(ids::BOB);
+    let busy = rig.busy();
+    rig.app.run(|app| {
+        app.store().dispatch(&sx_application::events::DomainEvent::ChatRemoved { chat: ids::CAROL, replaced_by: None });
+        Ok(())
+    });
+    rig.quick(Intent::OpenChat(ids::CAROL));
+    drop(busy);
+    rig.ui.wait_idle();
+    assert_eq!((rig.open_chat(), rig.ui.focus()), (Some(ids::BOB), Focus::ChatList), "nothing typed now goes to Bob");
+}
+
+// review presenter/messages.rs:48
+#[test]
+fn a_message_menu_acts_on_the_message_it_was_opened_for() {
+    let mut rig = rig(ids::BOB);
+    let (meant, other) = (rig.message("Are you coming"), rig.message("Lovely"));
+    rig.act(Intent::SelectMessage(meant));
+    let old = rig.backend.messages(ids::BOB)[0].id;
+    // A jump back in time is on its way when the menu opens.
+    let busy = rig.busy();
+    rig.quick(Intent::JumpTo(old));
+    rig.quick(Intent::ShowMessageMenu);
+    drop(busy);
+    rig.ui.wait_idle();
+    rig.pick("Delete for me");
+    assert!(!matches!(rig.ui.modals().last(), Some(Modal::Confirm(_))), "that message is not loaded any more");
+    assert_eq!(rig.notice(), "The message was not found");
+
+    // The message goes away under the menu: nothing else takes its place.
+    let mut rig = self::rig(ids::BOB);
+    rig.act(Intent::SelectMessage(meant));
+    rig.act(Intent::ShowDeleteMenu);
+    rig.act(Intent::Back);
+    rig.act(Intent::SelectMessage(other));
+    rig.act(Intent::ShowDeleteMenu);
+    let removed = sx_application::events::DomainEvent::MessagesRemoved { chat: ids::BOB, ids: vec![other] };
+    rig.app.store().dispatch(&removed);
+    rig.ui.wait_idle();
+    rig.pick("Delete for me");
+    assert!(rig.ui.modals().is_empty());
+}
+
+// review presenter/messages.rs:48
+#[test]
+fn an_action_on_a_message_that_is_gone_does_not_take_the_selected_one() {
+    let mut rig = rig(ids::BOB);
+    rig.act(Intent::SelectMessage(rig.message("Lovely")));
+    rig.act(Intent::MessageActionOn { message: MessageId(987_654), action: MessageAction::DeleteForMe });
+    assert!(rig.ui.modals().is_empty());
+}
+
+// review keymode.rs:270
+#[test]
+fn the_command_key_of_vim_never_writes_into_a_message() {
+    use sx_presentation::keymode::KeyPress;
+    let mut rig = rig(ids::BOB);
+    rig.ui.offer_appearance(false);
+    rig.ui.force_appearance(None, Some(sx_presentation::KeyMode::Vim));
+    rig.write("half a thought");
+    rig.act(Intent::Focus(Focus::Conversation));
+    assert!(rig.ui.press(KeyPress::char(':')));
+    assert_eq!((rig.text().as_str(), rig.ui.focus()), ("half a thought", Focus::Conversation));
+    assert!(rig.notice().contains("command"), "{}", rig.notice());
+
+    // Nor into an answer, where a command is a text like any other.
+    rig.act(Intent::Focus(Focus::Composer));
+    rig.act(Intent::Edit(TextEdit::Clear));
+    rig.on("Are you coming", MessageAction::Reply);
+    rig.act(Intent::Focus(Focus::Conversation));
+    rig.ui.press(KeyPress::char(':'));
+    assert_eq!(rig.text(), "");
+
+    // An empty field takes it.
+    rig.act(Intent::CancelComposerMode);
+    rig.act(Intent::Focus(Focus::Conversation));
+    rig.ui.press(KeyPress::char(':'));
+    assert_eq!((rig.text().as_str(), rig.ui.focus()), ("/", Focus::Composer));
+}
+
+// review conversation.rs:35
+#[test]
+fn private_notes_offer_no_reply_and_no_reaction() {
+    let mut rig = rig(ids::NOTES);
+    rig.write("a note");
+    rig.act(Intent::Activate);
+    rig.act(Intent::SelectMessage(rig.message("a note")));
+    rig.act(Intent::ShowMessageMenu);
+    let labels: Vec<String> = rig.menu().items.into_iter().map(|item| item.label).collect();
+    assert!(!labels.iter().any(|label| label.starts_with("Reply") || label.starts_with("React")), "{labels:?}");
+    assert!(labels.iter().any(|label| label.starts_with("Forward")), "{labels:?}");
+}
+
+// review presenter/scripts.rs:102
+#[test]
+fn text_for_a_chat_that_is_gone_never_reaches_another() {
+    // A deleted contact's number is given to the next new contact.
+    let mut rig = rig(ids::BOB);
+    rig.write("only for bob");
+    let row = rig.backend.chat(ids::BOB).unwrap();
+    rig.act(Intent::RemoveChat(ids::BOB, sx_application::usecases::chats::Removal::Delete));
+    let newcomer = sx_domain::Chat { title: "Eve".into(), ..row };
+    rig.app.store().dispatch(&sx_application::events::DomainEvent::ChatChanged(newcomer));
+    rig.ui.wait_idle();
+    assert_eq!(rig.draft(ids::BOB), None);
+
+    // The same after all data was replaced.
+    let mut rig = self::rig(ids::BOB);
+    rig.write("only for bob");
+    let chats = rig.ui.state().chats.clone();
+    rig.act(Intent::Settings(sx_presentation::SettingsIntent::DeleteAllData));
+    rig.app.store().dispatch(&sx_application::events::DomainEvent::ChatList { chats, tags: Vec::new() });
+    rig.ui.wait_idle();
+    assert_eq!(rig.draft(ids::BOB), None);
+}

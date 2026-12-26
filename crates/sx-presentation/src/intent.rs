@@ -380,6 +380,9 @@ pub enum Intent {
     Deselect,
     /// The menu of the selected message, or of the marked ones.
     ShowMessageMenu,
+    /// Do something with exactly these messages of `chat`, whatever is
+    /// selected by now (a menu's entries: it was opened for them).
+    MessagesAction { chat: ChatRef, messages: Vec<MessageId>, action: MessageAction },
     /// Acts on the selected message, or on the marked ones.
     Message(MessageAction),
     /// The ways to delete the selection, as a menu.
@@ -535,6 +538,8 @@ pub enum Intent {
     Scripts(ScriptIntent),
     /// The menu of the message field.
     ShowComposerMenu,
+    /// Start a slash command in the empty message field (vim's `:`).
+    WriteCommand,
     /// Starts the chat again from the "stopped" screen.
     StartChat,
 

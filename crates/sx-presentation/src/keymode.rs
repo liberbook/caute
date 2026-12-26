@@ -17,7 +17,6 @@
 
 use crate::appearance::KeyMode;
 use crate::intent::{Focus, Intent, MessageAction, ScriptIntent, SpellingIntent};
-use crate::text::TextEdit;
 
 /// A key as the machine needs to know it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -266,9 +265,7 @@ pub fn step(pending: Pending, press: KeyPress, place: Place) -> (Pending, Outcom
         (Pending::None, Key::Char(ch)) => match NORMAL_KEYS.iter().find(|binding| binding.key == Some(ch)) {
             Some(binding) if binding.thread_only && place != Place::Thread => (Pending::None, Outcome::Pass),
             Some(binding) => match &binding.act {
-                Act::Commands => {
-                    (Pending::None, Outcome::Do(vec![Intent::Focus(Focus::Composer), Intent::Edit(TextEdit::Insert("/".to_owned()))]))
-                }
+                Act::Commands => (Pending::None, Outcome::Do(vec![Intent::WriteCommand])),
                 Act::Intents(intents) => (Pending::None, Outcome::Do(intents.to_vec())),
                 Act::Message(action) => (Pending::None, Outcome::Do(vec![Intent::Message(*action)])),
                 Act::Begin(next) => (*next, Outcome::Wait),
@@ -506,7 +503,7 @@ mod tests {
         keys.push(KeyPress::key(Key::Enter));
         assert_eq!(run(&keys, Place::List), (Pending::None, vec![Outcome::Wait, Outcome::Wait, does(&[Intent::GoToChat(crate::intent::ChatJump::Number(12))])]));
         // Commands: `:` opens the composer with a slash.
-        assert_eq!(last(&chars(":"), Place::Thread), does(&[Intent::Focus(Focus::Composer), Intent::Edit(TextEdit::Insert("/".into()))]));
+        assert_eq!(last(&chars(":"), Place::Thread), does(&[Intent::WriteCommand]));
     }
 
     #[test]

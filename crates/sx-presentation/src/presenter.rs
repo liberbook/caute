@@ -83,6 +83,10 @@ pub(crate) enum Reply {
     MessageInfo { message: MessageId, details: MessageDetails },
     Found { chat: ChatRef, messages: Vec<Message> },
     Version(String),
+    /// The worker is done with opening a chat ([`Presenter::show_chat`]).
+    Opened { choice: u64 },
+    /// What was written in this chat could not be sent.
+    NotSent { chat: ChatRef, content: crate::composer::Draft },
     /// Show this chat (it was created, or it already existed for a link).
     Show(ChatRef),
     CloseLayers,
@@ -399,6 +403,10 @@ pub struct Presenter {
     /// A chat being opened and how many unread messages it had, to put the
     /// "unread" line in once its messages are loaded.
     pub(crate) opening: Option<(ChatRef, u32)>,
+    /// The chat the user chose last, until the worker has opened it, and
+    /// which choice that was: see [`Presenter::show_chat`].
+    pub(crate) chosen: Option<(u64, ChatRef)>,
+    pub(crate) choices: u64,
 }
 
 impl std::fmt::Debug for Presenter {
@@ -463,6 +471,8 @@ impl Presenter {
             corrections: None,
             pending_keys: Pending::None,
             opening: None,
+            chosen: None,
+            choices: 0,
         }
     }
 
@@ -697,8 +707,7 @@ impl Presenter {
             if notice.is_some() {
                 self.notice = notice;
             }
-            self.state = self.app.store().snapshot();
-            self.after_state_change();
+            self.take_state();
         }
         let replies = std::mem::take(&mut *self.inbox.replies.0.lock().unwrap_or_else(|p| p.into_inner()));
         for (asked, reply) in replies {
@@ -719,7 +728,14 @@ impl Presenter {
         dirty
     }
 
-    fn after_state_change(&mut self) {
+    /// The application's state as it is now, with the chat the user chose.
+    pub(crate) fn take_state(&mut self) {
+        self.state = self.app.store().snapshot();
+        self.show_chosen();
+        self.after_state_change();
+    }
+
+    pub(crate) fn after_state_change(&mut self) {
         let open = self.state.open.as_ref().map(|open| open.chat);
         if open != self.conversation.chat() {
             if let Some(old) = self.conversation.chat() {
@@ -740,6 +756,7 @@ impl Presenter {
                 self.focus = Focus::ChatList;
             }
         }
+        self.forget_gone();
         if let (Some(open), Some((chat, unread))) = (&self.state.open, self.opening) {
             if open.chat == chat && !open.loading {
                 self.opening = None;
@@ -995,7 +1012,10 @@ impl Presenter {
             // Shorthands of a few steps each, for a pointer.
             Intent::MessageActionOn { message, action } => {
                 self.handle(Intent::SelectMessage(message));
-                return self.handle(Intent::Message(action));
+                if let Some(chat) = self.open_ref() {
+                    self.handle(Intent::MessagesAction { chat, messages: vec![message], action });
+                }
+                return;
             }
             Intent::PickMention(index) => {
                 if self.focus == Focus::Composer {
@@ -1204,6 +1224,13 @@ impl Presenter {
             Reply::Show(chat) => {
                 self.close_layers();
                 self.handle_main(Intent::OpenChat(chat));
+            }
+            Reply::Opened { choice } => self.chat_opened(choice),
+            Reply::NotSent { chat, content } => {
+                // With its chat gone, there is nobody left to send it to.
+                if self.state.chat(chat).is_some() {
+                    self.composer.put_back(self.open_ref(), chat, content);
+                }
             }
             Reply::CloseLayers => self.close_layers(),
             Reply::CloseLayersHere if here => self.close_layers(),

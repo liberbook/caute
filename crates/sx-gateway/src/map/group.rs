@@ -52,8 +52,15 @@ pub fn is_active(status_name: &str) -> bool {
 
 /// The name to show for a member: a local alias wins.
 pub fn member_name(member: &wire::GroupMember) -> String {
-    let profile = &member.member_profile;
-    [&profile.local_alias, &profile.display_name, &member.local_display_name]
+    match sx_domain::sanitize::display_name(&member.member_profile.local_alias) {
+        alias if alias.is_empty() => profile_name(member),
+        alias => alias,
+    }
+}
+
+/// The name a member has for everyone.
+fn profile_name(member: &wire::GroupMember) -> String {
+    [&member.member_profile.display_name, &member.local_display_name]
         .into_iter()
         .map(|name| sx_domain::sanitize::display_name(name))
         .find(|name| !name.is_empty())
@@ -64,6 +71,7 @@ pub fn member(member: &wire::GroupMember) -> Member {
     Member {
         id: MemberId(member.group_member_id),
         display_name: member_name(member),
+        profile_name: profile_name(member),
         role: role(&member.member_role),
         status: status(&member.member_status),
         blocked_by_me: member.member_settings.is_some_and(|settings| !settings.show_messages),
@@ -117,6 +125,8 @@ mod tests {
                 id: MemberId(2),
                 // The contact behind this member was given an alias.
                 display_name: "Bobby".into(),
+                // Review F11: mentions are sent with this name.
+                profile_name: "b".into(),
                 role: Role::Member,
                 status: MemberStatus::Active,
                 blocked_by_me: false,

@@ -79,7 +79,11 @@ impl MemberStatus {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Member {
     pub id: MemberId,
+    /// The name the user sees: the alias they gave this member, if any.
     pub display_name: String,
+    /// The member's own name, which the others know. The one to send: an
+    /// alias is private.
+    pub profile_name: String,
     pub role: Role,
     pub status: MemberStatus,
     /// Blocked by the user, for the user only.

@@ -35,17 +35,25 @@ impl Presenter {
         }
     }
 
+    /// The intent of a menu's entry: the action on what is selected now.
+    /// The selection can change while the menu is open (a message is
+    /// deleted, a jump arrives).
+    fn on_targets(&self) -> Option<impl Fn(MessageAction) -> Intent> {
+        let (chat, messages) = (self.open_ref()?, self.conversation.targets());
+        Some(move |action| Intent::MessagesAction { chat, messages: messages.clone(), action })
+    }
+
     pub(crate) fn show_message_menu(&mut self) {
         let actions = self.allowed();
-        if actions.is_empty() {
+        let Some(intent) = self.on_targets().filter(|_| !actions.is_empty()) else {
             return;
-        }
+        };
         let marked = self.conversation.marked().len();
         let mut items: Vec<MenuItem> = actions
             .into_iter()
             .map(|action| {
                 // Every way of deleting asks before it deletes.
-                let item = MenuItem::new(action.label(), Intent::Message(action));
+                let item = MenuItem::new(action.label(), intent(action));
                 match action {
                     MessageAction::DeleteForMe | MessageAction::DeleteForEveryone | MessageAction::Moderate => {
                         MenuItem { label: format!("{}…", action.label()), ..item }.danger()
@@ -76,9 +84,12 @@ impl Presenter {
             [] => {}
             [only] => self.message_action(*only),
             several => {
+                let Some(intent) = self.on_targets() else {
+                    return;
+                };
                 let items = several
                     .iter()
-                    .map(|action| MenuItem::new(format!("{}…", action.label()), Intent::Message(*action)).danger())
+                    .map(|action| MenuItem::new(format!("{}…", action.label()), intent(*action)).danger())
                     .collect();
                 let count = self.conversation.targets().len();
                 let title = if count == 1 { "Delete message".to_owned() } else { format!("Delete {count} messages") };
@@ -115,13 +126,32 @@ impl Presenter {
 
     /// Runs an action on the selection, if the rules allow it there.
     pub(crate) fn message_action(&mut self, action: MessageAction) {
-        let (Some(chat), targets) = (self.open_ref(), self.targets()) else {
+        let Some(chat) = self.open_ref() else {
             return;
         };
+        let (targets, allowed) = (self.targets(), self.allowed());
+        self.act_on(chat, &targets, &allowed, action);
+    }
+
+    /// Runs an action on these messages, if they are all still there and
+    /// the rules allow it.
+    pub(crate) fn action_on(&mut self, chat: ChatRef, ids: &[MessageId], action: MessageAction) {
+        let targets: Vec<Message> = ids.iter().filter_map(|id| self.loaded(*id).cloned()).collect();
+        let Some(row) = self.open_chat().filter(|row| row.chat == chat && targets.len() == ids.len()) else {
+            return self.say(sx_application::AppError::NotFound("The message".to_owned()).to_string());
+        };
+        let allowed = match targets.as_slice() {
+            [only] => message_actions(only, row),
+            several => selection_actions(&several.iter().collect::<Vec<_>>(), row),
+        };
+        self.act_on(chat, &targets, &allowed, action);
+    }
+
+    fn act_on(&mut self, chat: ChatRef, targets: &[Message], allowed: &[MessageAction], action: MessageAction) {
         let Some(first) = targets.first().cloned() else {
             return;
         };
-        if !self.allowed().contains(&action) {
+        if !allowed.contains(&action) {
             self.say(format!("\"{}\" is not possible for this message.", action.label()));
             return;
         }
@@ -166,7 +196,7 @@ impl Presenter {
                     Ok(())
                 });
             }
-            MessageAction::Select => self.toggle_mark(),
+            MessageAction::Select => self.conversation.toggle_mark(id),
             MessageAction::Retry => {
                 let text = to_markdown(&first.text);
                 self.app.run(move |app| app.retry_send().execute(chat, id, &text));
@@ -519,6 +549,8 @@ impl Presenter {
         let Some(chat) = self.open_ref() else {
             return;
         };
+        // Sending empties the field at once; what is refused is put back.
+        let content = self.composer.content();
         match self.composer.mode().clone() {
             ComposerMode::New | ComposerMode::Reply { .. } => {
                 if self.composer.is_blank() {
@@ -533,8 +565,8 @@ impl Presenter {
                 // loaded, the conversation goes to its end, where the new
                 // message is.
                 let detached = self.conversation.detached;
-                self.app.run(move |app| {
-                    app.send_message().execute(chat, outgoing)?;
+                self.ask(move |app, inbox| {
+                    app.send_message().execute(chat, outgoing).inspect_err(|_| inbox.post(Reply::NotSent { chat, content }))?;
                     if detached {
                         app.open_latest().execute(chat)?;
                     }
@@ -543,23 +575,29 @@ impl Presenter {
             }
             ComposerMode::Edit { message } => {
                 let text = self.composer.take_outgoing().text;
-                self.composer.set_mode(ComposerMode::New);
+                self.composer.cancel_mode();
                 if text.trim().is_empty() {
                     self.say("An edited message cannot be empty. Delete it instead.");
                     return;
                 }
-                self.app.run(move |app| app.edit_message().execute(chat, message, &text));
+                self.ask(move |app, inbox| {
+                    app.edit_message().execute(chat, message, &text).inspect_err(|_| inbox.post(Reply::NotSent { chat, content }))
+                });
             }
             ComposerMode::Forward { from, ids, to, .. } => {
                 let comment = self.composer.take_outgoing();
-                self.composer.set_mode(ComposerMode::New);
+                self.composer.cancel_mode();
                 // The messages are checked against the conversation they are in,
                 // so they are forwarded before the target chat is shown.
                 self.ask(move |app, inbox| {
-                    app.forward().execute(from, &ids, to)?;
-                    app.send_message().execute(to, comment)?;
+                    if let Err(error) = app.forward().execute(from, &ids, to) {
+                        inbox.post(Reply::NotSent { chat, content });
+                        return Err(error);
+                    }
+                    let sent = app.send_message().execute(to, comment);
                     inbox.post(Reply::Show(to));
-                    Ok(())
+                    // The messages are there: only the comment is left to send.
+                    sent.inspect_err(|_| inbox.post(Reply::NotSent { chat: to, content: content.into_message() }))
                 });
             }
         }

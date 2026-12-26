@@ -35,17 +35,66 @@ pub enum ComposerMode {
     },
 }
 
+impl ComposerMode {
+    /// The field is lent to something other than the message being written:
+    /// that one is set aside meanwhile.
+    fn borrows_field(&self) -> bool {
+        matches!(self, Self::Edit { .. } | Self::Forward { .. })
+    }
+}
+
 /// The choices of the disappearing-message timer, in seconds.
 pub const TIMERS: [u32; 7] = [30, 300, 3600, 8 * 3600, 86_400, 7 * 86_400, 30 * 86_400];
 
-/// An unsent message kept while the user is in another chat.
+/// An unsent message, kept while the user is in another chat or while the
+/// field is used for something else.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
-struct Draft {
+pub(crate) struct Draft {
     text: String,
     mode: ComposerMode,
     attachment: Option<Attachment>,
     timer: Option<u32>,
     mentions: Vec<(String, MemberId)>,
+    /// The message begun before an edit or a forward took the field.
+    aside: Option<Box<Draft>>,
+}
+
+impl Draft {
+    /// No message begun. (A timer, or the people of a mention taken out
+    /// again, is none.)
+    fn is_blank(&self) -> bool {
+        self.text.trim().is_empty() && self.attachment.is_none() && self.mode == ComposerMode::New
+    }
+
+    /// `refused` could not be sent, and this was written since: a message
+    /// goes before this one, an edit or a forward is taken up again with
+    /// this set aside.
+    fn after(self, refused: Draft) -> Draft {
+        if refused.mode.borrows_field() {
+            return Draft { aside: Some(Box::new(self)), ..refused };
+        }
+        if self.mode.borrows_field() {
+            let below = self.aside.map(|aside| *aside).unwrap_or_default();
+            return Draft { aside: Some(Box::new(below.after(refused))), ..self };
+        }
+        let text = match (refused.text.is_empty(), self.text.is_empty()) {
+            (false, false) => format!("{}\n{}", refused.text, self.text),
+            _ => refused.text + &self.text,
+        };
+        Draft {
+            text,
+            mode: if self.mode == ComposerMode::New { refused.mode } else { self.mode },
+            attachment: self.attachment.or(refused.attachment),
+            timer: refused.timer.or(self.timer),
+            mentions: [refused.mentions, self.mentions].concat(),
+            aside: None,
+        }
+    }
+
+    /// The text as a message to another chat, whatever it was meant as.
+    pub(crate) fn into_message(self) -> Draft {
+        Draft { mode: ComposerMode::New, ..self }
+    }
 }
 
 /// Members offered while the user types `@na…`.
@@ -95,7 +144,10 @@ pub struct ComposerVm {
     mention: Option<MentionPopup>,
     /// Members picked from the completion: the name used and who it is.
     mentions: Vec<(String, MemberId)>,
-    /// At most one draft (see [`ComposerVm::save_draft`]).
+    /// The message begun before an edit or a forward took the field.
+    aside: Option<Box<Draft>>,
+    /// The draft left last (see [`ComposerVm::save_draft`]), and since then
+    /// the messages refused after their chat was left.
     drafts: HashMap<ChatRef, Draft>,
     /// Members of the open group, for completion.
     members: Option<(GroupId, Vec<Member>)>,
@@ -150,24 +202,87 @@ impl ComposerVm {
         &self.mode
     }
 
+    /// Changes what sending will do. An edit and a forward start with an
+    /// empty field; the message begun before them comes back when they end.
     pub fn set_mode(&mut self, mode: ComposerMode) {
+        while self.mode.borrows_field() {
+            self.cancel_mode();
+        }
+        if mode.borrows_field() {
+            self.aside = Some(Box::new(self.take_draft()));
+        }
         self.mode = mode;
     }
 
     /// Starts editing a message: the field gets its text.
     pub fn start_edit(&mut self, message: MessageId, source: String) {
-        self.mode = ComposerMode::Edit { message };
+        self.set_mode(ComposerMode::Edit { message });
         self.input.set(source);
-        self.attachment = None;
-        self.mention = None;
     }
 
-    /// Back to a new message. An edit also drops the text, which was the message's.
+    /// Back to a new message: the one set aside, when there is one. An edit
+    /// also drops the text, which was the message's; the comment of a forward
+    /// stays when there is nothing to take its place.
     pub fn cancel_mode(&mut self) {
-        if matches!(self.mode, ComposerMode::Edit { .. }) {
-            self.input.take();
-        }
+        let edit = matches!(self.mode, ComposerMode::Edit { .. });
         self.mode = ComposerMode::New;
+        let aside = self.aside.take().map(|aside| *aside).unwrap_or_default();
+        if edit || !aside.is_blank() {
+            self.put_draft(aside);
+        } else {
+            self.timer = self.timer.or(aside.timer);
+        }
+    }
+
+    /// Everything of the message being written, out of the field.
+    fn take_draft(&mut self) -> Draft {
+        // The names were offered for a place in that text.
+        self.mention = None;
+        Draft {
+            text: self.input.take(),
+            mode: std::mem::take(&mut self.mode),
+            attachment: self.attachment.take(),
+            timer: self.timer.take(),
+            mentions: std::mem::take(&mut self.mentions),
+            aside: self.aside.take(),
+        }
+    }
+
+    /// A copy of what sending takes out of the field, for [`Self::put_back`].
+    pub(crate) fn content(&self) -> Draft {
+        Draft {
+            text: self.input.text().to_owned(),
+            mode: self.mode.clone(),
+            attachment: self.attachment.clone(),
+            timer: self.timer,
+            mentions: self.mentions.clone(),
+            aside: None,
+        }
+    }
+
+    /// What was written in `chat` could not be sent: it is in the field
+    /// again, or is that chat's draft when another one is `open` by now.
+    pub(crate) fn put_back(&mut self, open: Option<ChatRef>, chat: ChatRef, refused: Draft) {
+        if open != Some(chat) {
+            let draft = self.drafts.remove(&chat).unwrap_or_default().after(refused);
+            self.drafts.insert(chat, draft);
+            return;
+        }
+        // The caret stays where it was in what is being typed.
+        let behind = if refused.mode.borrows_field() { 0 } else { self.input.text().len() - self.input.cursor() };
+        let draft = self.take_draft().after(refused);
+        self.put_draft(draft);
+        self.input.set_cursor(self.input.text().len() - behind);
+    }
+
+    fn put_draft(&mut self, draft: Draft) {
+        self.mention = None;
+        self.input.set(draft.text);
+        self.mode = draft.mode;
+        self.attachment = draft.attachment;
+        self.timer = draft.timer;
+        self.mentions = draft.mentions;
+        self.aside = draft.aside;
     }
 
     pub fn attachment(&self) -> Option<&Attachment> {
@@ -231,7 +346,8 @@ impl ComposerVm {
         let query = query.to_lowercase();
         let candidates: Vec<Member> = members
             .iter()
-            .filter(|m| m.status.is_current() && m.display_name.to_lowercase().starts_with(&query))
+            .filter(|m| m.status.is_current())
+            .filter(|m| [&m.display_name, &m.profile_name].iter().any(|name| name.to_lowercase().starts_with(&query)))
             .take(6)
             .cloned()
             .collect();
@@ -252,13 +368,14 @@ impl ComposerVm {
         }
     }
 
-    /// Puts the chosen member's name into the text. False when there is no popup.
+    /// Puts the chosen member's name into the text: the one the others know,
+    /// not the user's alias, which is private. False when there is no popup.
     pub fn accept_mention(&mut self) -> bool {
         let Some(popup) = self.mention.take() else {
             return false;
         };
         let member = &popup.candidates[popup.selected];
-        let name = &member.display_name;
+        let name = &member.profile_name;
         let written = if name.contains(char::is_whitespace) { format!("@'{name}' ") } else { format!("@{name} ") };
         self.input.replace_before_cursor(popup.start, &written);
         self.mentions.retain(|(known, _)| known != name);
@@ -296,7 +413,8 @@ impl ComposerVm {
                 ComposerMode::Reply { message, .. } => Some(message),
                 _ => None,
             },
-            disappears_after: self.timer,
+            // Chosen for this message only, as in the classic app.
+            disappears_after: self.timer.take(),
             mentions,
         }
     }
@@ -305,25 +423,13 @@ impl ComposerVm {
     /// the classic app, one draft is kept, in memory: a draft left in another
     /// chat is dropped, and none survives a restart.
     pub fn save_draft(&mut self, chat: ChatRef) {
-        let draft = Draft {
-            text: self.input.take(),
-            // An edit or a forward belongs to the moment; only replies survive leaving the chat.
-            mode: match std::mem::take(&mut self.mode) {
-                mode @ ComposerMode::Reply { .. } => mode,
-                ComposerMode::Edit { .. } => {
-                    self.attachment = None;
-                    self.drafts.remove(&chat);
-                    self.reset_transient();
-                    return;
-                }
-                _ => ComposerMode::New,
-            },
-            attachment: self.attachment.take(),
-            timer: self.timer.take(),
-            mentions: std::mem::take(&mut self.mentions),
-        };
-        self.reset_transient();
-        if draft == Draft::default() {
+        // An edit or a forward belongs to the moment; only replies survive leaving the chat.
+        while self.mode.borrows_field() {
+            self.cancel_mode();
+        }
+        let draft = self.take_draft();
+        self.members = None;
+        if draft.is_blank() {
             self.drafts.remove(&chat);
         } else {
             // One draft, as in the classic app (`ChatModel.draft` and
@@ -334,21 +440,10 @@ impl ComposerVm {
         }
     }
 
-    fn reset_transient(&mut self) {
-        self.mention = None;
-        self.members = None;
-        self.mentions.clear();
-        self.timer = None;
-    }
-
     /// Brings back what was being written for `chat`.
     pub fn restore_draft(&mut self, chat: ChatRef) {
         let draft = self.drafts.remove(&chat).unwrap_or_default();
-        self.input.set(draft.text);
-        self.mode = draft.mode;
-        self.attachment = draft.attachment;
-        self.timer = draft.timer;
-        self.mentions = draft.mentions;
+        self.put_draft(draft);
     }
 
     /// The unsent text of a chat, for its row in the chat list.
@@ -363,6 +458,11 @@ impl ComposerVm {
             (None, false) => Some(text),
             (None, true) => None,
         }
+    }
+
+    /// Forgets the drafts of the chats that are gone.
+    pub(crate) fn keep_drafts(&mut self, exists: impl Fn(ChatRef) -> bool) {
+        self.drafts.retain(|chat, _| exists(*chat));
     }
 
     /// Forgets every draft (the profile changed).
@@ -429,7 +529,7 @@ mod tests {
     use sx_domain::{MemberStatus, Role};
 
     fn member(id: i64, name: &str, status: MemberStatus) -> Member {
-        Member { image: None, id: MemberId(id), display_name: name.into(), role: Role::Member, status, blocked_by_me: false, blocked_for_all: false }
+        Member { image: None, id: MemberId(id), display_name: name.into(), profile_name: name.into(), role: Role::Member, status, blocked_by_me: false, blocked_for_all: false }
     }
 
     fn typing(composer: &mut ComposerVm, text: &str) {
@@ -468,6 +568,24 @@ mod tests {
         let outgoing = composer.take_outgoing();
         assert_eq!(outgoing.mentions, [("Bo Peep".to_owned(), MemberId(2)), ("carol".to_owned(), MemberId(4))]);
         assert!(composer.is_blank());
+    }
+
+    /// Review F11: the others know a member by their own name; the alias the
+    /// user gave is private.
+    #[test]
+    fn a_mention_names_a_member_as_the_others_know_them() {
+        let mut composer = ComposerVm::default();
+        let robert = Member { profile_name: "robert".into(), ..member(1, "Bobby", MemberStatus::Active) };
+        composer.set_members(GroupId(1), vec![robert]);
+        for typed in ["@Bo", "@rob"] {
+            typing(&mut composer, typed);
+            let shown = &composer.mention().expect("found by either name").candidates[0].display_name;
+            assert_eq!(shown, "Bobby");
+            assert!(composer.accept_mention());
+            let outgoing = composer.take_outgoing();
+            assert_eq!(outgoing.text.trim(), "@robert");
+            assert_eq!(outgoing.mentions, [("robert".to_owned(), MemberId(1))]);
+        }
     }
 
     #[test]
