@@ -11,7 +11,7 @@ use crossterm::event::{self, Event, KeyCode, KeyEvent, KeyEventKind, KeyModifier
 use sx_application::App;
 use sx_presentation::conversation::Row;
 use sx_presentation::keymode::{Key, KeyPress};
-use sx_presentation::{ClockInfo, Context, Focus, Intent, MessageAction, Presenter, TextEdit};
+use sx_presentation::{ClockInfo, Context, Focus, Intent, MessageAction, Presenter, TextEdit, TimeZone};
 
 use crate::keys::{map_key, KeyAction};
 use crate::terminal::{Screen, TerminalGuard};
@@ -85,12 +85,12 @@ const BURST_TAIL: Duration = Duration::from_millis(40);
 
 /// Runs the user interface until the user quits. The terminal is restored
 /// when this returns, with an error too.
-pub fn run(app: &Arc<App>, offset_minutes: i32, mouse: bool, screen: &dyn Fn() -> Screen) -> io::Result<()> {
+pub fn run(app: &Arc<App>, time_zone: TimeZone, mouse: bool, screen: &dyn Fn() -> Screen) -> io::Result<()> {
     let (events, inbox) = channel();
     // One wake-up in the queue is enough, however many changes it stands for.
     let pending = Arc::new(AtomicBool::new(false));
     let (wake_events, wake_pending) = (events.clone(), Arc::clone(&pending));
-    let mut presenter = Presenter::new(Arc::clone(app), ClockInfo::now(offset_minutes), move || {
+    let mut presenter = Presenter::new(Arc::clone(app), ClockInfo::now(time_zone.clone()), move || {
         if !wake_pending.swap(true, Ordering::SeqCst) {
             let _ = wake_events.send(UiEvent::Wake);
         }
@@ -105,7 +105,7 @@ pub fn run(app: &Arc<App>, offset_minutes: i32, mouse: bool, screen: &dyn Fn() -
     let mut last_burst: Option<Instant> = None;
     loop {
         if redraw {
-            presenter.set_clock(ClockInfo::now(offset_minutes));
+            presenter.set_clock(ClockInfo::now(time_zone.clone()));
             guard.terminal.draw(|frame| ui::draw(frame, &presenter, &mut view))?;
             presenter.set_page_size(view.page);
             ui::report_shown(&mut presenter, &mut view);

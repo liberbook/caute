@@ -57,7 +57,7 @@ impl Folders for Tree {
 
 fn rig_with(backend: FakeBackend) -> Rig {
     let app = App::new(backend.ports());
-    let clock = ClockInfo { today: "2026-12-21".into(), offset_minutes: 0, now: None };
+    let clock = ClockInfo { today: "2026-12-21".into(), zone: 0.into(), now: None };
     let mut ui = Presenter::new(Arc::clone(&app), clock, || {}).with_folders(Arc::new(Tree));
     ui.start();
     ui.wait_idle();
@@ -298,7 +298,7 @@ fn exporting_over_an_existing_file_asks_first() {
 fn two_exports_of_one_day_are_suggested_different_names() {
     let mut rig = rig();
     let name = |rig: &mut Rig, now: i64| {
-        rig.ui.set_clock(ClockInfo { today: "2026-12-21".into(), offset_minutes: 60, now: Some(now) });
+        rig.ui.set_clock(ClockInfo { today: "2026-12-21".into(), zone: 60.into(), now: Some(now) });
         rig.act(Intent::Settings(SettingsIntent::ShowExportForm));
         let Some(Modal::Form(form)) = rig.ui.modals().last().cloned() else { panic!("the form") };
         rig.act(Intent::Back);

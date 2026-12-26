@@ -1,6 +1,36 @@
 //! Labels: times in the user's time zone, sizes, durations.
 
+use std::sync::Arc;
+
 use sx_domain::Timestamp;
+
+/// How far local time is from UTC, and since when: it changes with daylight
+/// saving, and a moment is shown with the offset of its own time of year.
+/// Cheap to clone. The default is UTC.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct TimeZone(Arc<[(i64, i32)]>);
+
+impl TimeZone {
+    /// Local time minus UTC in minutes, each from the given minute since
+    /// the epoch (UTC) on, oldest first.
+    pub fn new(offsets: Vec<(i64, i32)>) -> Self {
+        Self(offsets.into())
+    }
+
+    /// Local time minus UTC, in minutes, at this minute since the epoch.
+    pub fn offset_at(&self, minute: i64) -> i64 {
+        let begun = self.0.partition_point(|(from, _)| *from <= minute);
+        // Before the first one known: that one.
+        self.0.get(begun.saturating_sub(1)).map_or(0, |(_, offset)| i64::from(*offset))
+    }
+}
+
+/// The same offset all the year.
+impl From<i32> for TimeZone {
+    fn from(offset_minutes: i32) -> Self {
+        Self::new(vec![(0, offset_minutes)])
+    }
+}
 
 /// What time it is for the user. The front end supplies it, since the inner
 /// layers have no clock and no time-zone data.
@@ -8,29 +38,30 @@ use sx_domain::Timestamp;
 pub struct ClockInfo {
     /// Today's local date, `YYYY-MM-DD`.
     pub today: String,
-    /// Local time minus UTC, in minutes.
-    pub offset_minutes: i32,
+    pub zone: TimeZone,
     /// Minutes since the epoch (UTC) now, for ages and the clock of a
     /// status line; `None` where the front end gives no time (tests).
     pub now: Option<i64>,
 }
 
 impl ClockInfo {
-    /// The current date from the system clock, for the given offset.
-    pub fn now(offset_minutes: i32) -> Self {
+    /// The current date from the system clock, in the given zone.
+    pub fn now(zone: impl Into<TimeZone>) -> Self {
+        let zone = zone.into();
         let seconds = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map_or(0, |d| d.as_secs() as i64);
-        let days = (seconds + i64::from(offset_minutes) * 60).div_euclid(86_400);
+        let minutes = seconds.div_euclid(60);
+        let days = (minutes + zone.offset_at(minutes)).div_euclid(1440);
         let (y, m, d) = civil(days);
-        Self { today: format!("{y:04}-{m:02}-{d:02}"), offset_minutes, now: Some(seconds.div_euclid(60)) }
+        Self { today: format!("{y:04}-{m:02}-{d:02}"), zone, now: Some(minutes) }
     }
 
     /// The local clock now, `HH:MM`; empty without a time.
     pub fn clock(&self) -> String {
         match self.now {
             Some(now) => {
-                let of_day = (now + i64::from(self.offset_minutes)).rem_euclid(1440);
+                let of_day = (now + self.zone.offset_at(now)).rem_euclid(1440);
                 format!("{:02}:{:02}", of_day / 60, of_day % 60)
             }
             None => String::new(),
@@ -156,7 +187,8 @@ pub fn local(at: &Timestamp, clock: &ClockInfo) -> LocalTime {
     let (Some(days), Some(hour), Some(minute)) = (date_days(text), part(11..13), part(14..16)) else {
         return LocalTime::default();
     };
-    let minutes = days * 1440 + hour * 60 + minute + i64::from(clock.offset_minutes);
+    let utc = days * 1440 + hour * 60 + minute;
+    let minutes = utc + clock.zone.offset_at(utc);
     let (y, m, d) = civil(minutes.div_euclid(1440));
     let of_day = minutes.rem_euclid(1440);
     LocalTime { date: format!("{y:04}-{m:02}-{d:02}"), clock: format!("{:02}:{:02}", of_day / 60, of_day % 60) }
@@ -282,7 +314,29 @@ mod tests {
     }
 
     fn clock(today: &str, offset_minutes: i32) -> ClockInfo {
-        ClockInfo { today: today.into(), offset_minutes, now: None }
+        ClockInfo { today: today.into(), zone: offset_minutes.into(), now: None }
+    }
+
+    // review format.rs:159
+    #[test]
+    fn a_moment_is_shown_with_the_offset_of_its_own_time_of_year() {
+        let minute = |text: &str| epoch_minutes(&Timestamp(text.into())).unwrap();
+        // Rome in 2026.
+        let zone = TimeZone::new(vec![
+            (minute("2025-10-26T01:00:00Z"), 60),
+            (minute("2026-03-29T01:00:00Z"), 120),
+            (minute("2026-10-25T01:00:00Z"), 60),
+        ]);
+        let winter = ClockInfo { today: "2026-12-26".into(), zone, now: Some(minute("2026-12-26T08:00:00Z")) };
+        let shown = |text: &str| local(&Timestamp(text.into()), &winter);
+        assert_eq!(shown("2026-07-10T10:00:00Z").clock, "12:00");
+        assert_eq!(shown("2026-12-10T10:00:00Z").clock, "11:00");
+        assert_eq!(shown("2026-07-10T22:30:00Z"), LocalTime { date: "2026-07-11".into(), clock: "00:30".into() });
+        assert_eq!((shown("2026-03-29T00:59:00Z").clock, shown("2026-03-29T01:00:00Z").clock), ("01:59".into(), "03:00".into()));
+        assert_eq!(shown("2020-01-01T10:00:00Z").clock, "11:00", "before the first one known");
+        // A program left running over the change.
+        assert_eq!(winter.clock(), "09:00");
+        assert_eq!(ClockInfo { now: Some(minute("2026-07-01T08:00:00Z")), ..winter }.clock(), "10:00");
     }
 
     #[test]
