@@ -472,3 +472,45 @@ fn the_next_match_is_shown_again_when_it_is_the_only_one() {
         assert_eq!(selected_in_view(h), Ok(()), "{keys:?}");
     }
 }
+
+// ---------------------------------------------------------------- a chat stopped in the official app
+
+/// The window on data whose chat was stopped in the official app.
+fn stopped_rig() -> Rig {
+    let backend = FakeBackend::seeded();
+    backend.ports().preferences.set(sx_application::ports::settings_keys::CLASSIC_CHAT_STOPPED, "true").expect("kept");
+    let mut rig = rig_with(backend);
+    wait_until(&mut rig.h, |h| h.shell.presenter().screen() == Screen::Stopped);
+    rig
+}
+
+// review keys.rs:193
+#[test]
+fn a_stopped_chat_is_started_with_enter_and_only_esc_or_q_quit() {
+    let mut rig = stopped_rig();
+    let h = &mut rig.h;
+    for key in [Key::Char('x'), Key::Char(' '), Key::Down, Key::Tab, Key::PageDown, Key::F(1), Key::Char('n')] {
+        press(h, key, Mods::NONE);
+        assert!(!h.shell.presenter().should_quit(), "{key:?} quits");
+        assert_eq!(h.shell.presenter().screen(), Screen::Stopped, "{key:?}");
+    }
+    press(h, Key::Enter, Mods::NONE);
+    wait_until(h, |h| h.shell.presenter().screen() == Screen::Main);
+    assert!(rig.backend.is_started());
+    for key in [Key::Escape, Key::Char('q')] {
+        let mut rig = stopped_rig();
+        press(&mut rig.h, key, Mods::NONE);
+        assert!(rig.h.shell.presenter().should_quit(), "{key:?}");
+    }
+}
+
+// review keys.rs:193
+#[test]
+fn a_stopped_chat_is_started_with_the_button() {
+    let mut rig = stopped_rig();
+    let h = &mut rig.h;
+    let button = h.harness.ui.find_text("Start chat").expect("the button");
+    h.click(center(button).0, center(button).1);
+    wait_until(h, |h| h.shell.presenter().screen() == Screen::Main);
+    assert!(rig.backend.is_started());
+}
