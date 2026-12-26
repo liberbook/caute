@@ -240,6 +240,8 @@ impl CoreGateway {
     fn absorb(&self, event: &str, rows: &mut Vec<Row>) {
         self.recorder.note(sx_application::ports::ConsoleKind::Event, event);
         match sx_wire::decode(event) {
+            // The caller must not show up in another profile.
+            Ok(Reply::Result { response, .. }) if self.is_silent_call(&response) => {}
             Ok(Reply::Result { user_id, response }) => {
                 let active = self.active_user();
                 let owner = user_id.or(active);
@@ -262,6 +264,14 @@ impl CoreGateway {
             }
             Err(_) => {}
         }
+    }
+
+    /// A call to a profile that is not active and is hidden or muted: the
+    /// classic app does not ring for it either (`reportNewIncomingCall`).
+    fn is_silent_call(&self, response: &Response) -> bool {
+        let Response::CallInvitation { call_invitation } = response else { return false };
+        let Some(called) = call_invitation.user.as_ref().map(map::profile::profile) else { return false };
+        self.active_user() != Some(called.id.0) && (called.hidden || !called.notifications)
     }
 
     /// New messages of a profile that is not active: a notification, when
@@ -421,6 +431,49 @@ mod tests {
         assert!(event(image, 10, "rcvAccepted", "directRcv").is_empty(), "what is on its way is not asked for twice");
         assert!(event(image, 10, "sndStored", "directSnd").is_empty(), "sent pictures are not received");
         assert!(auto_received(&Response::CmdOk).is_empty());
+    }
+
+    /// A gateway without a core, with profile 1 of the recording active and
+    /// profile 2 hidden.
+    fn gateway() -> std::sync::Arc<CoreGateway> {
+        let gateway = CoreGateway::new(crate::GatewayConfig::new("/nonexistent/sx-gateway-events-test"));
+        gateway.set_active_user(Some(1));
+        gateway
+    }
+
+    fn events(gateway: &CoreGateway) -> Vec<DomainEvent> {
+        std::iter::from_fn(|| gateway.next_pending()).collect()
+    }
+
+    // review: map/event.rs:314
+    #[test]
+    fn a_call_to_a_hidden_or_muted_profile_is_not_announced() {
+        use serde_json::{json, Value};
+        let recorded = |json: &str| serde_json::from_str::<Value>(json).unwrap();
+        let users = recorded(include_str!("../../../fixtures/core-7.1.6/response_users_hidden.json"));
+        let contact = recorded(include_str!("../../../fixtures/core-7.1.6/event_contact_connected.json"));
+        let call = |user: Value| {
+            let invitation = json!({
+                "user": user, "contact": contact["result"]["contact"], "callUUID": "x", "callTs": "2026-12-21T10:00:00Z",
+                "callType": {"media": "audio", "capabilities": {"encryption": true}}
+            });
+            json!({"result": {"type": "callInvitation", "callInvitation": invitation}}).to_string()
+        };
+        let announced = |user: Value| {
+            let gateway = gateway();
+            gateway.absorb(&call(user), &mut Vec::new());
+            events(&gateway).iter().filter(|event| matches!(event, DomainEvent::IncomingCall { .. })).count()
+        };
+        let [active, hidden] = [0, 1].map(|at| users["result"]["users"][at]["user"].clone());
+        assert_eq!(announced(hidden.clone()), 0, "a hidden profile");
+        let mut other = hidden;
+        other.as_object_mut().unwrap().remove("viewPwdHash");
+        assert_eq!(announced(other.clone()), 0, "a muted profile");
+        other["showNtfs"] = json!(true);
+        assert_eq!(announced(other), 1, "another profile");
+        let mut muted = active;
+        muted["showNtfs"] = json!(false);
+        assert_eq!(announced(muted), 1, "the active profile, muted or not");
     }
 
     #[test]
