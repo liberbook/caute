@@ -180,7 +180,17 @@ fn a_known_word_is_looked_up_once() {
 fn correct_words_wake_nobody() {
     let mut rig = rig();
     rig.type_text("hello ");
-    let before = rig.wakes.load(Ordering::Relaxed);
+    // Opening the chat can still send a late event on a busy machine, and that wake is not
+    // about spelling: wait until nothing has woken the window for a while.
+    let mut before = rig.wakes.load(Ordering::Relaxed);
+    loop {
+        std::thread::sleep(Duration::from_millis(40));
+        let now = rig.wakes.load(Ordering::Relaxed);
+        if now == before {
+            break;
+        }
+        before = now;
+    }
     for ch in "world the fine day ".chars() {
         rig.ui.handle(Intent::Edit(TextEdit::Insert(ch.into())));
     }
