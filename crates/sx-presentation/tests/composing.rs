@@ -698,3 +698,30 @@ fn far_from_its_end() -> Rig {
     rig.ui.wait_idle();
     rig
 }
+
+// second review 4
+#[test]
+fn a_message_sent_before_the_chat_has_loaded_is_shown() {
+    let mut rig = far_from_its_end();
+    let busy = rig.busy();
+    rig.quick(Intent::OpenChat(ids::CAROL));
+    rig.quick(insert("quick"));
+    rig.quick(Intent::Activate);
+    drop(busy);
+    rig.ui.wait_idle();
+    let open = rig.ui.state().open.as_ref().unwrap();
+    assert!(open.messages.iter().any(|m| m.text.to_plain() == "quick"), "{} loaded", open.messages.len());
+}
+
+// second review 4: the same question asked too early
+#[test]
+fn the_end_asked_for_before_the_chat_has_loaded_is_shown() {
+    let mut rig = far_from_its_end();
+    let busy = rig.busy();
+    rig.quick(Intent::OpenChat(ids::CAROL));
+    rig.quick(Intent::Bottom);
+    drop(busy);
+    rig.ui.wait_idle();
+    let open = rig.ui.state().open.as_ref().unwrap();
+    assert_eq!(open.messages.last().map(|m| m.text.to_plain()).as_deref(), Some("line 149"));
+}

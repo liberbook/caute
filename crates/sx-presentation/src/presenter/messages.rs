@@ -3,6 +3,7 @@
 use std::path::{Path, PathBuf};
 
 use sx_application::usecases::messages::Deleting;
+use sx_application::{App, Result};
 use sx_domain::{ChatRef, DeleteMode, Message, MessageId, Reaction, TransferDirection};
 
 use super::{Presenter, Reply};
@@ -16,6 +17,13 @@ use crate::modal::{Confirm, Field, Form, FormPurpose, Menu, MenuItem, Modal, She
 
 /// The reactions offered, as in the classic app.
 pub const REACTIONS: [&str; 8] = ["👍", "👎", "😀", "😂", "😢", "❤", "🚀", "✅"];
+
+/// Loads the newest messages of the open chat if they are not. Asked on the
+/// worker thread, where a chat chosen just before has been loaded by then.
+pub(super) fn go_to_end(app: &App, chat: ChatRef) -> Result<()> {
+    let detached = app.store().read(|state| state.open.as_ref().is_some_and(|open| open.chat == chat && open.detached));
+    if detached { app.open_latest().execute(chat) } else { Ok(()) }
+}
 
 impl Presenter {
     /// The messages an action applies to, when all of them are still loaded.
@@ -561,19 +569,15 @@ impl Presenter {
                 self.conversation.select(None);
                 // What was unread when the chat was opened has been answered.
                 self.conversation.set_unread_from(None);
-                // Writing answers what came before: with newer messages not
-                // loaded, the conversation goes to its end, where the new
-                // message is.
-                let detached = self.conversation.detached;
                 self.ask(move |app, inbox| {
                     if let Err(error) = app.send_message().execute(chat, outgoing) {
                         inbox.not_sent(chat, content, &error);
                         return Ok(());
                     }
-                    if detached {
-                        app.open_latest().execute(chat)?;
-                    }
-                    Ok(())
+                    // Writing answers what came before: with newer messages
+                    // not loaded, the conversation goes to its end, where the
+                    // new message is.
+                    go_to_end(app, chat)
                 });
             }
             ComposerMode::Edit { message } => {

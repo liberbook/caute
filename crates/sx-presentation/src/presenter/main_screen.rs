@@ -159,12 +159,11 @@ impl Presenter {
                     Some(open) if vim => self.conversation.select_newest(open),
                     _ => self.conversation.select(None),
                 }
-                if self.conversation.detached {
-                    // The newest page is not loaded: load it, whatever is
-                    // unread before it. The user asked for the end.
-                    if let Some(chat) = self.open_ref() {
-                        self.app.run(move |app| app.open_latest().execute(chat));
-                    }
+                // With the newest page not loaded (known once the chat is):
+                // load it, whatever is unread before it. The user asked for
+                // the end.
+                if let Some(chat) = self.state.open.as_ref().filter(|open| open.detached || open.loading).map(|open| open.chat) {
+                    self.app.run(move |app| super::messages::go_to_end(app, chat));
                 }
             }
             Intent::Activate => {
