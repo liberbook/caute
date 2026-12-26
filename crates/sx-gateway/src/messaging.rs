@@ -239,7 +239,9 @@ impl Messaging for CoreGateway {
         let stored = self.send_raw(&commands::get_chat_item_info(target, message.0))?;
         let stored: serde_json::Value =
             sx_wire::parse(&stored).map_err(|error| AppError::Core(format!("unreadable answer from the chat core: {error}")))?;
-        let Some(edited) = responses::edited_message(&stored, text) else {
+        let markdown = self.runtime()?.parse_markdown(text).map_err(|error| errors::ffi_error(&error))?;
+        let markdown = serde_json::from_str(&markdown).unwrap_or_default();
+        let Some(edited) = responses::edited_message(&stored, text, &markdown) else {
             // Not a message, or an error: let the core say which.
             self.request(&commands::get_chat_item_info(target, message.0))?;
             return Err(AppError::NotAllowed("This message cannot be edited.".to_owned()));
