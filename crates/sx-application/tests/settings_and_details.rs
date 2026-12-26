@@ -443,6 +443,18 @@ fn the_passphrase_is_changed_with_the_chat_stopped_and_the_chat_goes_on() {
     app.shutdown();
 }
 
+// review app-5 (usecases/database.rs:122): the gateway notifies for the
+// profiles that were listed since the database was opened.
+#[test]
+fn the_profiles_are_listed_again_after_a_passphrase_change() {
+    let backend = FakeBackend::seeded();
+    let app = running(&backend);
+    app.ports_for_tests().profiles.rename(ids::WORK, "office", "").unwrap();
+    app.change_passphrase().execute("", "secret").unwrap();
+    assert!(app.store().read(|state| state.profiles.iter().any(|p| p.display_name == "office")));
+    app.shutdown();
+}
+
 #[test]
 fn a_stopped_chat_stays_stopped_after_a_passphrase_change() {
     let backend = FakeBackend::seeded();

@@ -141,7 +141,10 @@ impl ChangePassphrase<'_> {
                 set_phase(app, Phase::Failed(reason.clone()));
                 return Err(AppError::Core(reason));
             }
-            // The gateway starts from a clean slate after opening.
+            // The gateway starts from a clean slate after opening: it knows
+            // the profiles (to notify for those that are not active) and the
+            // chats only once they are listed.
+            app.store().dispatch(&DomainEvent::Profiles(ports.profiles.list()?));
             app.load_chat_list().execute()
         })
     }
