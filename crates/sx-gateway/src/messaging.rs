@@ -79,6 +79,22 @@ fn content(text: &str, has_attachment: bool, media: Media) -> NewContent {
     }
 }
 
+/// Why messages are not forwarded, from the core's `forwardPlan` for them.
+///
+/// A file that can still be downloaded is asked for first. When a file is
+/// gone for good, what is left of its message (a text, a picture's preview)
+/// is forwarded, unless nothing is.
+fn forward_problem(plan: &serde_json::Value, asked: usize) -> Option<&'static str> {
+    match plan["forwardConfirmation"]["type"].as_str()? {
+        "filesNotAccepted" => Some("The file is not downloaded yet. Download it first, then forward the message."),
+        "filesInProgress" => Some("The file is still being downloaded. Forward the message when it is complete."),
+        _ if plan["chatItemIds"].as_array().is_some_and(|ids| ids.len() < asked) => {
+            Some("The file is not on this device, so there is nothing to forward.")
+        }
+        _ => None,
+    }
+}
+
 impl CoreGateway {
     /// Puts a copy of the file into the chat's files folder, encrypted when
     /// local files are, and returns how the core should refer to it.
@@ -276,7 +292,14 @@ impl Messaging for CoreGateway {
     }
 
     fn forward(&self, from: ChatRef, messages: &[MessageId], to: ChatRef) -> Result<Vec<Message>> {
-        self.new_items(&commands::forward_chat_items(conversation(to)?, conversation(from)?, &ids(messages), None))
+        let (to, from, messages) = (conversation(to)?, conversation(from)?, ids(messages));
+        // Asked first: the core leaves a file that is not there out, and a
+        // message of nothing else with it, without a word.
+        let plan = self.value(&commands::plan_forward_chat_items(from, &messages))?;
+        if let Some(problem) = forward_problem(&plan, messages.len()) {
+            return Err(AppError::NotAllowed(problem.to_owned()));
+        }
+        self.new_items(&commands::forward_chat_items(to, from, &messages, None))
     }
 
     fn report(&self, group: GroupId, message: MessageId, reason: &str, text: &str) -> Result<()> {
@@ -336,6 +359,27 @@ mod tests {
         // The same file attached as a file gets as far as the (closed) core.
         assert!(send(AttachmentKind::File).contains("not open"));
         std::fs::remove_dir_all(&folder).unwrap();
+    }
+
+    // review: messaging.rs:277
+    #[test]
+    fn a_message_whose_file_would_be_left_out_is_not_forwarded() {
+        // `CRForwardPlan` of core 7.0.4; not recorded from 7.1.6.
+        let plan = |ids: &[i64], confirmation: serde_json::Value| {
+            serde_json::json!({"type": "forwardPlan", "itemsCount": 1, "chatItemIds": ids, "forwardConfirmation": confirmation})
+        };
+        let because = |kind: &str| serde_json::json!({"type": kind, "filesCount": 1});
+        let refused = |plan: serde_json::Value| forward_problem(&plan, 1);
+        let waiting = serde_json::json!({"type": "filesNotAccepted", "fileIds": [7]});
+        // With or without a text beside the file: it can be downloaded first.
+        assert!(refused(plan(&[], waiting.clone())).unwrap().contains("not downloaded yet"));
+        assert!(refused(plan(&[5], waiting)).unwrap().contains("not downloaded yet"));
+        assert!(refused(plan(&[], because("filesInProgress"))).unwrap().contains("still being downloaded"));
+        // A file that is gone cannot be waited for: its text goes alone.
+        assert!(refused(plan(&[], because("filesMissing"))).unwrap().contains("not on this device"));
+        assert!(refused(plan(&[], because("filesFailed"))).unwrap().contains("not on this device"));
+        assert_eq!(refused(plan(&[5], because("filesMissing"))), None);
+        assert_eq!(refused(serde_json::json!({"type": "forwardPlan", "itemsCount": 1, "chatItemIds": [5]})), None);
     }
 
     #[test]

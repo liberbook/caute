@@ -428,6 +428,11 @@ pub fn chat_item_reaction(chat: ChatRef, item: i64, add: bool, emoji: &str) -> S
     format!("/_reaction {chat} {item} {} {}", on_off(add), json!({ "type": "emoji", "emoji": emoji }))
 }
 
+/// What forwarding these items would send: answered with `forwardPlan`.
+pub fn plan_forward_chat_items(from: ChatRef, items: &[i64]) -> String {
+    format!("/_forward plan {from} {}", ids(items))
+}
+
 pub fn forward_chat_items(to: ChatRef, from: ChatRef, items: &[i64], ttl: Option<i64>) -> String {
     format!("/_forward {to} {from} {} ttl={}", ids(items), ttl_text(ttl))
 }
@@ -948,6 +953,7 @@ mod tests {
         assert_eq!(head, "/_reaction @3 8 on ");
         assert_eq!(body, json!({"type": "emoji", "emoji": "👍"}));
         assert!(chat_item_reaction(chat, 8, false, "👍").starts_with("/_reaction @3 8 off "));
+        assert_eq!(plan_forward_chat_items(ChatRef::group(1), &[27, 28]), "/_forward plan #1 27,28");
         assert_eq!(forward_chat_items(chat, ChatRef::group(1), &[27, 28], None), "/_forward @3 #1 27,28 ttl=default");
         assert_eq!(forward_chat_items(ChatRef::local(1), chat, &[5], Some(60)), "/_forward *1 @3 5 ttl=60");
         assert_eq!(report_message(1, 5, "spam", "bad link"), "/_report #1 5 reason=spam bad link");
