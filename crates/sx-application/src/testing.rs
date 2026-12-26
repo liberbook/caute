@@ -117,7 +117,8 @@ pub(crate) struct World {
     started: bool,
     clock: Clock,
     step: Duration,
-    fail_next: Option<AppError>,
+    /// How many calls still go well, and the error of the one after them.
+    fail_after: Option<(u32, AppError)>,
     next_id: i64,
     pub(crate) profiles: Vec<FakeProfile>,
     pub(crate) chats: Vec<FakeChat>,
@@ -181,7 +182,7 @@ impl World {
             started: false,
             clock,
             step: Duration::ZERO,
-            fail_next: None,
+            fail_after: None,
             next_id: 1000,
             profiles: Vec::new(),
             chats: Vec::new(),
@@ -230,7 +231,14 @@ impl World {
 
     /// Fails once when a test asked for it with [`FakeBackend::fail_next`].
     pub(crate) fn check(&mut self) -> Result<()> {
-        self.fail_next.take().map_or(Ok(()), Err)
+        match self.fail_after.take() {
+            None => Ok(()),
+            Some((0, error)) => Err(error),
+            Some((calls, error)) => {
+                self.fail_after = Some((calls - 1, error));
+                Ok(())
+            }
+        }
     }
 
     pub(crate) fn active(&self) -> Option<&Profile> {
@@ -615,7 +623,13 @@ impl FakeBackend {
 
     /// The next port call that can fail fails with `error`.
     pub fn fail_next(&self, error: AppError) {
-        self.world().fail_next = Some(error);
+        self.fail_after(0, error);
+    }
+
+    /// The next `calls` port calls that can fail go well; the one after them
+    /// fails with `error`.
+    pub fn fail_after(&self, calls: u32, error: AppError) {
+        self.world().fail_after = Some((calls, error));
     }
 
     /// Someone writes to a chat: the message is stored and reported as an event.

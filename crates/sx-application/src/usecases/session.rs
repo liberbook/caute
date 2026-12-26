@@ -67,7 +67,7 @@ impl Unlock<'_> {
         let outcome = match outcome {
             Ok(outcome) => outcome,
             Err(error) => {
-                store.dispatch(&DomainEvent::PhaseChanged(Phase::Failed(error.to_string())));
+                self.give_up(&error);
                 return Ok(());
             }
         };
@@ -89,7 +89,13 @@ impl Unlock<'_> {
                 return Ok(());
             }
         }
-        let profiles = ports.profiles.list()?;
+        let profiles = match ports.profiles.list() {
+            Ok(profiles) => profiles,
+            Err(error) => {
+                self.give_up(&error);
+                return Ok(());
+            }
+        };
         let has_active = profiles.iter().any(|profile| profile.active);
         store.dispatch(&DomainEvent::Profiles(profiles));
         if !has_active {
@@ -103,7 +109,10 @@ impl Unlock<'_> {
     /// Called on its own after the first profile was created.
     pub fn resume(&self) -> Result<()> {
         let app = self.app;
-        app.load_chat_list().execute()?;
+        if let Err(error) = app.load_chat_list().execute() {
+            self.give_up(&error);
+            return Ok(());
+        }
         app.start_event_pump();
         // The user stopped the chat in the classic app on this data: open,
         // but do not connect until asked ("start chat" of the Stopped phase).
@@ -116,8 +125,22 @@ impl Unlock<'_> {
             app.store().dispatch(&DomainEvent::PhaseChanged(Phase::Stopped));
             return Ok(());
         }
-        app.ports().session.start()?;
+        if let Err(error) = app.ports().session.start() {
+            // Everything is loaded, only the chat does not run: as after
+            // "stop chat", with the reason as the notice.
+            app.store().dispatch(&DomainEvent::PhaseChanged(Phase::Stopped));
+            return Err(error);
+        }
         app.store().dispatch(&DomainEvent::PhaseChanged(Phase::Running));
         Ok(())
+    }
+
+    /// Nothing can be shown without what failed: closes the database, which
+    /// may be open already, so that the next attempt starts afresh.
+    fn give_up(&self, error: &crate::AppError) {
+        let ports = self.app.ports();
+        let _ = ports.session.stop();
+        ports.guard.release();
+        self.app.store().dispatch(&DomainEvent::PhaseChanged(Phase::Failed(error.to_string())));
     }
 }

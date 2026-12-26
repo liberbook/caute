@@ -141,6 +141,38 @@ fn a_database_that_cannot_be_opened_or_is_in_use_fails_with_the_reason() {
     assert!(!backend.is_open(), "the database is not touched while another program holds it");
 }
 
+// review app-2 (usecases/session.rs:92)
+#[test]
+fn an_error_after_opening_the_database_is_shown_and_can_be_tried_again() {
+    // The calls of an unlock: open the database, list the profiles, list the chats, start.
+    for (calls, step) in [(1, "the profiles"), (2, "the chats")] {
+        let backend = FakeBackend::seeded();
+        let app = App::new(backend.ports());
+        backend.fail_after(calls, AppError::Core("unreadable answer".into()));
+        app.unlock().execute(None, false).unwrap();
+        let phase = app.store().read(|s| s.phase.clone());
+        assert!(matches!(&phase, Phase::Failed(reason) if reason.contains("unreadable answer")), "{step}: {phase:?}");
+        assert!(!backend.is_open() && !backend.guard_is_held(), "{step}: the next attempt starts afresh");
+        app.unlock().execute(None, false).unwrap();
+        assert_eq!(app.store().read(|s| s.phase.clone()), Phase::Running, "{step}");
+        app.shutdown();
+    }
+}
+
+// review app-2
+#[test]
+fn a_chat_that_does_not_start_is_open_but_stopped() {
+    let backend = FakeBackend::seeded();
+    let app = App::new(backend.ports());
+    backend.fail_after(3, AppError::Core("The saved network settings were not accepted".into()));
+    let error = app.unlock().execute(None, false).unwrap_err();
+    assert!(error.to_string().contains("network settings"), "said as a notice");
+    assert_eq!(app.store().read(|s| s.phase.clone()), Phase::Stopped, "the chats can be read, and started once it is put right");
+    app.start_chat().execute().unwrap();
+    assert_eq!(app.store().read(|s| s.phase.clone()), Phase::Running);
+    app.shutdown();
+}
+
 #[test]
 fn a_new_database_asks_for_a_profile_then_resumes() {
     let backend = FakeBackend::new();
