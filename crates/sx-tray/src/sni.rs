@@ -9,8 +9,10 @@
 //! through the shared [`Sender`] (a lock and a write timeout, nothing more).
 //!
 //! The icon counts as shown only while the StatusNotifierWatcher accepted
-//! the item; the watcher coming and going is followed through
-//! `NameOwnerChanged`. A lost bus is retried with [`backoff`].
+//! the item and says that a host (a panel) draws the items: KDE's watcher
+//! runs without one too. The watcher coming and going is followed through
+//! `NameOwnerChanged`, the hosts through the watcher's signals. A lost bus
+//! is retried with [`backoff`].
 
 use std::collections::HashMap;
 use std::io;
@@ -189,7 +191,7 @@ impl Item {
         }
         let Ok(connection) = dbus::handshake(stream, Arc::clone(&sender)) else { return false };
         *lock(&self.live) = Some(Arc::clone(&sender));
-        let mut link = Link { item: self, sender, pending: HashMap::new(), service: connection.unique_name };
+        let mut link = Link { item: self, sender, pending: HashMap::new(), service: connection.unique_name, registered: false };
         let _ = link.serve(connection.reader);
         true
     }
@@ -233,6 +235,8 @@ fn draw_pixmaps(shared: &Shared, look: IconLook) -> Value {
 enum Pending {
     RequestName,
     Register,
+    /// Whether a host is there.
+    Host,
     /// AddMatch: an error would only mean the watcher is not followed.
     Ignore,
 }
@@ -270,6 +274,8 @@ struct Link<'a> {
     pending: HashMap<u32, Pending>,
     /// The name given to the watcher: ours when we own it, else the unique one.
     service: String,
+    /// The watcher that is there now accepted the item.
+    registered: bool,
 }
 
 impl Link<'_> {
@@ -283,6 +289,8 @@ impl Link<'_> {
         // DO_NOT_QUEUE: if the name is taken, the unique name serves as well.
         self.call(Message::call(BUS_NAME, BUS_PATH, BUS_NAME, "RequestName", vec![Value::str(self.item.name.as_str()), Value::U32(4)]), Pending::RequestName)?;
         let rule = format!("type='signal',sender='{BUS_NAME}',interface='{BUS_NAME}',member='NameOwnerChanged',arg0='{WATCHER}'");
+        self.call(Message::call(BUS_NAME, BUS_PATH, BUS_NAME, "AddMatch", vec![Value::str(rule)]), Pending::Ignore)?;
+        let rule = format!("type='signal',sender='{WATCHER}',interface='{WATCHER}'");
         self.call(Message::call(BUS_NAME, BUS_PATH, BUS_NAME, "AddMatch", vec![Value::str(rule)]), Pending::Ignore)?;
         loop {
             let message = reader.read()?;
@@ -303,6 +311,11 @@ impl Link<'_> {
         self.call(call, Pending::Register)
     }
 
+    fn ask_for_host(&mut self) -> io::Result<()> {
+        let body = vec![Value::str(WATCHER), Value::str("IsStatusNotifierHostRegistered")];
+        self.call(Message::call(WATCHER, WATCHER_PATH, PROPERTIES, "Get", body), Pending::Host)
+    }
+
     fn settle(&mut self, what: Pending, reply: &Message) -> io::Result<()> {
         let ok = reply.kind == Kind::Return;
         match what {
@@ -314,7 +327,17 @@ impl Link<'_> {
                 self.register()
             }
             Pending::Register => {
-                self.item.shared.set_host(Host::Sni, ok);
+                self.registered = ok;
+                if ok {
+                    return self.ask_for_host();
+                }
+                self.item.shared.set_host(Host::Sni, false);
+                Ok(())
+            }
+            Pending::Host => {
+                // A watcher without this property is taken to have a host.
+                let host = !matches!(reply.body.first(), Some(Value::Variant(value)) if **value == Value::Bool(false));
+                self.item.shared.set_host(Host::Sni, self.registered && host);
                 Ok(())
             }
             Pending::Ignore => Ok(()),
@@ -322,6 +345,11 @@ impl Link<'_> {
     }
 
     fn signal(&mut self, signal: &Message) -> io::Result<()> {
+        // One host of several may have left: the watcher knows what remains.
+        let hosts = matches!(signal.member(), "StatusNotifierHostRegistered" | "StatusNotifierHostUnregistered");
+        if hosts && signal.interface.as_deref() == Some(WATCHER) {
+            return if self.registered { self.ask_for_host() } else { Ok(()) };
+        }
         if signal.sender.as_deref() != Some(BUS_NAME) || signal.member() != "NameOwnerChanged" {
             return Ok(());
         }
@@ -329,6 +357,7 @@ impl Link<'_> {
         if name != WATCHER {
             return Ok(());
         }
+        self.registered = false;
         if owner.is_empty() {
             self.item.shared.set_host(Host::Sni, false);
             Ok(())
@@ -719,6 +748,13 @@ mod tests {
             self.send(Message::method_return(call, body));
         }
 
+        /// Answers the item's question whether a host draws the icons.
+        fn answer_host(&mut self, registered: bool) {
+            let get = self.expect_call("Get");
+            assert_eq!(get.body, [Value::str(WATCHER), Value::str("IsStatusNotifierHostRegistered")]);
+            self.reply(&get, vec![Value::variant(Value::Bool(registered))]);
+        }
+
         /// Calls the item as a host would and gives the reply.
         fn call(&mut self, path: &str, interface: &str, member: &str, body: Vec<Value>) -> Message {
             let mut call = Message::call(":1.7", path, interface, member, body);
@@ -797,6 +833,9 @@ mod tests {
         assert!(add_match.body[0].as_str().unwrap().contains("arg0='org.kde.StatusNotifierWatcher'"));
         bus.reply(&request, vec![Value::U32(1)]);
         bus.reply(&add_match, vec![]);
+        let add_match = bus.expect_call("AddMatch");
+        assert!(add_match.body[0].as_str().unwrap().contains("sender='org.kde.StatusNotifierWatcher'"));
+        bus.reply(&add_match, vec![]);
         bus
     }
 
@@ -817,6 +856,7 @@ mod tests {
         let register = bus.expect_call("RegisterStatusNotifierItem");
         assert!(!setup.shared.sni_shown());
         bus.reply(&register, vec![]);
+        bus.answer_host(true);
         wait_until("shown", || setup.shared.sni_shown());
 
         let all = bus.call(ITEM_PATH, PROPERTIES, "GetAll", vec![Value::str(ITEM_IFACE)]);
@@ -921,11 +961,46 @@ mod tests {
         bus.send(Message::signal(BUS_PATH, BUS_NAME, "NameOwnerChanged", vec![Value::str(WATCHER), Value::str(""), Value::str(":1.4")]));
         let register = bus.expect_call("RegisterStatusNotifierItem");
         bus.reply(&register, vec![]);
+        bus.answer_host(true);
         wait_until("shown again", || setup.shared.sni_shown());
 
         // The bus going away hides it too.
         drop(bus);
         wait_until("bus lost", || !setup.shared.sni_shown());
+        setup.item.stop();
+    }
+
+    /// review: the window hid into a tray that nothing draws.
+    #[test]
+    fn a_watcher_without_a_host_does_not_show_the_item() {
+        let setup = setup();
+        let mut bus = open(&setup);
+        let register = bus.expect_call("RegisterStatusNotifierItem");
+        bus.reply(&register, vec![]);
+        thread::sleep(Duration::from_millis(100));
+        assert!(!setup.shared.sni_shown(), "registered, but no panel draws the icon");
+        bus.answer_host(false);
+        // A panel starts: now it is drawn; it goes: no longer.
+        let host = |member: &str| Message { sender: Some(":1.3".into()), ..Message::signal(WATCHER_PATH, WATCHER, member, vec![]) };
+        bus.send(host("StatusNotifierHostRegistered"));
+        assert!(!setup.shared.sni_shown());
+        bus.answer_host(true);
+        wait_until("shown", || setup.shared.sni_shown());
+        bus.send(host("StatusNotifierHostUnregistered"));
+        bus.answer_host(false);
+        wait_until("hidden", || !setup.shared.sni_shown());
+        // A watcher that cannot say is believed to have a host, as most do.
+        bus.send(host("StatusNotifierHostRegistered"));
+        let get = bus.expect_call("Get");
+        bus.send(Message::error(&get, "org.freedesktop.DBus.Error.UnknownProperty", "none"));
+        wait_until("shown without an answer", || setup.shared.sni_shown());
+        // An answer that comes after the watcher left counts for nothing.
+        bus.send(host("StatusNotifierHostRegistered"));
+        let get = bus.expect_call("Get");
+        bus.send(Message::signal(BUS_PATH, BUS_NAME, "NameOwnerChanged", vec![Value::str(WATCHER), Value::str(":1.3"), Value::str("")]));
+        bus.reply(&get, vec![Value::variant(Value::Bool(true))]);
+        assert_eq!(bus.call(ITEM_PATH, PEER, "Ping", vec![]).kind, Kind::Return);
+        assert!(!setup.shared.sni_shown());
         setup.item.stop();
     }
 
@@ -935,6 +1010,7 @@ mod tests {
         let mut bus = open(&setup);
         let register = bus.expect_call("RegisterStatusNotifierItem");
         bus.reply(&register, vec![]);
+        bus.answer_host(true);
         wait_until("shown", || setup.shared.sni_shown());
         drop(bus);
         wait_until("lost", || !setup.shared.sni_shown());
@@ -942,6 +1018,7 @@ mod tests {
         let mut bus = open(&setup);
         let register = bus.expect_call("RegisterStatusNotifierItem");
         bus.reply(&register, vec![]);
+        bus.answer_host(true);
         wait_until("shown again", || setup.shared.sni_shown());
         // Stop cuts the connection: the bus sees the end of the stream.
         setup.item.stop();
@@ -963,6 +1040,7 @@ mod tests {
         // 3: EXISTS (someone else owns it).
         bus.reply(&request, vec![Value::U32(3)]);
         bus.reply(&add_match, vec![]);
+        bus.expect_call("AddMatch");
         let register = bus.expect_call("RegisterStatusNotifierItem");
         assert_eq!(register.body, [Value::str(":1.55")]);
         // A call that wants no reply gets none: the next message is the Ping's answer.
@@ -1016,6 +1094,14 @@ mod tests {
         assert_eq!(register.body, [Value::str(format!("org.kde.StatusNotifierItem-{}-1", std::process::id()))]);
         assert!(!shared.sni_shown());
         sender.send(&Message::method_return(&register, vec![])).unwrap();
+        let get = loop {
+            let message = watcher.reader.read().unwrap();
+            if message.kind == Kind::Call && message.member() == "Get" {
+                break message;
+            }
+        };
+        assert!(!shared.sni_shown());
+        sender.send(&Message::method_return(&get, vec![Value::variant(Value::Bool(true))])).unwrap();
         wait_until("shown", || shared.sni_shown());
         eprintln!("shown after the watcher accepted");
         // A host reads the item through the bus, as the watcher would hand it on.
