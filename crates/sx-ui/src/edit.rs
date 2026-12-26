@@ -593,6 +593,14 @@ impl<M> TextInput<M> {
         Some(rect.translate(inner.x - self.scroll.x, inner.y - self.scroll.y))
     }
 
+    /// Whether the caret is on the first line as it is painted, where a long
+    /// line takes several; for [`crate::Ui::locate`].
+    pub fn caret_on_first_line(&mut self, cx: &LayoutCx<'_>) -> bool {
+        let inner = self.inner(cx.theme);
+        let cursor = self.shown_cursor();
+        self.ensure(cx, inner.w).line_of(cursor) == 0
+    }
+
     fn changed(&mut self) {
         self.layout = None;
         self.goal_x = None;

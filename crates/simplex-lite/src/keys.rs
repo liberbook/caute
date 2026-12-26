@@ -47,7 +47,7 @@ pub struct Hints {
     pub conversation: bool,
     /// The composer offers names for a mention.
     pub mention: bool,
-    /// The caret of the composer is on its first line.
+    /// The caret of the composer is on its first line, as wrapped on screen.
     pub first_line: bool,
     /// The focused field of a form takes several lines.
     pub multiline: bool,

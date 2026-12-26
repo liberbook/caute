@@ -297,3 +297,29 @@ fn after_a_message_menu_is_left_by_a_click_the_first_letter_is_typed() {
         assert!(h.shell.presenter().modals().is_empty());
     }
 }
+
+// review shell.rs:477
+#[test]
+fn up_in_a_wrapped_message_stays_in_the_field_until_its_first_line() {
+    for style in [sx_presentation::UiStyle::Normal, sx_presentation::UiStyle::Minimal] {
+        let mut rig = rig();
+        let h = &mut rig.h;
+        ask(h, Intent::Appearance(sx_presentation::AppearanceIntent::SetStyle(style)));
+        open_chat(h, ids::CAROL);
+        let one_line = rect::<Field>(h, msg::COMPOSER).h;
+        let text = "many words that fill the line ".repeat(8);
+        h.type_text(&text);
+        h.idle();
+        assert!(rect::<Field>(h, msg::COMPOSER).h > one_line, "{style:?}: the text is wrapped");
+        press(h, Key::Up, Mods::NONE);
+        assert_eq!(h.shell.presenter().context(), Context::Composer, "{style:?}: one line up, still in the text");
+        h.type_text("e");
+        h.idle();
+        assert_eq!(field_text(h, msg::COMPOSER).len(), text.len() + 1, "{style:?}: the letter went into the text");
+        // From the first line it leaves for the messages, as before.
+        for _ in 0..8 {
+            press(h, Key::Up, Mods::NONE);
+        }
+        assert_eq!(h.shell.presenter().context(), Context::Conversation);
+    }
+}

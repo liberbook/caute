@@ -198,6 +198,15 @@ fn on_key(action: KeyAction, presenter: &mut Presenter, view: &mut ViewState) {
                     _ => {}
                 }
             }
+            // The lines of the message are those on screen; the presenter
+            // knows only the ones the user broke.
+            if let (Intent::Edit(way @ (TextEdit::Up | TextEdit::Down)), Context::Composer) = (&intent, presenter.context()) {
+                let composer = presenter.composer().filter(|composer| composer.mention.is_none());
+                if let Some(at) = composer.and_then(|composer| ui::line_beside(&composer, view, *way == TextEdit::Up)) {
+                    presenter.handle(Intent::Edit(TextEdit::SetCursor(at)));
+                    return;
+                }
+            }
             let scroll = &mut view.conversation;
             let page = scroll.height.saturating_sub(2).max(1);
             match intent {
@@ -340,5 +349,43 @@ mod tests {
         let ctrl = [KeyEvent::new(KeyCode::Char('q'), KeyModifiers::CONTROL); 3];
         assert_eq!(burst_text(&ctrl, false, false), None);
         assert_eq!(burst_text(&[], false, true), None);
+    }
+
+    // review shell.rs:477, the same in this client
+    #[test]
+    fn up_and_down_walk_the_lines_of_a_wrapped_message() {
+        use sx_application::testing::{ids, FakeBackend};
+        let app = App::new(FakeBackend::seeded().ports());
+        let clock = ClockInfo { today: "2026-12-21".into(), offset_minutes: 0, now: None };
+        let mut presenter = Presenter::new(Arc::clone(&app), clock, || {});
+        presenter.start();
+        presenter.wait_idle();
+        presenter.handle(Intent::OpenChat(ids::CAROL));
+        presenter.wait_idle();
+        let text = "many words that fill the line ".repeat(8);
+        presenter.handle(Intent::Edit(TextEdit::Insert(text.clone())));
+        let mut view = ViewState::default();
+        let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(100, 30)).unwrap();
+        let mut key = |presenter: &mut Presenter, code: KeyCode| {
+            terminal.draw(|frame| ui::draw(frame, presenter, &mut view)).unwrap();
+            let action = map_key(KeyEvent::new(code, KeyModifiers::NONE), presenter.context());
+            on_key(action, presenter, &mut view);
+        };
+        let cursor = |presenter: &Presenter| presenter.composer().unwrap().cursor;
+        key(&mut presenter, KeyCode::Up);
+        assert_eq!(presenter.context(), Context::Composer, "one line up, still in the text");
+        let up = cursor(&presenter);
+        assert!(up < text.len() && up > 0, "{up}");
+        key(&mut presenter, KeyCode::Down);
+        assert!(cursor(&presenter) > up);
+        key(&mut presenter, KeyCode::Up);
+        assert_eq!(cursor(&presenter), up, "the column is kept");
+        // From the first line it leaves for the messages, as before.
+        for _ in 0..8 {
+            key(&mut presenter, KeyCode::Up);
+        }
+        assert_eq!(presenter.context(), Context::Conversation);
+        assert_eq!(presenter.composer().unwrap().text, text);
+        app.shutdown();
     }
 }

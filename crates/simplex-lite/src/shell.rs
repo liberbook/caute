@@ -487,7 +487,7 @@ impl Shell {
 
     fn hints(&self, context: Context, ui: &mut Ui<Msg>) -> Hints {
         let first_line = context == Context::Composer
-            && ui.read::<Field, _>(msg::COMPOSER, |field| !field.text()[..field.buffer().cursor()].contains('\n')).unwrap_or(false);
+            && ui.locate::<Field, _>(msg::COMPOSER, |field, cx| field.caret_on_first_line(cx)).unwrap_or(false);
         let multiline = match self.presenter.modals().last() {
             Some(Modal::Form(form)) => form.fields.get(form.focused).is_some_and(|field| field.multiline),
             _ => false,

@@ -159,6 +159,23 @@ pub fn cursor_cell(text: &str, ranges: &[Range<usize>], cursor: usize) -> (usize
     (line, width(&text[range.start..upto]))
 }
 
+/// The byte of `text` at `cell` of a wrapped line, or at the line's end when
+/// it is shorter. `None` when there is no such line.
+pub fn byte_at_cell(text: &str, ranges: &[Range<usize>], line: usize, cell: usize) -> Option<usize> {
+    let range = ranges.get(line)?.clone();
+    // The end of a line that goes on below is where the next one starts.
+    let goes_on = ranges.get(line + 1).is_some_and(|next| next.start == range.end);
+    let (mut at, mut used) = (range.start, 0);
+    for grapheme in graphemes(&text[range.clone()]) {
+        used += cell_width(grapheme);
+        if used > cell || (goes_on && at + grapheme.len() == range.end) {
+            break;
+        }
+        at += grapheme.len();
+    }
+    Some(at)
+}
+
 /// The part of a one-line field that fits `room` cells with the cursor in
 /// view, and the cell the cursor is at. A secret field shows a dot per character.
 pub fn field_window(text: &str, cursor: usize, room: usize, secret: bool) -> (String, usize) {
@@ -209,6 +226,19 @@ mod tests {
         assert_eq!(wrapped("a\n\nb", 5), ["a", "", "b"]);
         assert_eq!(wrapped("", 5), [""]);
         assert_eq!(wrapped("full line then", 9), ["full line ", "then"], "the space stays on the first line");
+    }
+
+    #[test]
+    fn a_cell_of_a_wrapped_line_is_found_in_the_text() {
+        let text = "the quick brown\nab\n日本語";
+        let ranges = wrap_ranges(text, 10);
+        let at = |line, cell| byte_at_cell(text, &ranges, line, cell).map(|at| (at, cursor_cell(text, &ranges, at)));
+        assert_eq!(at(0, 4), Some((4, (0, 4))));
+        assert_eq!(at(0, 10), Some((9, (0, 9))), "not on the line below");
+        assert_eq!(at(1, 99), Some((15, (1, 5))), "the end of a line the user broke");
+        assert_eq!(at(2, 5), Some((18, (2, 2))));
+        assert_eq!(at(3, 3), Some((22, (3, 2))), "never inside a wide character");
+        assert_eq!(at(4, 0), None);
     }
 
     #[test]

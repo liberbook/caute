@@ -6,7 +6,7 @@ use sx_presentation::composer::ComposerView;
 
 use super::{put, put_right, put_str, Hit, ViewState};
 use crate::theme;
-use crate::wrap::{cursor_cell, truncate, width, wrap_ranges, Seg};
+use crate::wrap::{byte_at_cell, cursor_cell, truncate, width, wrap_ranges, Seg};
 
 /// Most lines of text shown at once; longer messages scroll.
 const MAX_TEXT_LINES: usize = 6;
@@ -28,6 +28,15 @@ pub fn height(composer: &ComposerView, area_width: u16) -> u16 {
     }
     let lines = wrap_ranges(&composer.text, text_width(area_width)).len().clamp(1, MAX_TEXT_LINES);
     1 + extra_lines(composer) + lines as u16
+}
+
+/// Where the cursor goes one line up or down in a text wrapped as it was
+/// drawn; `None` past its first or last line.
+pub fn line_beside(composer: &ComposerView, view: &ViewState, up: bool) -> Option<usize> {
+    let ranges = wrap_ranges(&composer.text, view.composer_room);
+    let (line, cell) = cursor_cell(&composer.text, &ranges, composer.cursor);
+    let line = if up { line.checked_sub(1)? } else { line + 1 };
+    byte_at_cell(&composer.text, &ranges, line, cell)
 }
 
 pub fn draw(frame: &mut Frame, area: Rect, composer: &ComposerView, view: &mut ViewState, focused: bool) {
@@ -83,6 +92,7 @@ pub fn draw(frame: &mut Frame, area: Rect, composer: &ComposerView, view: &mut V
     }
 
     let room = text_width(area.width);
+    view.composer_room = room;
     let ranges = wrap_ranges(&composer.text, room);
     let (cursor_line, cursor_cell) = cursor_cell(&composer.text, &ranges, composer.cursor);
     let visible = (area.bottom().saturating_sub(y) as usize).clamp(1, MAX_TEXT_LINES);
