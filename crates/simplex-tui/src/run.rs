@@ -359,7 +359,7 @@ mod tests {
     fn up_and_down_walk_the_lines_of_a_wrapped_message() {
         use sx_application::testing::{ids, FakeBackend};
         let app = App::new(FakeBackend::seeded().ports());
-        let clock = ClockInfo { today: "2026-12-21".into(), offset_minutes: 0, now: None };
+        let clock = ClockInfo { today: "2026-12-21".into(), zone: 0.into(), now: None };
         let mut presenter = Presenter::new(Arc::clone(&app), clock, || {});
         presenter.start();
         presenter.wait_idle();
