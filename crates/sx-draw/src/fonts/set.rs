@@ -219,9 +219,9 @@ impl FontSet {
     pub fn system() -> Self {
         match system_font_cache() {
             Some((path, watched)) => {
-                Self::new(CachedLocator::new(Fontconfig, path, &watched), FontNames::default())
+                Self::new(CachedLocator::new(Fontconfig::default(), path, &watched), FontNames::default())
             }
-            None => Self::new(Fontconfig, FontNames::default()),
+            None => Self::new(Fontconfig::default(), FontNames::default()),
         }
     }
 
@@ -668,7 +668,7 @@ mod tests {
     /// These tests need real fonts; skip quietly on machines without any.
     /// Fontconfig is asked directly: tests leave no cache file behind.
     fn fonts() -> Option<FontSet> {
-        let set = FontSet::new(Fontconfig, FontNames::default());
+        let set = FontSet::new(Fontconfig::default(), FontNames::default());
         set.is_usable().then_some(set)
     }
 
@@ -721,6 +721,21 @@ mod tests {
                 let _ = fonts.glyph(key, 16.0, ch, 1);
             }
         }
+    }
+
+    /// review: one message of rare characters froze the window for a minute.
+    #[test]
+    fn a_message_of_rare_characters_is_measured_at_once() {
+        let Some(fonts) = fonts() else { return };
+        // 15 KB, the most a message holds: four characters of every block
+        // from the second plane on, where hardly any font has anything.
+        let rare: String = (0..3750).filter_map(|i| char::from_u32(0x1_0000 + i * 64)).collect();
+        assert_eq!(rare.len(), 15_000);
+        let start = std::time::Instant::now();
+        assert!(fonts.text_width(FontKey::SANS, 16.0, &rare) > 0.0);
+        let took = start.elapsed();
+        println!("rare characters: {took:?}, {fonts:?}");
+        assert!(took < std::time::Duration::from_secs(5), "{took:?}");
     }
 
     #[test]

@@ -358,6 +358,7 @@ pub struct Checkbox<M> {
     checked: bool,
     style: CheckStyle,
     on_toggle: Option<Toggled<M>>,
+    pressed: bool,
 }
 
 /// A switch: a [`Checkbox`] drawn as a sliding knob.
@@ -371,7 +372,7 @@ impl<M> std::fmt::Debug for Checkbox<M> {
 
 impl<M> Checkbox<M> {
     pub fn new(label: impl Into<String>, checked: bool) -> Self {
-        Self { base: Base::default(), label: label.into(), checked, style: CheckStyle::Box, on_toggle: None }
+        Self { base: Base::default(), label: label.into(), checked, style: CheckStyle::Box, on_toggle: None, pressed: false }
     }
 
     /// The same control drawn as a switch.
@@ -482,11 +483,14 @@ impl<M: 'static> Widget<M> for Checkbox<M> {
                 true
             }
             Event::PointerDown { button: PointerButton::Left, .. } => {
+                self.pressed = true;
                 cx.capture_pointer(id);
                 true
             }
             Event::PointerUp { pos, button: PointerButton::Left, .. } => {
-                if self.base.rect.contains(*pos) {
+                // Without a press of its own it is the end of another click,
+                // such as the one that closed a menu.
+                if std::mem::take(&mut self.pressed) && self.base.rect.contains(*pos) {
                     self.flip(cx);
                 }
                 true
@@ -573,6 +577,12 @@ impl<M: 'static> Widget<M> for Badge {
     }
 }
 
+/// Most pixels of a picture that arrives inside a message or a profile.
+/// Anyone can send one, and a few bytes can claim any size, so what it may
+/// cost to draw is bounded here (16 MB of pixels). The official apps make
+/// them of at most 14 kB, which is far fewer pixels, even in one colour.
+const MAX_INLINE_PIXELS: u64 = 4 * 1024 * 1024;
+
 /// An encoded picture (the bytes of a JPEG, PNG, GIF or WebP file) that
 /// widgets share and decode when first painted.
 #[derive(Debug, Clone)]
@@ -589,8 +599,12 @@ impl ImageSource {
     }
 
     /// From a `data:image/...;base64,...` URI, as chat thumbnails arrive.
+    /// `None` also for one with more pixels than a thumbnail has any use for.
     pub fn from_data_uri(uri: &str) -> Option<Self> {
-        sx_draw::decode_data_uri(uri).map(Self::from_bytes)
+        let pixels = |(width, height)| u64::from(width) * u64::from(height);
+        sx_draw::decode_data_uri(uri)
+            .map(Self::from_bytes)
+            .filter(|source| source.natural.is_none_or(|size| pixels(size) <= MAX_INLINE_PIXELS))
     }
 
     /// The picture's own size in pixels, if its header could be read.
@@ -1208,6 +1222,25 @@ mod tests {
         assert_eq!(h.messages(), [Msg::Toggled(true), Msg::Toggled(false), Msg::Toggled(false)]);
     }
 
+    /// review F1: the click that closed a menu also flipped the box under it.
+    #[test]
+    fn a_checkbox_flips_only_when_pressed_and_released_on_it() {
+        let mut h = Harness::new(column().child(Checkbox::new("Check", false).on_toggle(Msg::Toggled)), 400, 300);
+        h.render();
+        h.ui.show_menu(crate::Menu::new().item("Entry", || Msg::Row), Point::new(200, 200));
+        h.render();
+        h.click(5, 14);
+        assert_eq!(h.ui.layer_count(), 0, "the press closed the menu");
+        assert!(h.messages().is_empty(), "and its release does nothing more");
+        h.click(5, 14);
+        assert_eq!(h.messages(), [Msg::Toggled(true)]);
+        // Pressed on it, released elsewhere: nothing, and nothing is left of it.
+        h.press(5, 14);
+        h.release(300, 200);
+        h.release(5, 14);
+        assert!(h.messages().is_empty());
+    }
+
     #[test]
     fn pressable_reports_clicks_and_context_but_lets_children_go_first() {
         let inner = row().child(Label::new("row text")).child(Button::new("X").on_click(|| Msg::Clicked(1)));
@@ -1292,5 +1325,29 @@ mod tests {
         h.render();
         assert_eq!(h.ui.images().len(), 3, "nothing is decoded twice");
     }
-}
 
+    /// A GIF of a few bytes whose header says `side` x `side` pixels.
+    fn tiny_gif_uri(side: u16) -> String {
+        let [low, high] = side.to_le_bytes();
+        let mut gif = b"GIF89a".to_vec();
+        gif.extend([low, high, low, high, 0x80, 0, 0, 0, 0, 0, 255, 255, 255]);
+        gif.extend([0x2C, 0, 0, 0, 0, 1, 0, 1, 0, 0, 2, 2, 0x44, 1, 0, 0x3B]);
+        let alphabet = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+        let bits: Vec<u8> = gif.iter().flat_map(|byte| (0..8).rev().map(move |bit| (byte >> bit) & 1)).collect();
+        let sextet = |six: &[u8]| (0..6).fold(0, |n, at| (n << 1) | usize::from(six.get(at).copied().unwrap_or(0)));
+        let encoded: String = bits.chunks(6).map(|six| alphabet[sextet(six)] as char).collect();
+        format!("data:image/gif;base64,{encoded}")
+    }
+
+    /// review: 36 bytes from a stranger took 518 MB and half a second to draw.
+    #[test]
+    fn a_small_message_picture_that_claims_a_huge_size_is_not_decoded() {
+        let ordinary = ImageSource::from_data_uri(&tiny_gif_uri(1000)).unwrap();
+        assert_eq!(ordinary.natural_size(), Some((1000, 1000)));
+        assert!(decode_image(&ordinary.bytes, 40, 40, Fit::Cover).is_some());
+        assert!(ImageSource::from_data_uri(&tiny_gif_uri(8192)).is_none());
+        // A file may be that large: a camera's picture is.
+        let file = sx_draw::decode_data_uri(&tiny_gif_uri(8192)).unwrap();
+        assert_eq!(ImageSource::from_bytes(file).natural_size(), Some((8192, 8192)));
+    }
+}

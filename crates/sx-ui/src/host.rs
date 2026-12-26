@@ -253,6 +253,12 @@ struct Host<M: 'static, A> {
     redraw_pending: bool,
     /// The window became visible again since the last frame.
     exposed: bool,
+    /// Hiding the window closes it, and showing it opens a new one: Wayland
+    /// has no other way to take a window off the screen (winit's
+    /// `set_visible` does nothing there).
+    hide_closes: bool,
+    /// A window opened again starts maximized, as the closed one was.
+    maximized: bool,
     started: Instant,
     trace: bool,
     error: Option<RunError>,
@@ -268,24 +274,7 @@ pub fn run<M: 'static, A: App<M>>(
     let event_loop =
         EventLoop::<UserEvent<M>>::with_user_event().build().map_err(|e| RunError::EventLoop(e.to_string()))?;
     let (app, root) = build(Waker(event_loop.create_proxy()));
-    let mut host = Host {
-        app,
-        options,
-        root: Some(root),
-        ui: None,
-        graphics: None,
-        control: Window::default(),
-        mods: Mods::NONE,
-        pointer: Point::default(),
-        clicks: ClickCounter::default(),
-        cursor: Cursor::Default,
-        ime: None,
-        redraw_pending: false,
-        exposed: false,
-        started: Instant::now(),
-        trace: std::env::var_os("SX_UI_TRACE").is_some(),
-        error: None,
-    };
+    let mut host = Host::new(app, options, root);
     event_loop.run_app(&mut host).map_err(|e| RunError::EventLoop(e.to_string()))?;
     match host.error {
         Some(error) => Err(error),
@@ -294,10 +283,34 @@ pub fn run<M: 'static, A: App<M>>(
 }
 
 impl<M: 'static, A: App<M>> Host<M, A> {
-    fn create_window(&mut self, event_loop: &ActiveEventLoop) -> Result<(), RunError> {
+    fn new(app: A, options: WindowOptions, root: Box<dyn Widget<M>>) -> Self {
+        Self {
+            app,
+            options,
+            root: Some(root),
+            ui: None,
+            graphics: None,
+            control: Window::default(),
+            mods: Mods::NONE,
+            pointer: Point::default(),
+            clicks: ClickCounter::default(),
+            cursor: Cursor::Default,
+            ime: None,
+            redraw_pending: false,
+            exposed: false,
+            hide_closes: false,
+            maximized: false,
+            started: Instant::now(),
+            trace: std::env::var_os("SX_UI_TRACE").is_some(),
+            error: None,
+        }
+    }
+
+    fn open_window(&mut self, event_loop: &ActiveEventLoop) -> Result<Rc<WinitWindow>, RunError> {
         let options = &self.options;
         let mut attributes = WinitWindow::default_attributes()
             .with_title(options.title.clone())
+            .with_maximized(self.maximized)
             .with_inner_size(LogicalSize::new(options.size.0, options.size.1));
         if let Some((width, height)) = options.min_size {
             attributes = attributes.with_min_inner_size(LogicalSize::new(width, height));
@@ -313,17 +326,80 @@ impl<M: 'static, A: App<M>> Host<M, A> {
         let context = Context::new(Rc::clone(&window)).map_err(|e| RunError::Surface(e.to_string()))?;
         let surface =
             Surface::new(&context, Rc::clone(&window)).map_err(|e| RunError::Surface(e.to_string()))?;
+        self.graphics = Some(Graphics { window: Rc::clone(&window), surface });
+        Ok(window)
+    }
 
-        let theme = options.theme.clone().with_scale(window.scale_factor() as f32);
+    fn create_window(&mut self, event_loop: &ActiveEventLoop) -> Result<(), RunError> {
+        self.hide_closes |= is_wayland(event_loop);
+        let window = self.open_window(event_loop)?;
+        let theme = self.options.theme.clone().with_scale(window.scale_factor() as f32);
         let root = self.root.take().ok_or_else(|| RunError::Window("window created twice".into()))?;
         let mut ui = Ui::new(root, theme, Rc::new(FontSet::system()), system_clipboard());
         let size = window.inner_size();
         ui.resize(Size::new(size.width as i32, size.height as i32));
         ui.set_now(Instant::now());
+        self.begin(ui, window.has_focus());
+        Ok(())
+    }
+
+    /// Hides the window by closing it; the widgets stay.
+    fn close_window(&mut self) {
+        let Some(graphics) = self.graphics.take() else { return };
+        let size = graphics.window.inner_size().to_logical(graphics.window.scale_factor());
+        self.options.size = (size.width, size.height);
+        self.maximized = graphics.window.is_maximized();
+        // What the closed window can no longer report.
+        self.mods = Mods::NONE;
+        self.handle(&Event::PointerLeave);
+        self.focus_changed(false);
+    }
+
+    fn reopen_window(&mut self, event_loop: &ActiveEventLoop) -> Result<(), RunError> {
+        let window = self.open_window(event_loop)?;
+        if let Some(ui) = &mut self.ui {
+            ui.set_theme(ui.theme().clone().with_scale(window.scale_factor() as f32));
+            let size = window.inner_size();
+            ui.resize(Size::new(size.width as i32, size.height as i32));
+        }
+        // Nothing was asked of the new window yet.
+        self.cursor = Cursor::Default;
+        self.ime = None;
+        self.redraw_pending = false;
+        self.focus_changed(window.has_focus());
+        Ok(())
+    }
+
+    fn set_shown(&mut self, show: bool, event_loop: &ActiveEventLoop) -> Result<(), RunError> {
+        match &self.graphics {
+            None if show => return self.reopen_window(event_loop),
+            Some(_) if !show && self.hide_closes => self.close_window(),
+            Some(graphics) => {
+                graphics.window.set_visible(show);
+                if show {
+                    graphics.window.set_minimized(false);
+                    graphics.window.focus_window();
+                }
+            }
+            None => {}
+        }
+        Ok(())
+    }
+
+    /// The window is there: start the application. X11 reports the focus of
+    /// a new window either way, Wayland only once the window gets it, so
+    /// what it is now is passed on here.
+    fn begin(&mut self, mut ui: Ui<M>, focused: bool) {
         self.app.start(&mut ui, &mut self.control);
         self.ui = Some(ui);
-        self.graphics = Some(Graphics { window, surface });
-        Ok(())
+        self.focus_changed(focused);
+    }
+
+    fn focus_changed(&mut self, focused: bool) {
+        self.handle(&Event::Focus(focused));
+        if let Some(ui) = &mut self.ui {
+            self.app.window_focused(focused, ui, &mut self.control);
+        }
     }
 
     fn redraw(&mut self) -> Result<(), RunError> {
@@ -394,7 +470,7 @@ impl<M: 'static, A: App<M>> Host<M, A> {
     /// After anything happened: pass messages on, then bring the window
     /// in line with what the widgets want (cursor, input method, redraw).
     fn settle(&mut self, event_loop: &ActiveEventLoop) {
-        let (Some(ui), Some(graphics)) = (&mut self.ui, &self.graphics) else {
+        let Some(ui) = &mut self.ui else {
             return;
         };
         // Handling a message may emit more.
@@ -408,22 +484,29 @@ impl<M: 'static, A: App<M>> Host<M, A> {
             }
         }
         if let Some(title) = self.control.title.take() {
-            graphics.window.set_title(&title);
+            if let Some(graphics) = &self.graphics {
+                graphics.window.set_title(&title);
+            }
+            self.options.title = title;
         }
         if std::mem::take(&mut self.control.attention) && !ui.state().window_focused {
-            graphics.window.request_user_attention(Some(UserAttentionType::Informational));
+            if let Some(graphics) = &self.graphics {
+                graphics.window.request_user_attention(Some(UserAttentionType::Informational));
+            }
         }
         if self.control.exit {
             event_loop.exit();
             return;
         }
         if let Some(show) = self.control.show.take() {
-            graphics.window.set_visible(show);
-            if show {
-                graphics.window.set_minimized(false);
-                graphics.window.focus_window();
+            if let Err(error) = self.set_shown(show, event_loop) {
+                self.fail(error, event_loop);
+                return;
             }
         }
+        let (Some(ui), Some(graphics)) = (&mut self.ui, &self.graphics) else {
+            return; // Hidden: nothing to bring in line.
+        };
         if ui.cursor() != self.cursor {
             self.cursor = ui.cursor();
             graphics.window.set_cursor(match self.cursor {
@@ -615,7 +698,12 @@ impl<M: 'static, A: App<M>> ApplicationHandler<UserEvent<M>> for Host<M, A> {
         self.settle(event_loop);
     }
 
-    fn window_event(&mut self, event_loop: &ActiveEventLoop, _id: WindowId, event: WindowEvent) {
+    fn window_event(&mut self, event_loop: &ActiveEventLoop, id: WindowId, event: WindowEvent) {
+        // What is still said about a window that was hidden by closing it
+        // (that it is destroyed, for one) is not about the program.
+        if self.graphics.as_ref().is_none_or(|graphics| graphics.window.id() != id) {
+            return;
+        }
         let scale = self.ui.as_ref().map_or(1.0, |ui| ui.theme().scale);
         match event {
             WindowEvent::CloseRequested => {
@@ -660,10 +748,7 @@ impl<M: 'static, A: App<M>> ApplicationHandler<UserEvent<M>> for Host<M, A> {
                 }
             }
             WindowEvent::Focused(focused) => {
-                self.handle(&Event::Focus(focused));
-                if let Some(ui) = &mut self.ui {
-                    self.app.window_focused(focused, ui, &mut self.control);
-                }
+                self.focus_changed(focused);
             }
             WindowEvent::ModifiersChanged(modifiers) => self.mods = mods_from(modifiers.state()),
             // Keys already held when the window gets the focus are
@@ -755,6 +840,16 @@ fn with_app_id(attributes: winit::window::WindowAttributes, id: &str) -> winit::
     WindowAttributesExtWayland::with_name(attributes, id, id)
 }
 
+#[cfg(all(unix, not(target_os = "macos")))]
+fn is_wayland(event_loop: &ActiveEventLoop) -> bool {
+    winit::platform::wayland::ActiveEventLoopExtWayland::is_wayland(event_loop)
+}
+
+#[cfg(not(all(unix, not(target_os = "macos"))))]
+fn is_wayland(_event_loop: &ActiveEventLoop) -> bool {
+    false
+}
+
 #[cfg(not(all(unix, not(target_os = "macos"))))]
 fn with_app_id(attributes: winit::window::WindowAttributes, _id: &str) -> winit::window::WindowAttributes {
     attributes
@@ -819,5 +914,79 @@ mod tests {
         window.show();
         assert!(window.is_visible());
         assert_eq!(window.show, Some(true));
+    }
+
+    /// Remembers what it was told about the focus.
+    #[derive(Default)]
+    struct Told(Vec<bool>);
+
+    impl App<()> for Told {
+        fn update(&mut self, _message: (), _ui: &mut Ui<()>, _window: &mut Window) {}
+        fn window_focused(&mut self, focused: bool, _ui: &mut Ui<()>, _window: &mut Window) {
+            self.0.push(focused);
+        }
+    }
+
+    /// review: Wayland reports no focus until a window gets it, so one that
+    /// started behind another was taken to be looked at, and notified nothing.
+    #[test]
+    fn a_window_that_opens_without_the_focus_is_not_taken_to_have_it() {
+        for focused in [false, true] {
+            let mut host = Host::new(Told::default(), WindowOptions::default(), Box::new(crate::gap::<()>(1.0, 1.0)));
+            let root = host.root.take().unwrap();
+            let fonts = Rc::new(sx_draw::FixedFonts);
+            host.begin(Ui::new(root, Theme::light(), fonts, Box::<crate::clipboard::MemoryClipboard>::default()), focused);
+            assert_eq!(host.app.0, [focused]);
+            assert_eq!(host.ui.unwrap().state().window_focused, focused);
+        }
+    }
+
+    /// review: on Wayland, closing to the tray left the window open. Hidden by
+    /// closing, the program keeps running and the window comes back. Opens a
+    /// real window: `xvfb-run cargo test -p sx-ui a_window_hidden -- --ignored`.
+    #[test]
+    #[ignore = "needs an X display (a private one: a window appears)"]
+    fn a_window_hidden_by_closing_it_comes_back() {
+        use winit::platform::x11::EventLoopBuilderExtX11;
+
+        #[derive(Default)]
+        struct Steps {
+            seen: Vec<(u8, u32)>,
+            focus: Vec<bool>,
+        }
+        impl App<u8> for Steps {
+            fn update(&mut self, step: u8, _ui: &mut Ui<u8>, window: &mut Window) {
+                self.seen.push((step, window.frame_stats().full_frames));
+                match step {
+                    1 => window.hide(),
+                    3 => window.show(),
+                    4 => window.exit(),
+                    _ => window.set_title("Changed while hidden"),
+                }
+            }
+            fn window_focused(&mut self, focused: bool, _ui: &mut Ui<u8>, _window: &mut Window) {
+                self.focus.push(focused);
+            }
+        }
+        let event_loop = EventLoop::<UserEvent<u8>>::with_user_event().with_x11().with_any_thread(true).build().unwrap();
+        let waker = Waker(event_loop.create_proxy());
+        let steps = std::thread::spawn(move || {
+            for step in 1..=4 {
+                std::thread::sleep(Duration::from_millis(400));
+                waker.send(step);
+            }
+        });
+        let options = WindowOptions { size: (420, 320), ..WindowOptions::default() };
+        let mut host = Host::new(Steps::default(), options, Box::new(crate::gap::<u8>(1.0, 1.0)));
+        host.hide_closes = true;
+        event_loop.run_app(&mut host).unwrap();
+        steps.join().unwrap();
+        assert!(host.error.is_none(), "{:?}", host.error);
+        let [(1, first), (2, _), (3, hidden), (4, last)] = host.app.seen[..] else { panic!("{:?}", host.app.seen) };
+        assert!(first > 0, "drawn at first");
+        assert_eq!(hidden, first, "nothing is drawn while hidden");
+        assert!(last > hidden, "drawn again in the new window");
+        assert!(host.app.focus.contains(&false), "hidden is not looked at");
+        assert_eq!((host.options.title.as_str(), host.options.size), ("Changed while hidden", (420, 320)));
     }
 }

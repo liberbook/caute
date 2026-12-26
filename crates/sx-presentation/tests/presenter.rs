@@ -2068,6 +2068,19 @@ fn a_link_whose_text_names_another_place_is_asked_about_first() {
     assert_eq!(rig.backend.opened().len(), 2);
 }
 
+/// review: a long link text pushed the real address out of the question.
+#[test]
+fn a_question_about_a_link_names_the_address_before_anything_the_sender_wrote() {
+    let mut rig = rig();
+    let shown = format!("https://bank.example\n\nleads to:\nhttps://bank.example{}", "\nmore words".repeat(1000));
+    rig.act(Intent::OpenLink { target: "https://evil.example/x".into(), shown: Some(shown) });
+    let text = rig.question().text;
+    let address = text.find("https://evil.example/x").expect("the address");
+    assert!(address < text.find("bank.example").expect("the link's text"), "{text}");
+    assert!(text.chars().count() < 200, "short enough for any window: {text}");
+    assert_eq!(text.lines().count(), 3, "the sender's text adds no lines: {text}");
+}
+
 #[test]
 fn the_notification_preview_is_chosen_on_the_privacy_page() {
     use sx_application::notifications::NotificationPreview;

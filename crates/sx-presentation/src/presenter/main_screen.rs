@@ -9,6 +9,16 @@ use crate::modal::{Confirm, Menu, MenuItem, Modal, Sheet, SheetKind};
 use sx_domain::Role;
 use crate::text::{TextEdit, TextInput};
 
+/// The start of a text from someone else, on one line, to quote in a question.
+fn excerpt(text: &str) -> String {
+    const MAX: usize = 80;
+    let text = sx_domain::sanitize::display_name(text);
+    match text.char_indices().nth(MAX) {
+        Some((end, _)) => format!("{}…", &text[..end]),
+        None => text,
+    }
+}
+
 impl Presenter {
     pub(crate) fn handle_main(&mut self, intent: Intent) {
         match intent {
@@ -393,7 +403,8 @@ impl Presenter {
                     Ok(LinkOutcome::ConnectInApp(link)) => self.prepare(link),
                     Ok(LinkOutcome::ConfirmFirst { target, shown }) => self.push(Modal::Confirm(Confirm::new(
                         "Open link?",
-                        format!("The link shows \"{shown}\" but leads to:\n{target}"),
+                        // The address first: the text is the sender's, of any length.
+                        format!("This link leads to:\n{target}\nIts text says \"{}\".", excerpt(&shown)),
                         "Open",
                         // Agreed: the visible text is no longer in question.
                         Intent::OpenLink { target, shown: None },
