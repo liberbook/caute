@@ -12,7 +12,7 @@ use sx_domain::{
     MessageId, NotificationMode, PendingConnection, Profile, ProfileId, Reaction, Role, Tag, TagId, Timestamp,
 };
 
-use crate::events::DomainEvent;
+use crate::events::Occurrence;
 use crate::Result;
 
 // ---------------------------------------------------------------- session
@@ -44,8 +44,9 @@ pub trait Session: Send + Sync {
 
 /// Events from the core, one at a time.
 pub trait EventStream: Send + Sync {
-    /// Waits up to `timeout` for the next event.
-    fn next(&self, timeout: Duration) -> Result<Option<DomainEvent>>;
+    /// Waits up to `timeout` for the next event. Those of a profile that is
+    /// not the active one (any more) are left out.
+    fn next(&self, timeout: Duration) -> Result<Option<Occurrence>>;
 }
 
 // ---------------------------------------------------------------- profiles

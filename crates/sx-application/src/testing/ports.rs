@@ -10,8 +10,8 @@ use sx_domain::{
     TransferState,
 };
 
-use super::{markdown, seed, FakeBackend, FakeProfile, Queued};
-use crate::events::DomainEvent;
+use super::{markdown, occurrence, seed, FakeBackend, FakeProfile, Queued};
+use crate::events::{DomainEvent, Occurrence};
 use crate::ports::{
     Address, AttachmentKind, CallHandler, ChatRepository, Clipboard, Connections, ContactDetails, Contacts,
     EventStream, FileTransfers, GroupDetails, Groups, InstanceGuard, LinkPlan, LocalFiles, Markdown, MessageDetails,
@@ -84,7 +84,7 @@ impl Session for FakeBackend {
 }
 
 impl EventStream for FakeBackend {
-    fn next(&self, timeout: Duration) -> Result<Option<DomainEvent>> {
+    fn next(&self, timeout: Duration) -> Result<Option<Occurrence>> {
         let deadline = Instant::now() + timeout;
         loop {
             if let Some(event) = self.inner.ready.lock().unwrap_or_else(|p| p.into_inner()).pop_front() {
@@ -99,9 +99,9 @@ impl EventStream for FakeBackend {
             let first = (0..queue.waiting.len()).min_by_key(|i| (queue.waiting[*i].0, queue.waiting[*i].1));
             match first {
                 Some(index) if queue.waiting[index].0 <= now => {
-                    let queued = queue.waiting.remove(index).2;
+                    let (_, _, profile, queued) = queue.waiting.remove(index);
                     drop(queue);
-                    let events = self.world().resolve(queued);
+                    let events = self.world().resolve(queued).into_iter().map(|event| occurrence(profile, event));
                     self.inner.ready.lock().unwrap_or_else(|p| p.into_inner()).extend(events);
                 }
                 _ if now >= deadline => return Ok(None),

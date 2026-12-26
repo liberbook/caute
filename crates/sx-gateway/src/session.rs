@@ -3,9 +3,10 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
-use sx_application::events::DomainEvent;
+use sx_application::events::{DomainEvent, Occurrence};
 use sx_application::ports::{EventStream, OpenOutcome, Session};
 use sx_application::{AppError, Result};
+use sx_domain::ProfileId;
 use sx_ffi::Core;
 use sx_wire::commands;
 use sx_wire::model::{MigrationError, MigrationResult};
@@ -13,7 +14,7 @@ use sx_wire::responses::Response;
 use sx_wire::Reply;
 
 use crate::errors;
-use crate::gateway::{CoreGateway, Row};
+use crate::gateway::{CoreGateway, Queued, Row};
 use crate::map;
 use crate::picture;
 
@@ -173,8 +174,9 @@ impl EventStream for CoreGateway {
     /// Sleeps until an event is queued (by the receiving thread or by a
     /// command), the database opens or closes, or the time is up. Nothing
     /// polls: an idle program does not wake up here.
-    fn next(&self, timeout: Duration) -> Result<Option<DomainEvent>> {
-        Ok(self.wait_pending(timeout))
+    fn next(&self, timeout: Duration) -> Result<Option<Occurrence>> {
+        let occurrence = |queued: Queued| Occurrence { profile: queued.owner.map(ProfileId), event: queued.event };
+        Ok(self.wait_pending(timeout).map(occurrence))
     }
 }
 

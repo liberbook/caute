@@ -3,9 +3,18 @@
 //! [`crate::state::AppState::apply`] is the only code that changes the state,
 //! and it changes it only from these.
 
-use sx_domain::{Chat, ChatRef, ContactId, FileId, Message, MessageId, Profile, Tag, TransferState};
+use sx_domain::{Chat, ChatRef, ContactId, FileId, Message, MessageId, Profile, ProfileId, Tag, TransferState};
 
 use crate::state::Phase;
+
+/// An event of the core, with the profile it is about; `None` when it
+/// concerns the whole program (the network, a call, a notification for a
+/// profile that is not active).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Occurrence {
+    pub profile: Option<ProfileId>,
+    pub event: DomainEvent,
+}
 
 /// Something that changed. The state is updated from these and from nothing else.
 ///

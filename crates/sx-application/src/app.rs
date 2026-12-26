@@ -5,7 +5,7 @@ use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
-use crate::events::DomainEvent;
+use crate::events::{DomainEvent, Occurrence};
 use crate::ports::{
     CallHandler, ChatOpening, ChatPreferences, ChatRepository, Clipboard, Connections, Console, Contacts, CoreControl, DataReset, Database, Folders,
     EventStream, FileTransfers, GroupLinks, GroupMembers, Groups, InstanceGuard, LocalFiles, Markdown,
@@ -209,12 +209,8 @@ impl App {
             .name("sx-events".to_owned())
             .spawn(move || {
                 while !app.stopping.load(Ordering::Relaxed) {
-                    // The profile the event is taken for: an event that
-                    // arrives after the user switched profiles is not the
-                    // new profile's (see `handle`).
-                    let taken_for = app.active_profile_id();
                     match app.ports.events.next(PUMP_WAIT) {
-                        Ok(Some(event)) => app.handle(taken_for, &event),
+                        Ok(Some(occurrence)) => app.handle(&occurrence),
                         Ok(None) => {}
                         Err(error) => {
                             app.store.dispatch(&DomainEvent::Notice(error.to_string()));
@@ -247,18 +243,13 @@ impl App {
         self.store.read(|state| state.active_profile().map(|profile| profile.id))
     }
 
-    /// Applies one event of the core. `taken_for` is the profile that was
-    /// active when the event was asked for. The event stream drops events of
+    /// Applies one event of the core. The event stream drops events of
     /// other profiles, but a switch can complete between handing an event out
     /// and applying it; such an event is dropped here, under the same lock
     /// the switch runs in, unless it belongs to the whole program.
-    fn handle(&self, taken_for: Option<ProfileId>, event: &DomainEvent) {
+    fn handle(&self, Occurrence { profile, event }: &Occurrence) {
         let _turn = self.turn.lock().unwrap_or_else(|p| p.into_inner());
-        let program_wide = matches!(
-            event,
-            DomainEvent::Network { .. } | DomainEvent::Problem(_) | DomainEvent::IncomingCall { .. } | DomainEvent::ProfileMessages { .. }
-        );
-        if !program_wide && self.active_profile_id() != taken_for {
+        if profile.is_some() && self.active_profile_id() != *profile {
             return;
         }
         match event {

@@ -26,7 +26,7 @@ use sx_domain::{
     TransferDirection, TransferState,
 };
 
-use crate::events::DomainEvent;
+use crate::events::{DomainEvent, Occurrence};
 use crate::ports::{Address, ContactDetails, GroupDetails};
 use crate::{AppError, Ports, Result};
 
@@ -91,6 +91,16 @@ enum Clock {
     System,
 }
 
+/// The event as the real gateway hands it out: with the profile it is about,
+/// unless it concerns the whole program.
+fn occurrence(profile: Option<ProfileId>, event: DomainEvent) -> Occurrence {
+    let program_wide = matches!(
+        event,
+        DomainEvent::Network { .. } | DomainEvent::Problem(_) | DomainEvent::IncomingCall { .. } | DomainEvent::ProfileMessages { .. }
+    );
+    Occurrence { profile: profile.filter(|_| !program_wide), event }
+}
+
 /// Something that will turn into events when its time comes. Resolved against
 /// the data as it is then, so a late step never brings back an old message.
 enum Queued {
@@ -102,7 +112,8 @@ enum Queued {
 
 #[derive(Default)]
 struct Queue {
-    waiting: Vec<(Instant, u64, Queued)>,
+    /// When, in which order, for which profile, what.
+    waiting: Vec<(Instant, u64, Option<ProfileId>, Queued)>,
     seq: u64,
 }
 
@@ -417,7 +428,7 @@ struct Inner {
     world: Mutex<World>,
     queue: Mutex<Queue>,
     /// Events already worked out, waiting to be handed over.
-    ready: Mutex<VecDeque<DomainEvent>>,
+    ready: Mutex<VecDeque<Occurrence>>,
     wake: Condvar,
 }
 
@@ -579,9 +590,10 @@ impl FakeBackend {
     }
 
     fn enqueue(&self, delay: Duration, queued: Queued) {
+        let active = self.world().active().map(|profile| profile.id);
         let mut queue = self.inner.queue.lock().unwrap_or_else(|p| p.into_inner());
         queue.seq += 1;
-        let entry = (Instant::now() + delay, queue.seq, queued);
+        let entry = (Instant::now() + delay, queue.seq, active, queued);
         queue.waiting.push(entry);
         drop(queue);
         self.inner.wake.notify_all();
@@ -610,12 +622,12 @@ impl FakeBackend {
     /// themselves instead of running the event pump.
     pub fn drain(&self) -> Vec<DomainEvent> {
         let mut events: Vec<DomainEvent> =
-            self.inner.ready.lock().unwrap_or_else(|p| p.into_inner()).drain(..).collect();
+            self.inner.ready.lock().unwrap_or_else(|p| p.into_inner()).drain(..).map(|o| o.event).collect();
         loop {
             let next = {
                 let mut queue = self.inner.queue.lock().unwrap_or_else(|p| p.into_inner());
                 let first = (0..queue.waiting.len()).min_by_key(|i| (queue.waiting[*i].0, queue.waiting[*i].1));
-                first.map(|index| queue.waiting.remove(index).2)
+                first.map(|index| queue.waiting.remove(index).3)
             };
             match next {
                 Some(queued) => events.extend(self.world().resolve(queued)),

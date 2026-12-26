@@ -17,7 +17,7 @@ use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
-use sx_application::events::DomainEvent;
+use sx_application::events::{DomainEvent, Occurrence};
 use sx_application::ports::{
     Attachment, AttachmentKind, ChatLifetime, ConditionsAcceptance, ConsoleKind, GroupDetails, LinkPlan, OpenOutcome,
     Outgoing, OwnProfile, Page, PrivacyChange, PrivateRouting, ServerKind, UserServer,
@@ -71,7 +71,7 @@ impl Peer {
         self.pump = Some(std::thread::spawn(move || {
             while !stopping.load(Ordering::Relaxed) {
                 match ports.events.next(Duration::from_millis(250)) {
-                    Ok(Some(event)) => {
+                    Ok(Some(Occurrence { event, .. })) => {
                         println!("      <{name}> {}", brief(&event));
                         events.lock().unwrap().push(event);
                     }
