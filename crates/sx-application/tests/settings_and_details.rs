@@ -549,3 +549,28 @@ fn a_front_end_that_does_not_ask_gets_an_unencrypted_database_as_before() {
     assert!(!App::new(FakeBackend::seeded().ports()).unlock().is_new_database());
     assert!(!App::new(FakeBackend::new().with_passphrase("x").ports()).unlock().is_new_database());
 }
+
+// review F3
+#[test]
+fn no_archive_is_made_while_nobody_knows_the_passphrase() {
+    let backend = FakeBackend::seeded().with_random_passphrase("Rm9vYmFyQmF6");
+    let app = App::new(backend.ports());
+    app.unlock().execute(None, false).unwrap();
+    let archive = Path::new("/tmp/archive.zip");
+    let Err(AppError::NotAllowed(why)) = app.export_archive().execute(archive) else { panic!("exported") };
+    assert!(why.contains("passphrase"), "{why}");
+    assert!(backend.archives().0.is_empty());
+    assert!(backend.is_started(), "the chat was not even stopped");
+    // Once the database has a passphrase the user typed, it can be exported,
+    // though the classic app's settings still speak of the random one.
+    app.change_passphrase().execute("Rm9vYmFyQmF6", "my-own").unwrap();
+    app.export_archive().execute(archive).unwrap();
+    assert_eq!(backend.archives().0.len(), 1);
+
+    // The same settings with a database that has another passphrase.
+    let backend = FakeBackend::seeded().with_random_passphrase("Rm9vYmFyQmF6").with_passphrase("my-own");
+    let app = App::new(backend.ports());
+    app.unlock().execute(None, false).unwrap();
+    app.unlock().execute(Some("my-own"), false).unwrap();
+    app.export_archive().execute(archive).unwrap();
+}

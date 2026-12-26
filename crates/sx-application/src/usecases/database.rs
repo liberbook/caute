@@ -6,6 +6,7 @@
 //! thing and the phase in the state tells it what is going on.
 
 use std::path::Path;
+use std::sync::atomic::Ordering;
 use std::sync::Arc;
 
 use sx_domain::passphrase_problem;
@@ -107,6 +108,7 @@ impl ChangePassphrase<'_> {
             // A refused change (wrong current passphrase) leaves the store
             // as it was, and the chat simply goes on.
             ports.database.change_passphrase(current, new)?;
+            app.passphrase_unknown.store(false, Ordering::Relaxed);
             // The core does not go on with a store it re-encrypted: the
             // database is opened anew with the new passphrase.
             ports.control.close()?;
@@ -132,7 +134,16 @@ pub struct ExportArchive<'a> {
 
 impl ExportArchive<'_> {
     /// Returns what could not be put into the archive, as texts to show.
+    /// Refused, as in the classic app, while the database has the random
+    /// passphrase nobody was told: the archive could never be opened.
     pub fn execute(&self, archive: &Path) -> Result<Vec<String>> {
+        if self.app.passphrase_unknown.load(Ordering::Relaxed) {
+            return Err(AppError::NotAllowed(
+                "Not exported: the database still has the random passphrase the classic app gave it, so nobody could open \
+                 the archive. Set your own passphrase in the classic app first."
+                    .into(),
+            ));
+        }
         if archive.is_dir() {
             return Err(AppError::NotAllowed("Choose a file name for the archive, not a folder.".into()));
         }

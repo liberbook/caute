@@ -153,6 +153,12 @@ impl PassphraseSource for ClassicSettings {
             StoredPassphrase::AskUser | StoredPassphrase::Missing => None,
         }
     }
+
+    /// `InitialRandomDBPassphrase`: set when the classic app made the
+    /// passphrase itself, cleared when the user set one there.
+    fn is_initial_random(&self) -> bool {
+        self.flag("InitialRandomDBPassphrase", false)
+    }
 }
 
 #[cfg(test)]
@@ -190,6 +196,9 @@ mod tests {
         let text = format!("EncryptedDBPassphrase={stored}\nInitializationVectorDBPassphrase={stored}\nInitialRandomDBPassphrase=true\n");
         let settings = ClassicSettings::parse(&text);
         assert_eq!(settings.stored(), Some(passphrase));
+        // review F3: whether the user knows it.
+        assert!(settings.is_initial_random());
+        assert!(!ClassicSettings::parse(STORED).is_initial_random());
     }
 
     #[test]
