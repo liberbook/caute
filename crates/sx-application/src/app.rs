@@ -287,7 +287,7 @@ impl App {
 
     fn notify(&self, profile: Option<&str>, row: &sx_domain::Chat, messages: &[sx_domain::Message]) {
         let preview = settings::notification_preview(&*self.ports.preferences);
-        for message in messages.iter().filter(|m| m.is_unread() && row.notifies(m.mentions_me)) {
+        for message in messages.iter().filter(|m| m.may_notify() && row.notifies(m.mentions_me)) {
             let shown = Notification::compose(preview, profile, &row.title, &message.text);
             self.ports.notifier.notify(&shown.title, &shown.text);
         }

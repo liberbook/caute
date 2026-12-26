@@ -125,6 +125,34 @@ fn other_profiles_notify_by_the_preview_setting_and_hidden_ones_never() {
     assert_eq!(before.chats.len(), after.chats.len(), "nothing of another profile is shown");
 }
 
+// review app-8 (app.rs:299)
+#[test]
+fn a_blocked_members_message_raises_no_notification() {
+    let backend = FakeBackend::seeded();
+    let app = App::new(backend.ports());
+    app.unlock().execute(None, false).unwrap();
+    app.set_attended(false);
+    let row = app.store().read(|state| state.chat(ids::RUST).cloned()).unwrap();
+    let template = backend.messages(ids::RUST).into_iter().find(|m| m.is_message() && m.sender != sx_domain::Sender::Me).unwrap();
+    let message = |id, text: &str, deletion| sx_domain::Message {
+        id: sx_domain::MessageId(id),
+        text: sx_domain::FormattedText::plain(text),
+        delivery: sx_domain::Delivery::Unread,
+        deletion,
+        ..template.clone()
+    };
+    let blocked = message(9001, "an insult", Some(sx_domain::Deletion::Blocked));
+    // Of the active profile, and of another one.
+    backend.push(DomainEvent::MessagesAdded { chat: ids::RUST, messages: vec![blocked.clone()] });
+    backend.push(DomainEvent::ProfileMessages { profile: profile(ids::WORK, "work", false), chat: row, messages: vec![blocked] });
+    backend.push(DomainEvent::MessagesAdded { chat: ids::RUST, messages: vec![message(9002, "hello all", None)] });
+    // Events come in order: with this one the earlier ones are done.
+    let texts = || backend.notifications().into_iter().map(|(_, text)| text).collect::<Vec<_>>();
+    wait(|| texts().iter().any(|text| text.contains("hello all")));
+    app.shutdown();
+    assert_eq!(texts().len(), 1, "{:?}", texts());
+}
+
 #[test]
 fn a_chat_stopped_in_the_classic_app_is_opened_but_not_started() {
     use sx_application::ports::settings_keys;
