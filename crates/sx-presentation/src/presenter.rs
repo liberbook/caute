@@ -82,6 +82,8 @@ pub(crate) enum Reply {
     MessageInfo { message: MessageId, details: MessageDetails },
     Found { chat: ChatRef, messages: Vec<Message> },
     Version(String),
+    /// The worker is done with opening a chat ([`Presenter::show_chat`]).
+    Opened { choice: u64 },
     /// Show this chat (it was created, or it already existed for a link).
     Show(ChatRef),
     CloseLayers,
@@ -367,6 +369,10 @@ pub struct Presenter {
     /// A chat being opened and how many unread messages it had, to put the
     /// "unread" line in once its messages are loaded.
     pub(crate) opening: Option<(ChatRef, u32)>,
+    /// The chat the user chose last, until the worker has opened it, and
+    /// which choice that was: see [`Presenter::show_chat`].
+    pub(crate) chosen: Option<(u64, ChatRef)>,
+    pub(crate) choices: u64,
 }
 
 impl std::fmt::Debug for Presenter {
@@ -429,6 +435,8 @@ impl Presenter {
             corrections: None,
             pending_keys: Pending::None,
             opening: None,
+            chosen: None,
+            choices: 0,
         }
     }
 
@@ -654,8 +662,7 @@ impl Presenter {
             if notice.is_some() {
                 self.notice = notice;
             }
-            self.state = self.app.store().snapshot();
-            self.after_state_change();
+            self.take_state();
         }
         let replies = std::mem::take(&mut *self.inbox.replies.lock().unwrap_or_else(|p| p.into_inner()));
         for reply in replies {
@@ -676,7 +683,14 @@ impl Presenter {
         dirty
     }
 
-    fn after_state_change(&mut self) {
+    /// The application's state as it is now, with the chat the user chose.
+    pub(crate) fn take_state(&mut self) {
+        self.state = self.app.store().snapshot();
+        self.show_chosen();
+        self.after_state_change();
+    }
+
+    pub(crate) fn after_state_change(&mut self) {
         let open = self.state.open.as_ref().map(|open| open.chat);
         if open != self.conversation.chat() {
             if let Some(old) = self.conversation.chat() {
@@ -1129,6 +1143,7 @@ impl Presenter {
                 self.close_layers();
                 self.handle_main(Intent::OpenChat(chat));
             }
+            Reply::Opened { choice } => self.chat_opened(choice),
             Reply::CloseLayers => self.close_layers(),
             Reply::NewDatabase => {
                 self.close_layers();

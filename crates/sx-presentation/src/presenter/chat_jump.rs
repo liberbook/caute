@@ -25,7 +25,7 @@ impl Presenter {
             return self.open(chat);
         }
         if self.open_ref() != Some(chat) {
-            self.app.run(move |app| app.open_chat().execute(chat));
+            self.show_chat(chat);
         }
         // No text to write to a request: its messages take the keys.
         self.focus = Focus::Conversation;

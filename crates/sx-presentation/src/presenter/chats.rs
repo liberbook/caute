@@ -3,7 +3,7 @@
 use sx_application::usecases::chats::{ChatChange, Removal};
 use sx_domain::{ChatKind, ChatRef, GroupId, NotificationMode, Role, TagId};
 
-use super::Presenter;
+use super::{Presenter, Reply};
 use crate::chat_list::title;
 use crate::intent::{Focus, Intent};
 use crate::modal::{Confirm, Field, Form, FormPurpose, Menu, MenuItem, Modal, Sheet, SheetKind};
@@ -29,7 +29,7 @@ impl Presenter {
             ChatKind::Request => {
                 // The request's own message, when it came with one, is shown behind the question.
                 if self.open_ref() != Some(chat) {
-                    self.app.run(move |app| app.open_chat().execute(chat));
+                    self.show_chat(chat);
                 }
                 let name = title(&row);
                 self.push(Modal::Menu(Menu::new(format!("{name} wants to connect"), request_items(chat))));
@@ -40,9 +40,8 @@ impl Presenter {
                 if self.open_ref() != Some(chat) {
                     self.drop_forward();
                     self.opening = Some((chat, row.stats.unread));
-                    self.app.run(move |app| app.open_chat().execute(chat));
+                    self.show_chat(chat);
                 }
-                // The store opens the chat in a moment; the focus can move now.
                 self.focus = if row.can_send() { Focus::Composer } else { Focus::Conversation };
                 if row.prepared {
                     self.focus = Focus::Conversation;
@@ -52,6 +51,42 @@ impl Presenter {
                     self.show_join_group(group);
                 }
             }
+        }
+    }
+
+    /// Makes `chat` the open one. The worker opens it when its turn comes,
+    /// after what was asked for in the chat before; for the user it is open
+    /// from now on, still empty, so whatever is typed next is for this chat.
+    pub(crate) fn show_chat(&mut self, chat: ChatRef) {
+        self.choices += 1;
+        let choice = self.choices;
+        self.ask(move |app, inbox| {
+            let opened = app.open_chat().execute(chat);
+            inbox.post(Reply::Opened { choice });
+            opened
+        });
+        self.chosen = Some((choice, chat));
+        self.show_chosen();
+        self.after_state_change();
+    }
+
+    /// Until the worker has opened the chosen chat, the state still names
+    /// another one as open.
+    pub(crate) fn show_chosen(&mut self) {
+        if let Some((_, chat)) = self.chosen.filter(|(_, chat)| self.open_ref() != Some(*chat)) {
+            self.state.open_chat(chat);
+        }
+    }
+
+    /// The worker opened the chat of this choice, or could not.
+    pub(crate) fn chat_opened(&mut self, choice: u64) {
+        let Some((_, chat)) = self.chosen.take_if(|(latest, _)| *latest == choice) else {
+            return;
+        };
+        self.take_state();
+        if self.open_ref() != Some(chat) {
+            // Another chat is still open: the text field is not the one the user went to.
+            self.focus = Focus::ChatList;
         }
     }
 
