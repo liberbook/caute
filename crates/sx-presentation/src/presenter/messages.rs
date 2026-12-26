@@ -7,7 +7,7 @@ use sx_domain::{ChatRef, DeleteMode, Message, MessageId, Reaction, TransferDirec
 
 use super::{Presenter, Reply};
 use crate::chat_list::{summary, title};
-use crate::composer::{expand_path, ComposerMode, TIMERS};
+use crate::composer::{expand_path, ComposerMode, Draft, TIMERS};
 use crate::conversation::{links, message_actions, selection_actions, to_markdown, SearchHit};
 use crate::files::{BrowsePurpose, Chosen, FileBrowser, PREF_ATTACH_DIR, PREF_SAVE_DIR, PREF_SHOW_HIDDEN};
 use crate::format::{duration_label, local};
@@ -566,7 +566,10 @@ impl Presenter {
                 // message is.
                 let detached = self.conversation.detached;
                 self.ask(move |app, inbox| {
-                    app.send_message().execute(chat, outgoing).inspect_err(|_| inbox.post(Reply::NotSent { chat, content }))?;
+                    if let Err(error) = app.send_message().execute(chat, outgoing) {
+                        inbox.not_sent(chat, content, &error);
+                        return Ok(());
+                    }
                     if detached {
                         app.open_latest().execute(chat)?;
                     }
@@ -581,7 +584,10 @@ impl Presenter {
                     return;
                 }
                 self.ask(move |app, inbox| {
-                    app.edit_message().execute(chat, message, &text).inspect_err(|_| inbox.post(Reply::NotSent { chat, content }))
+                    if let Err(error) = app.edit_message().execute(chat, message, &text) {
+                        inbox.not_sent(chat, content, &error);
+                    }
+                    Ok(())
                 });
             }
             ComposerMode::Forward { from, ids, to, .. } => {
@@ -591,15 +597,41 @@ impl Presenter {
                 // so they are forwarded before the target chat is shown.
                 self.ask(move |app, inbox| {
                     if let Err(error) = app.forward().execute(from, &ids, to) {
-                        inbox.post(Reply::NotSent { chat, content });
-                        return Err(error);
+                        inbox.not_sent(chat, content, &error);
+                        return Ok(());
                     }
                     let sent = app.send_message().execute(to, comment);
                     inbox.post(Reply::Show(to));
                     // The messages are there: only the comment is left to send.
-                    sent.inspect_err(|_| inbox.post(Reply::NotSent { chat: to, content: content.into_message() }))
+                    if let Err(error) = sent {
+                        inbox.not_sent(to, content.into_message(), &error);
+                    }
+                    Ok(())
                 });
             }
         }
+        if self.composer.has_refused(chat) {
+            self.say(format!("Something was not sent here before. {}", self.how_it_comes_back(chat)));
+        }
+    }
+
+    /// Something could not be sent. It is in the field again if the user did
+    /// nothing since; otherwise the field is left alone, and it is said what
+    /// was not sent and how to get it back.
+    pub(crate) fn not_sent(&mut self, chat: ChatRef, content: Draft, reason: String, here: bool) {
+        // With its chat gone, there is nobody left to send it to.
+        if self.state.chat(chat).is_none() {
+            return self.say(reason);
+        }
+        let what = content.what();
+        if self.composer.put_back(here && self.open_ref() == Some(chat), chat, content) {
+            return self.say(reason);
+        }
+        self.say(format!("{what} was not sent: {}. {}", reason.trim_end_matches('.'), self.how_it_comes_back(chat)));
+    }
+
+    fn how_it_comes_back(&self, chat: ChatRef) -> String {
+        let name = self.state.chat(chat).map(title).unwrap_or_default();
+        format!("It comes back when you open {name} with an empty message field.")
     }
 }

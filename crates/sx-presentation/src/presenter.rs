@@ -85,8 +85,8 @@ pub(crate) enum Reply {
     Version(String),
     /// The worker is done with opening a chat ([`Presenter::show_chat`]).
     Opened { choice: u64 },
-    /// What was written in this chat could not be sent.
-    NotSent { chat: ChatRef, content: crate::composer::Draft },
+    /// What was written in this chat could not be sent, and why.
+    NotSent { chat: ChatRef, content: crate::composer::Draft, reason: String },
     /// Show this chat (it was created, or it already existed for a link).
     Show(ChatRef),
     CloseLayers,
@@ -148,6 +148,12 @@ impl Inbox {
 
     pub(crate) fn notice(&self, text: impl Into<String>) {
         self.post(Reply::Notice(text.into()));
+    }
+
+    /// Hands back what could not be sent. The reason goes with it: the one
+    /// notice says both.
+    pub(crate) fn not_sent(&self, chat: ChatRef, content: crate::composer::Draft, error: &sx_application::AppError) {
+        self.post(Reply::NotSent { chat, content, reason: error.to_string() });
     }
 }
 
@@ -1226,12 +1232,7 @@ impl Presenter {
                 self.handle_main(Intent::OpenChat(chat));
             }
             Reply::Opened { choice } => self.chat_opened(choice),
-            Reply::NotSent { chat, content } => {
-                // With its chat gone, there is nobody left to send it to.
-                if self.state.chat(chat).is_some() {
-                    self.composer.put_back(self.open_ref(), chat, content);
-                }
-            }
+            Reply::NotSent { chat, content, reason } => self.not_sent(chat, content, reason, here),
             Reply::CloseLayers => self.close_layers(),
             Reply::CloseLayersHere if here => self.close_layers(),
             Reply::CloseLayersHere => {}
@@ -1264,13 +1265,6 @@ impl Presenter {
             Reply::Found { chat, messages } => self.search_results(chat, &messages),
             Reply::Plan { link, plan } => self.show_plan(link, plan, here),
             other => self.sheet_reply(other),
-        }
-    }
-
-    /// Leaves a forward that was being prepared; used when the chat changes.
-    pub(crate) fn drop_forward(&mut self) {
-        if matches!(self.composer.mode(), ComposerMode::Forward { .. }) {
-            self.composer.cancel_mode();
         }
     }
 }

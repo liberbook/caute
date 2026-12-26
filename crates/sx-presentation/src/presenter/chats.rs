@@ -38,9 +38,10 @@ impl Presenter {
             _ => {
                 self.list.search = None;
                 if self.open_ref() != Some(chat) {
-                    self.drop_forward();
                     self.opening = Some((chat, row.stats.unread));
                     self.show_chat(chat);
+                } else {
+                    self.composer.bring_back(chat);
                 }
                 self.focus = if row.can_send() { Focus::Composer } else { Focus::Conversation };
                 if row.prepared {

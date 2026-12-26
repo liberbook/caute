@@ -595,6 +595,32 @@ fn busy(rig: &Rig) -> std::sync::mpsc::Sender<()> {
     free
 }
 
+// second review 1
+#[test]
+fn an_edit_refused_under_the_hands_of_the_typist_changes_nothing_in_the_field() {
+    let mut rig = rig();
+    open_chat(&mut rig.h, ids::BOB);
+    let lovely = message_named(&rig.h, "Lovely").expect("loaded");
+    rig.h.shell.message(Msg::MessageAction(lovely, sx_presentation::MessageAction::Edit), &mut rig.h.harness.ui);
+    rig.h.idle();
+    rig.h.type_text(" changed");
+    rig.backend.fail_next(sx_application::AppError::Core("Large msg".into()));
+    let free = busy(&rig);
+    rig.h.key(Key::Enter, Mods::NONE);
+    rig.h.type_text("see you at the ");
+    drop(free);
+    rig.h.idle();
+    rig.h.type_text("station");
+    press(&mut rig.h, Key::Enter, Mods::NONE);
+    rig.h.idle();
+    assert_eq!(rig.backend.messages(ids::BOB).last().unwrap().text.to_plain(), "see you at the station");
+    // A click on the chat brings it back, in the widget too.
+    let (x, y) = chat_row_center(&mut rig.h, ids::BOB);
+    rig.h.click(x, y);
+    rig.h.idle();
+    assert!(field_text(&mut rig.h, msg::COMPOSER).ends_with(" changed"));
+}
+
 // second review 3
 #[test]
 fn the_question_about_a_link_opens_though_the_window_gave_the_field_its_focus_back() {

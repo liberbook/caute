@@ -2,7 +2,6 @@
 //! pattern): a new message, a reply, an edit, or a comment on forwarded
 //! messages - each sends differently and shows a different banner.
 
-use std::collections::HashMap;
 use std::path::PathBuf;
 
 use sx_application::ports::{Attachment, AttachmentKind, Outgoing};
@@ -57,6 +56,8 @@ pub(crate) struct Draft {
     mentions: Vec<(String, MemberId)>,
     /// The message begun before an edit or a forward took the field.
     aside: Option<Box<Draft>>,
+    /// See [`ComposerVm::was_refused`].
+    was_refused: bool,
 }
 
 impl Draft {
@@ -66,28 +67,13 @@ impl Draft {
         self.text.trim().is_empty() && self.attachment.is_none() && self.mode == ComposerMode::New
     }
 
-    /// `refused` could not be sent, and this was written since: a message
-    /// goes before this one, an edit or a forward is taken up again with
-    /// this set aside.
-    fn after(self, refused: Draft) -> Draft {
-        if refused.mode.borrows_field() {
-            return Draft { aside: Some(Box::new(self)), ..refused };
-        }
-        if self.mode.borrows_field() {
-            let below = self.aside.map(|aside| *aside).unwrap_or_default();
-            return Draft { aside: Some(Box::new(below.after(refused))), ..self };
-        }
-        let text = match (refused.text.is_empty(), self.text.is_empty()) {
-            (false, false) => format!("{}\n{}", refused.text, self.text),
-            _ => refused.text + &self.text,
-        };
-        Draft {
-            text,
-            mode: if self.mode == ComposerMode::New { refused.mode } else { self.mode },
-            attachment: self.attachment.or(refused.attachment),
-            timer: refused.timer.or(self.timer),
-            mentions: [refused.mentions, self.mentions].concat(),
-            aside: None,
+    /// What it is, for a sentence about it: `The message with plan.odt`.
+    pub(crate) fn what(&self) -> String {
+        match (&self.mode, &self.attachment) {
+            (ComposerMode::Edit { .. }, _) => "The edit".to_owned(),
+            (ComposerMode::Forward { to_title, .. }, _) => format!("The forward to {to_title}"),
+            (_, Some(attachment)) => format!("The message with {}", file_name(attachment)),
+            (_, None) => "The message".to_owned(),
         }
     }
 
@@ -95,6 +81,10 @@ impl Draft {
     pub(crate) fn into_message(self) -> Draft {
         Draft { mode: ComposerMode::New, ..self }
     }
+}
+
+fn file_name(attachment: &Attachment) -> String {
+    attachment.path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()
 }
 
 /// Members offered while the user types `@na…`.
@@ -146,9 +136,14 @@ pub struct ComposerVm {
     mentions: Vec<(String, MemberId)>,
     /// The message begun before an edit or a forward took the field.
     aside: Option<Box<Draft>>,
-    /// The draft left last (see [`ComposerVm::save_draft`]), and since then
-    /// the messages refused after their chat was left.
-    drafts: HashMap<ChatRef, Draft>,
+    /// What is in the field could not be sent before: it is kept when the
+    /// chat is left, whatever is written elsewhere.
+    was_refused: bool,
+    /// The draft left last (see [`ComposerVm::save_draft`]).
+    draft: Option<(ChatRef, Draft)>,
+    /// What could not be sent and is not in the field, in the order it was
+    /// sent. Each comes back whole, see [`ComposerVm::bring_back`].
+    refused: Vec<(ChatRef, Draft)>,
     /// Members of the open group, for completion.
     members: Option<(GroupId, Vec<Member>)>,
 }
@@ -225,6 +220,7 @@ impl ComposerVm {
     /// stays when there is nothing to take its place.
     pub fn cancel_mode(&mut self) {
         let edit = matches!(self.mode, ComposerMode::Edit { .. });
+        self.was_refused &= !self.mode.borrows_field();
         self.mode = ComposerMode::New;
         let aside = self.aside.take().map(|aside| *aside).unwrap_or_default();
         if edit || !aside.is_blank() {
@@ -245,6 +241,7 @@ impl ComposerVm {
             timer: self.timer.take(),
             mentions: std::mem::take(&mut self.mentions),
             aside: self.aside.take(),
+            was_refused: std::mem::take(&mut self.was_refused),
         }
     }
 
@@ -257,22 +254,53 @@ impl ComposerVm {
             timer: self.timer,
             mentions: self.mentions.clone(),
             aside: None,
+            was_refused: true,
         }
     }
 
-    /// What was written in `chat` could not be sent: it is in the field
-    /// again, or is that chat's draft when another one is `open` by now.
-    pub(crate) fn put_back(&mut self, open: Option<ChatRef>, chat: ChatRef, refused: Draft) {
-        if open != Some(chat) {
-            let draft = self.drafts.remove(&chat).unwrap_or_default().after(refused);
-            self.drafts.insert(chat, draft);
-            return;
+    /// What was written in `chat` could not be sent. When the user did
+    /// nothing since (`waiting`), it is in the field again: an edit or a
+    /// forward over the message begun before it, a message after those
+    /// refused earlier. Otherwise the field is the user's, and it is kept
+    /// for [`Self::bring_back`]. True when it is in the field.
+    pub(crate) fn put_back(&mut self, waiting: bool, chat: ChatRef, refused: Draft) -> bool {
+        if waiting && refused.mode.borrows_field() && !self.mode.borrows_field() {
+            self.take_up(refused);
+            return true;
         }
-        // The caret stays where it was in what is being typed.
-        let behind = if refused.mode.borrows_field() { 0 } else { self.input.text().len() - self.input.cursor() };
-        let draft = self.take_draft().after(refused);
-        self.put_draft(draft);
-        self.input.set_cursor(self.input.text().len() - behind);
+        let first = !self.has_refused(chat);
+        self.refused.push((chat, refused));
+        waiting && self.bring_back(chat) && first
+    }
+
+    /// Puts what was refused first in `chat` into the field, if that is
+    /// empty. To be called when the user goes to the chat, never while they
+    /// may be typing: it changes what the field is for. False when nothing
+    /// was put there.
+    pub(crate) fn bring_back(&mut self, chat: ChatRef) -> bool {
+        if !self.is_blank() || self.mode != ComposerMode::New {
+            return false;
+        }
+        let Some(first) = self.refused.iter().position(|(of, _)| *of == chat) else {
+            return false;
+        };
+        let (_, refused) = self.refused.remove(first);
+        self.take_up(refused);
+        true
+    }
+
+    /// Something refused in this chat waits outside the field.
+    pub(crate) fn has_refused(&self, chat: ChatRef) -> bool {
+        self.refused.iter().any(|(of, _)| *of == chat)
+    }
+
+    fn take_up(&mut self, refused: Draft) {
+        let field = self.take_draft();
+        self.put_draft(if refused.mode.borrows_field() {
+            Draft { aside: Some(Box::new(field)), ..refused }
+        } else {
+            Draft { timer: refused.timer.or(field.timer), ..refused }
+        });
     }
 
     fn put_draft(&mut self, draft: Draft) {
@@ -283,6 +311,7 @@ impl ComposerVm {
         self.timer = draft.timer;
         self.mentions = draft.mentions;
         self.aside = draft.aside;
+        self.was_refused = draft.was_refused;
     }
 
     pub fn attachment(&self) -> Option<&Attachment> {
@@ -406,6 +435,7 @@ impl ComposerVm {
             .filter(|(name, _)| text.contains(&format!("@{name}")) || text.contains(&format!("@'{name}'")))
             .collect();
         self.mention = None;
+        self.was_refused = false;
         Outgoing {
             text,
             attachment: self.attachment.take(),
@@ -421,53 +451,63 @@ impl ComposerVm {
 
     /// Keeps what is being written for `chat` and empties the composer. Like
     /// the classic app, one draft is kept, in memory: a draft left in another
-    /// chat is dropped, and none survives a restart.
+    /// chat is dropped, and none survives a restart. What could not be sent
+    /// before is no such draft: it goes back to where it waited.
     pub fn save_draft(&mut self, chat: ChatRef) {
         // An edit or a forward belongs to the moment; only replies survive leaving the chat.
         while self.mode.borrows_field() {
-            self.cancel_mode();
+            if self.was_refused {
+                let mut refused = self.take_draft();
+                self.put_draft(refused.aside.take().map(|aside| *aside).unwrap_or_default());
+                self.refused.insert(0, (chat, refused));
+            } else {
+                self.cancel_mode();
+            }
         }
         let draft = self.take_draft();
         self.members = None;
         if draft.is_blank() {
-            self.drafts.remove(&chat);
+            self.draft.take_if(|(of, _)| *of == chat);
+        } else if draft.was_refused {
+            self.refused.insert(0, (chat, draft));
         } else {
             // One draft, as in the classic app (`ChatModel.draft` and
             // `draftChatId`): what is left in one chat replaces what was left
             // in another. Kept in memory only, never written anywhere.
-            self.drafts.clear();
-            self.drafts.insert(chat, draft);
+            self.draft = Some((chat, draft));
         }
     }
 
-    /// Brings back what was being written for `chat`.
+    /// Brings back what was being written for `chat`, or else what could
+    /// not be sent there.
     pub fn restore_draft(&mut self, chat: ChatRef) {
-        let draft = self.drafts.remove(&chat).unwrap_or_default();
+        let draft = self.draft.take_if(|(of, _)| *of == chat).map(|(_, draft)| draft).unwrap_or_default();
         self.put_draft(draft);
+        self.bring_back(chat);
     }
 
-    /// The unsent text of a chat, for its row in the chat list.
+    /// The unsent text of a chat, for its row in the chat list. Of the open
+    /// chat, only what could not be sent and waits outside the field.
     pub fn draft_preview(&self, chat: ChatRef) -> Option<String> {
-        let draft = self.drafts.get(&chat)?;
+        let (_, draft) = self.draft.iter().chain(&self.refused).find(|(of, _)| *of == chat)?;
         let text = draft.text.split_whitespace().collect::<Vec<_>>().join(" ");
-        match (&draft.attachment, text.is_empty()) {
-            (Some(attachment), _) => {
-                let name = attachment.path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-                Some(format!("[file] {name} {text}").trim_end().to_owned())
-            }
-            (None, false) => Some(text),
-            (None, true) => None,
+        match (&draft.mode, &draft.attachment) {
+            (ComposerMode::Forward { preview, .. }, _) => Some(format!("[forward] {preview} {text}").trim_end().to_owned()),
+            (_, Some(attachment)) => Some(format!("[file] {} {text}", file_name(attachment)).trim_end().to_owned()),
+            (_, None) => Some(text).filter(|text| !text.is_empty()),
         }
     }
 
     /// Forgets the drafts of the chats that are gone.
     pub(crate) fn keep_drafts(&mut self, exists: impl Fn(ChatRef) -> bool) {
-        self.drafts.retain(|chat, _| exists(*chat));
+        self.draft.take_if(|(chat, _)| !exists(*chat));
+        self.refused.retain(|(chat, _)| exists(*chat));
     }
 
     /// Forgets every draft (the profile changed).
     pub fn clear_drafts(&mut self) {
-        self.drafts.clear();
+        self.draft = None;
+        self.refused.clear();
     }
 
     /// The composer as it should be drawn for `chat`.
@@ -491,7 +531,7 @@ impl ComposerVm {
             cursor: self.input.cursor(),
             banner,
             attachment: self.attachment.as_ref().map(|attachment| {
-                let name = attachment.path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                let name = file_name(attachment);
                 let kind = match attachment.kind {
                     AttachmentKind::File => "file",
                     AttachmentKind::Image => "image",
