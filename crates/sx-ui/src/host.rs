@@ -268,24 +268,7 @@ pub fn run<M: 'static, A: App<M>>(
     let event_loop =
         EventLoop::<UserEvent<M>>::with_user_event().build().map_err(|e| RunError::EventLoop(e.to_string()))?;
     let (app, root) = build(Waker(event_loop.create_proxy()));
-    let mut host = Host {
-        app,
-        options,
-        root: Some(root),
-        ui: None,
-        graphics: None,
-        control: Window::default(),
-        mods: Mods::NONE,
-        pointer: Point::default(),
-        clicks: ClickCounter::default(),
-        cursor: Cursor::Default,
-        ime: None,
-        redraw_pending: false,
-        exposed: false,
-        started: Instant::now(),
-        trace: std::env::var_os("SX_UI_TRACE").is_some(),
-        error: None,
-    };
+    let mut host = Host::new(app, options, root);
     event_loop.run_app(&mut host).map_err(|e| RunError::EventLoop(e.to_string()))?;
     match host.error {
         Some(error) => Err(error),
@@ -294,6 +277,27 @@ pub fn run<M: 'static, A: App<M>>(
 }
 
 impl<M: 'static, A: App<M>> Host<M, A> {
+    fn new(app: A, options: WindowOptions, root: Box<dyn Widget<M>>) -> Self {
+        Self {
+            app,
+            options,
+            root: Some(root),
+            ui: None,
+            graphics: None,
+            control: Window::default(),
+            mods: Mods::NONE,
+            pointer: Point::default(),
+            clicks: ClickCounter::default(),
+            cursor: Cursor::Default,
+            ime: None,
+            redraw_pending: false,
+            exposed: false,
+            started: Instant::now(),
+            trace: std::env::var_os("SX_UI_TRACE").is_some(),
+            error: None,
+        }
+    }
+
     fn create_window(&mut self, event_loop: &ActiveEventLoop) -> Result<(), RunError> {
         let options = &self.options;
         let mut attributes = WinitWindow::default_attributes()
@@ -320,10 +324,26 @@ impl<M: 'static, A: App<M>> Host<M, A> {
         let size = window.inner_size();
         ui.resize(Size::new(size.width as i32, size.height as i32));
         ui.set_now(Instant::now());
+        let focused = window.has_focus();
+        self.graphics = Some(Graphics { window, surface });
+        self.begin(ui, focused);
+        Ok(())
+    }
+
+    /// The window is there: start the application. X11 reports the focus of
+    /// a new window either way, Wayland only once the window gets it, so
+    /// what it is now is passed on here.
+    fn begin(&mut self, mut ui: Ui<M>, focused: bool) {
         self.app.start(&mut ui, &mut self.control);
         self.ui = Some(ui);
-        self.graphics = Some(Graphics { window, surface });
-        Ok(())
+        self.focus_changed(focused);
+    }
+
+    fn focus_changed(&mut self, focused: bool) {
+        self.handle(&Event::Focus(focused));
+        if let Some(ui) = &mut self.ui {
+            self.app.window_focused(focused, ui, &mut self.control);
+        }
     }
 
     fn redraw(&mut self) -> Result<(), RunError> {
@@ -660,10 +680,7 @@ impl<M: 'static, A: App<M>> ApplicationHandler<UserEvent<M>> for Host<M, A> {
                 }
             }
             WindowEvent::Focused(focused) => {
-                self.handle(&Event::Focus(focused));
-                if let Some(ui) = &mut self.ui {
-                    self.app.window_focused(focused, ui, &mut self.control);
-                }
+                self.focus_changed(focused);
             }
             WindowEvent::ModifiersChanged(modifiers) => self.mods = mods_from(modifiers.state()),
             // Keys already held when the window gets the focus are
@@ -819,5 +836,30 @@ mod tests {
         window.show();
         assert!(window.is_visible());
         assert_eq!(window.show, Some(true));
+    }
+
+    /// Remembers what it was told about the focus.
+    #[derive(Default)]
+    struct Told(Vec<bool>);
+
+    impl App<()> for Told {
+        fn update(&mut self, _message: (), _ui: &mut Ui<()>, _window: &mut Window) {}
+        fn window_focused(&mut self, focused: bool, _ui: &mut Ui<()>, _window: &mut Window) {
+            self.0.push(focused);
+        }
+    }
+
+    /// review: Wayland reports no focus until a window gets it, so one that
+    /// started behind another was taken to be looked at, and notified nothing.
+    #[test]
+    fn a_window_that_opens_without_the_focus_is_not_taken_to_have_it() {
+        for focused in [false, true] {
+            let mut host = Host::new(Told::default(), WindowOptions::default(), Box::new(crate::gap::<()>(1.0, 1.0)));
+            let root = host.root.take().unwrap();
+            let fonts = Rc::new(sx_draw::FixedFonts);
+            host.begin(Ui::new(root, Theme::light(), fonts, Box::<crate::clipboard::MemoryClipboard>::default()), focused);
+            assert_eq!(host.app.0, [focused]);
+            assert_eq!(host.ui.unwrap().state().window_focused, focused);
+        }
     }
 }
