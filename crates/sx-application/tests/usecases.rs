@@ -141,6 +141,38 @@ fn a_database_that_cannot_be_opened_or_is_in_use_fails_with_the_reason() {
     assert!(!backend.is_open(), "the database is not touched while another program holds it");
 }
 
+// review app-2 (usecases/session.rs:92)
+#[test]
+fn an_error_after_opening_the_database_is_shown_and_can_be_tried_again() {
+    // The calls of an unlock: open the database, list the profiles, list the chats, start.
+    for (calls, step) in [(1, "the profiles"), (2, "the chats")] {
+        let backend = FakeBackend::seeded();
+        let app = App::new(backend.ports());
+        backend.fail_after(calls, AppError::Core("unreadable answer".into()));
+        app.unlock().execute(None, false).unwrap();
+        let phase = app.store().read(|s| s.phase.clone());
+        assert!(matches!(&phase, Phase::Failed(reason) if reason.contains("unreadable answer")), "{step}: {phase:?}");
+        assert!(!backend.is_open() && !backend.guard_is_held(), "{step}: the next attempt starts afresh");
+        app.unlock().execute(None, false).unwrap();
+        assert_eq!(app.store().read(|s| s.phase.clone()), Phase::Running, "{step}");
+        app.shutdown();
+    }
+}
+
+// review app-2
+#[test]
+fn a_chat_that_does_not_start_is_open_but_stopped() {
+    let backend = FakeBackend::seeded();
+    let app = App::new(backend.ports());
+    backend.fail_after(3, AppError::Core("The saved network settings were not accepted".into()));
+    let error = app.unlock().execute(None, false).unwrap_err();
+    assert!(error.to_string().contains("network settings"), "said as a notice");
+    assert_eq!(app.store().read(|s| s.phase.clone()), Phase::Stopped, "the chats can be read, and started once it is put right");
+    app.start_chat().execute().unwrap();
+    assert_eq!(app.store().read(|s| s.phase.clone()), Phase::Running);
+    app.shutdown();
+}
+
 #[test]
 fn a_new_database_asks_for_a_profile_then_resumes() {
     let backend = FakeBackend::new();
@@ -807,15 +839,60 @@ fn a_front_end_writes_only_its_own_settings() {
     refused(app.save_setting().execute("privacy.encryptLocalFiles", "false"));
 }
 
+/// Bob's chat, with a decrypted copy made of its encrypted picture.
+fn with_a_decrypted_copy() -> (FakeBackend, Arc<App>) {
+    let (backend, app) = opened(ids::BOB);
+    let encrypted = find(&app, |m| m.file.as_ref().is_some_and(|f| f.encryption.is_some()));
+    app.open_file().execute(ids::BOB, encrypted.id).unwrap();
+    assert_eq!(backend.decrypted_copies(), [encrypted.file.unwrap().id]);
+    (backend, app)
+}
+
 #[test]
 fn leaving_a_chat_removes_the_decrypted_copies_of_its_files() {
-    let (backend, app) = opened(ids::BOB);
-    let encrypted: Vec<_> = messages(&app).iter().filter_map(|m| m.file.as_ref()).filter(|f| f.encryption.is_some()).map(|f| f.id).collect();
-    assert!(!encrypted.is_empty(), "the seeded picture is stored encrypted");
+    let (backend, app) = with_a_decrypted_copy();
     app.open_chat().execute(ids::BOB).unwrap();
-    assert!(backend.forgotten_copies().is_empty(), "the same chat again keeps them");
+    assert_eq!(backend.decrypted_copies().len(), 1, "the same chat again keeps them");
     app.open_chat().execute(ids::CAROL).unwrap();
-    assert_eq!(backend.forgotten_copies(), encrypted);
+    assert!(backend.decrypted_copies().is_empty());
+}
+
+// review app-1 (usecases/chats.rs:89)
+#[test]
+fn decrypted_copies_do_not_outlive_the_chat_they_came_from() {
+    for removal in [Removal::Clear, Removal::Delete, Removal::DeleteAndNotify] {
+        let (backend, app) = with_a_decrypted_copy();
+        app.remove_chat().execute(ids::CAROL, removal).unwrap();
+        assert_eq!(backend.decrypted_copies().len(), 1, "another chat's removal leaves them alone");
+        app.remove_chat().execute(ids::BOB, removal).unwrap();
+        assert!(backend.decrypted_copies().is_empty(), "{removal:?}");
+    }
+}
+
+// review app-1
+#[test]
+fn leaving_a_chat_removes_copies_of_messages_that_are_no_longer_loaded() {
+    let (backend, app) = with_a_decrypted_copy();
+    let with_file = find(&app, |m| m.file.as_ref().is_some_and(|f| f.encryption.is_some())).id;
+    let oldest = backend.messages(ids::BOB)[0].id;
+    app.jump_to_message().execute(ids::BOB, oldest).unwrap();
+    assert!(app.store().read(|state| state.message(ids::BOB, with_file).is_none()), "the jump unloaded it");
+    app.open_chat().execute(ids::CAROL).unwrap();
+    assert!(backend.decrypted_copies().is_empty());
+}
+
+// review app-1
+#[test]
+fn deleting_all_files_deletes_their_decrypted_copies() {
+    let backend = FakeBackend::seeded();
+    let app = App::new(backend.ports());
+    app.unlock().execute(None, false).unwrap();
+    app.open_chat().execute(ids::BOB).unwrap();
+    let encrypted = find(&app, |m| m.file.as_ref().is_some_and(|f| f.encryption.is_some()));
+    app.open_file().execute(ids::BOB, encrypted.id).unwrap();
+    assert_eq!(backend.decrypted_copies().len(), 1);
+    app.delete_files().execute().unwrap();
+    assert!(backend.decrypted_copies().is_empty());
 }
 
 #[test]

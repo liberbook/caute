@@ -337,3 +337,44 @@ fn messages_stand_in_the_cores_order_which_is_not_always_the_order_of_sending() 
     assert_eq!(state.chat(BOB).unwrap().last.as_ref().unwrap().id, MessageId(11));
     assert_eq!(ids(&state), [8, 9, 10, 11]);
 }
+
+// review app-6 (state.rs:333)
+#[test]
+fn a_cleared_chat_is_empty_and_read() {
+    let mut state = state();
+    state.update_chat(BOB, |row| row.stats = ChatStats { unread: 3, unread_mentions: 1, marked_unread: true, reports: 2 });
+    // Cleared while the user had jumped back in time.
+    state.open.as_mut().unwrap().detached = true;
+    state.apply(&DomainEvent::ChatCleared(BOB));
+    assert_eq!(state.chat(BOB).unwrap().stats, ChatStats::default());
+    assert_eq!(state.unread_total(), 0);
+    assert!(open_ids(&state).is_empty());
+    // Nothing newer is left to load: what arrives now is shown.
+    state.apply(&DomainEvent::MessagesAdded { chat: BOB, messages: vec![message(30, "new", "2026-01-03T10:00:00Z", Delivery::Unread)] });
+    assert_eq!(open_ids(&state), [30]);
+    assert_eq!(state.chat(BOB).unwrap().stats.unread, 1);
+}
+
+// review app-7 (usecases/chats.rs:206): in a group a message is placed by the
+// time it was sent, so one that was long on its way belongs between older ones.
+#[test]
+fn a_late_message_is_shown_only_between_loaded_messages() {
+    let late = |id, at: &str| DomainEvent::MessagesAdded { chat: BOB, messages: vec![message(id, "late", at, Delivery::Unread)] };
+    let mut state = state(); // 10 (09:00) and 20 (10:00) are loaded, older ones are not
+    state.apply(&late(30, "2026-01-01T09:30:00Z"));
+    assert_eq!(open_ids(&state), [10, 30, 20]);
+    // Shown first it would become the start of the next older page, and what
+    // lies between it and 10 would never be loaded. That page brings it.
+    state.apply(&late(31, "2026-01-01T07:00:00Z"));
+    assert_eq!(open_ids(&state), [10, 30, 20]);
+    assert_eq!(state.chat(BOB).unwrap().stats.unread, 2, "counted all the same");
+    state.open.as_mut().unwrap().reached_start = true;
+    state.apply(&late(32, "2026-01-01T07:30:00Z"));
+    assert_eq!(open_ids(&state), [32, 10, 30, 20], "nothing older is left to load");
+    // Not loaded to the end: loading forward starts after 20 and would not
+    // bring what belongs before it.
+    state.open.as_mut().unwrap().detached = true;
+    state.apply(&late(33, "2026-01-01T09:45:00Z"));
+    state.apply(&late(34, "2026-01-01T11:00:00Z"));
+    assert_eq!(open_ids(&state), [32, 10, 30, 33, 20]);
+}

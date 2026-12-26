@@ -78,26 +78,18 @@ pub struct OpenChat<'a> {
     pub store: &'a Store,
 }
 
-/// Removes the decrypted copies made for the files of the open chat (to
-/// open them in another program) when another chat takes its place.
-fn forget_copies_of_open(local: &dyn LocalFiles, store: &Store, next: ChatRef) {
-    let files: Vec<sx_domain::FileId> = store.read(|state| {
-        state
-            .open
-            .as_ref()
-            .filter(|open| open.chat != next)
-            .map(|open| open.messages.iter().filter_map(|m| m.file.as_ref()).filter(|f| f.encryption.is_some()).map(|f| f.id).collect())
-            .unwrap_or_default()
-    });
-    if !files.is_empty() {
-        local.forget_copies(&files);
-    }
+fn is_open(store: &Store, target: ChatRef) -> bool {
+    store.read(|state| state.open.as_ref().is_some_and(|open| open.chat == target))
 }
 
 impl OpenChat<'_> {
     pub fn execute(&self, target: ChatRef) -> Result<()> {
         let row = chat(self.store, target)?;
-        forget_copies_of_open(self.local, self.store, target);
+        // Decrypted copies are made only for files of the open chat (to open
+        // them in another program): all go when another chat takes its place.
+        if !is_open(self.store, target) {
+            self.local.forget_copies();
+        }
         self.store.dispatch(&DomainEvent::ChatOpening(target));
         if !target.is_conversation() {
             // A contact request may come with a first message; nothing else
@@ -321,12 +313,14 @@ pub enum Removal {
 #[derive(Clone, Copy)]
 pub struct RemoveChat<'a> {
     pub chats: &'a dyn ChatRepository,
+    pub local: &'a dyn LocalFiles,
     pub store: &'a Store,
 }
 
 impl RemoveChat<'_> {
     pub fn execute(&self, target: ChatRef, removal: Removal) -> Result<()> {
         chat(self.store, target)?;
+        let was_open = is_open(self.store, target);
         match removal {
             Removal::Clear => {
                 self.chats.clear(target)?;
@@ -336,6 +330,9 @@ impl RemoveChat<'_> {
                 self.chats.delete(target, removal == Removal::DeleteAndNotify)?;
                 self.store.dispatch(&DomainEvent::ChatRemoved { chat: target, replaced_by: None });
             }
+        }
+        if was_open {
+            self.local.forget_copies();
         }
         Ok(())
     }

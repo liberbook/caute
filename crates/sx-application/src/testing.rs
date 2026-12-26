@@ -26,7 +26,7 @@ use sx_domain::{
     TransferDirection, TransferState,
 };
 
-use crate::events::DomainEvent;
+use crate::events::{DomainEvent, Occurrence};
 use crate::ports::{Address, ContactDetails, GroupDetails};
 use crate::{AppError, Ports, Result};
 
@@ -91,6 +91,16 @@ enum Clock {
     System,
 }
 
+/// The event as the real gateway hands it out: with the profile it is about,
+/// unless it concerns the whole program.
+fn occurrence(profile: Option<ProfileId>, event: DomainEvent) -> Occurrence {
+    let program_wide = matches!(
+        event,
+        DomainEvent::Network { .. } | DomainEvent::Problem(_) | DomainEvent::IncomingCall { .. } | DomainEvent::ProfileMessages { .. }
+    );
+    Occurrence { profile: profile.filter(|_| !program_wide), event }
+}
+
 /// Something that will turn into events when its time comes. Resolved against
 /// the data as it is then, so a late step never brings back an old message.
 enum Queued {
@@ -102,7 +112,8 @@ enum Queued {
 
 #[derive(Default)]
 struct Queue {
-    waiting: Vec<(Instant, u64, Queued)>,
+    /// When, in which order, for which profile, what.
+    waiting: Vec<(Instant, u64, Option<ProfileId>, Queued)>,
     seq: u64,
 }
 
@@ -117,7 +128,8 @@ pub(crate) struct World {
     started: bool,
     clock: Clock,
     step: Duration,
-    fail_next: Option<AppError>,
+    /// How many calls still go well, and the error of the one after them.
+    fail_after: Option<(u32, AppError)>,
     next_id: i64,
     pub(crate) profiles: Vec<FakeProfile>,
     pub(crate) chats: Vec<FakeChat>,
@@ -136,8 +148,8 @@ pub(crate) struct World {
     calls: Vec<String>,
     /// The bytes of seeded pictures, by local path.
     pub(crate) file_bytes: HashMap<String, Vec<u8>>,
-    /// Files whose decrypted copies were asked to be removed.
-    pub(crate) forgotten: Vec<FileId>,
+    /// Files of which a decrypted copy is on disk now.
+    pub(crate) decrypted: Vec<FileId>,
     /// Behind the settings and details ports.
     pub(crate) settings: settings::SettingsData,
     /// Behind the spelling ports.
@@ -181,7 +193,7 @@ impl World {
             started: false,
             clock,
             step: Duration::ZERO,
-            fail_next: None,
+            fail_after: None,
             next_id: 1000,
             profiles: Vec::new(),
             chats: Vec::new(),
@@ -199,7 +211,7 @@ impl World {
             exports: Vec::new(),
             calls: Vec::new(),
             file_bytes: HashMap::new(),
-            forgotten: Vec::new(),
+            decrypted: Vec::new(),
             settings: settings::SettingsData::default(),
             reports: reports::ReportData::default(),
             spelling: spelling::SpellingData::default(),
@@ -230,7 +242,17 @@ impl World {
 
     /// Fails once when a test asked for it with [`FakeBackend::fail_next`].
     pub(crate) fn check(&mut self) -> Result<()> {
-        self.fail_next.take().map_or(Ok(()), Err)
+        if self.settings.store_closed {
+            return Err(AppError::Core("The database is closed.".into()));
+        }
+        match self.fail_after.take() {
+            None => Ok(()),
+            Some((0, error)) => Err(error),
+            Some((calls, error)) => {
+                self.fail_after = Some((calls - 1, error));
+                Ok(())
+            }
+        }
     }
 
     pub(crate) fn active(&self) -> Option<&Profile> {
@@ -406,7 +428,7 @@ struct Inner {
     world: Mutex<World>,
     queue: Mutex<Queue>,
     /// Events already worked out, waiting to be handed over.
-    ready: Mutex<VecDeque<DomainEvent>>,
+    ready: Mutex<VecDeque<Occurrence>>,
     wake: Condvar,
 }
 
@@ -568,9 +590,10 @@ impl FakeBackend {
     }
 
     fn enqueue(&self, delay: Duration, queued: Queued) {
+        let active = self.world().active().map(|profile| profile.id);
         let mut queue = self.inner.queue.lock().unwrap_or_else(|p| p.into_inner());
         queue.seq += 1;
-        let entry = (Instant::now() + delay, queue.seq, queued);
+        let entry = (Instant::now() + delay, queue.seq, active, queued);
         queue.waiting.push(entry);
         drop(queue);
         self.inner.wake.notify_all();
@@ -599,12 +622,12 @@ impl FakeBackend {
     /// themselves instead of running the event pump.
     pub fn drain(&self) -> Vec<DomainEvent> {
         let mut events: Vec<DomainEvent> =
-            self.inner.ready.lock().unwrap_or_else(|p| p.into_inner()).drain(..).collect();
+            self.inner.ready.lock().unwrap_or_else(|p| p.into_inner()).drain(..).map(|o| o.event).collect();
         loop {
             let next = {
                 let mut queue = self.inner.queue.lock().unwrap_or_else(|p| p.into_inner());
                 let first = (0..queue.waiting.len()).min_by_key(|i| (queue.waiting[*i].0, queue.waiting[*i].1));
-                first.map(|index| queue.waiting.remove(index).2)
+                first.map(|index| queue.waiting.remove(index).3)
             };
             match next {
                 Some(queued) => events.extend(self.world().resolve(queued)),
@@ -615,7 +638,13 @@ impl FakeBackend {
 
     /// The next port call that can fail fails with `error`.
     pub fn fail_next(&self, error: AppError) {
-        self.world().fail_next = Some(error);
+        self.fail_after(0, error);
+    }
+
+    /// The next `calls` port calls that can fail go well; the one after them
+    /// fails with `error`.
+    pub fn fail_after(&self, calls: u32, error: AppError) {
+        self.world().fail_after = Some((calls, error));
     }
 
     /// Someone writes to a chat: the message is stored and reported as an event.
@@ -700,12 +729,12 @@ impl FakeBackend {
         self.world().clipboard.clone()
     }
 
-    /// Names of the contacts that called.
-    /// The files whose decrypted copies were asked to be removed.
-    pub fn forgotten_copies(&self) -> Vec<FileId> {
-        self.world().forgotten.clone()
+    /// The files of which a decrypted copy is on disk now.
+    pub fn decrypted_copies(&self) -> Vec<FileId> {
+        self.world().decrypted.clone()
     }
 
+    /// Names of the contacts that called.
     pub fn calls(&self) -> Vec<String> {
         self.world().calls.clone()
     }
@@ -729,6 +758,13 @@ impl FakeBackend {
     #[must_use]
     pub fn with_import_passphrase(self, passphrase: &str) -> Self {
         self.world().settings.import_passphrase = Some(passphrase.to_owned());
+        self
+    }
+
+    /// An import fails halfway, when the core has closed the databases.
+    #[must_use]
+    pub fn with_broken_import(self) -> Self {
+        self.world().settings.import_breaks = true;
         self
     }
 

@@ -443,6 +443,18 @@ fn the_passphrase_is_changed_with_the_chat_stopped_and_the_chat_goes_on() {
     app.shutdown();
 }
 
+// review app-5 (usecases/database.rs:122): the gateway notifies for the
+// profiles that were listed since the database was opened.
+#[test]
+fn the_profiles_are_listed_again_after_a_passphrase_change() {
+    let backend = FakeBackend::seeded();
+    let app = running(&backend);
+    app.ports_for_tests().profiles.rename(ids::WORK, "office", "").unwrap();
+    app.change_passphrase().execute("", "secret").unwrap();
+    assert!(app.store().read(|state| state.profiles.iter().any(|p| p.display_name == "office")));
+    app.shutdown();
+}
+
 #[test]
 fn a_stopped_chat_stays_stopped_after_a_passphrase_change() {
     let backend = FakeBackend::seeded();
@@ -492,6 +504,50 @@ fn an_import_ends_at_the_unlock_screen_with_the_archives_passphrase() {
     assert_eq!(app.store().read(|state| state.phase.clone()), Phase::Running);
     assert!(app.store().read(|state| state.chat(ids::BOB).is_some()));
     assert!(matches!(app.import_archive().execute(Path::new("/nonexistent/archive.zip")), Err(AppError::NotFound(_))));
+    assert_eq!(app.store().read(|state| state.phase.clone()), Phase::Running);
+    app.shutdown();
+}
+
+// review app-3 (usecases/database.rs:166)
+#[test]
+fn an_import_that_breaks_the_open_database_ends_where_it_can_be_opened_again() {
+    let archive = std::env::temp_dir().join(format!("sx-import-broken-{}.zip", std::process::id()));
+    std::fs::write(&archive, b"zip").unwrap();
+    for stopped in [false, true] {
+        let backend = FakeBackend::seeded().with_broken_import();
+        let app = running(&backend);
+        if stopped {
+            app.stop_chat().execute().unwrap();
+        }
+        assert_eq!(app.import_archive().execute(&archive), Err(AppError::Core("The archive has no database.".into())));
+        assert_eq!(app.store().read(|state| state.phase.clone()), Phase::Locked, "stopped before: {stopped}");
+        app.unlock().execute(None, false).unwrap();
+        assert_eq!(app.store().read(|state| state.phase.clone()), Phase::Running);
+        assert!(app.store().read(|state| state.chat(ids::BOB).is_some()));
+        app.shutdown();
+    }
+    // Refused before anything was touched: the chat goes on.
+    let backend = FakeBackend::seeded();
+    let app = running(&backend);
+    backend.fail_after(1, AppError::Core("not a zip archive".into()));
+    assert!(app.import_archive().execute(&archive).is_err());
+    assert_eq!(app.store().read(|state| state.phase.clone()), Phase::Running);
+    assert!(backend.is_started());
+    app.shutdown();
+    std::fs::remove_file(&archive).unwrap();
+}
+
+// review app-3: the same mistake after a change of the passphrase
+#[test]
+fn a_database_that_does_not_open_after_a_passphrase_change_can_be_opened_again() {
+    let backend = FakeBackend::seeded();
+    let app = running(&backend);
+    // Stopping and the change go well, opening again does not.
+    backend.fail_after(2, AppError::Io("disk full".into()));
+    assert!(app.change_passphrase().execute("", "secret").is_err());
+    let phase = app.store().read(|state| state.phase.clone());
+    assert!(matches!(&phase, Phase::Failed(reason) if reason.contains("disk full")), "{phase:?}");
+    app.unlock().execute(Some("secret"), false).unwrap();
     assert_eq!(app.store().read(|state| state.phase.clone()), Phase::Running);
     app.shutdown();
 }

@@ -10,8 +10,8 @@ use sx_domain::{
     TransferState,
 };
 
-use super::{markdown, seed, FakeBackend, FakeProfile, Queued};
-use crate::events::DomainEvent;
+use super::{markdown, occurrence, seed, FakeBackend, FakeProfile, Queued};
+use crate::events::{DomainEvent, Occurrence};
 use crate::ports::{
     Address, AttachmentKind, CallHandler, ChatRepository, Clipboard, Connections, ContactDetails, Contacts,
     EventStream, FileTransfers, GroupDetails, Groups, InstanceGuard, LinkPlan, LocalFiles, Markdown, MessageDetails,
@@ -28,6 +28,9 @@ fn core(text: &str) -> AppError {
 impl Session for FakeBackend {
     fn open(&self, passphrase: &str, allow_upgrade: bool) -> Result<OpenOutcome> {
         let mut world = self.world();
+        if !world.opened {
+            world.settings.store_closed = false;
+        }
         world.check()?;
         if let Some(reason) = &world.open_failure {
             return Ok(OpenOutcome::Failed(reason.clone()));
@@ -81,7 +84,7 @@ impl Session for FakeBackend {
 }
 
 impl EventStream for FakeBackend {
-    fn next(&self, timeout: Duration) -> Result<Option<DomainEvent>> {
+    fn next(&self, timeout: Duration) -> Result<Option<Occurrence>> {
         let deadline = Instant::now() + timeout;
         loop {
             if let Some(event) = self.inner.ready.lock().unwrap_or_else(|p| p.into_inner()).pop_front() {
@@ -96,9 +99,9 @@ impl EventStream for FakeBackend {
             let first = (0..queue.waiting.len()).min_by_key(|i| (queue.waiting[*i].0, queue.waiting[*i].1));
             match first {
                 Some(index) if queue.waiting[index].0 <= now => {
-                    let queued = queue.waiting.remove(index).2;
+                    let (_, _, profile, queued) = queue.waiting.remove(index);
                     drop(queue);
-                    let events = self.world().resolve(queued);
+                    let events = self.world().resolve(queued).into_iter().map(|event| occurrence(profile, event));
                     self.inner.ready.lock().unwrap_or_else(|p| p.into_inner()).extend(events);
                 }
                 _ if now >= deadline => return Ok(None),
@@ -582,7 +585,11 @@ impl FileTransfers for FakeBackend {
 
 impl LocalFiles for FakeBackend {
     fn readable(&self, file: &FileTransfer) -> Result<PathBuf> {
-        self.world().check()?;
+        let mut world = self.world();
+        world.check()?;
+        if file.encryption.is_some() {
+            world.decrypted.push(file.id);
+        }
         file.local_path.as_ref().map(PathBuf::from).ok_or_else(|| AppError::Io("The file is not on this device.".into()))
     }
 
@@ -603,8 +610,8 @@ impl LocalFiles for FakeBackend {
         Ok(PathBuf::from(path))
     }
 
-    fn forget_copies(&self, files: &[sx_domain::FileId]) {
-        self.world().forgotten.extend_from_slice(files);
+    fn forget_copies(&self) {
+        self.world().decrypted.clear();
     }
 
     fn export(&self, file: &FileTransfer, destination: &Path) -> Result<()> {

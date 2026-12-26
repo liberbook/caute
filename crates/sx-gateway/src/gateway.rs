@@ -59,8 +59,8 @@ struct Memory {
 /// most for hidden profiles, whose chats must not show up after a switch.
 #[derive(Debug)]
 pub(crate) struct Queued {
-    owner: Option<i64>,
-    event: DomainEvent,
+    pub(crate) owner: Option<i64>,
+    pub(crate) event: DomainEvent,
 }
 
 /// The thread that takes the core's events.
@@ -73,10 +73,10 @@ struct Receiver {
 /// The next event for the application. Events of a profile that is not the
 /// active one (any more) are dropped here, under the lock that also guards
 /// the active profile.
-fn pop(memory: &mut Memory) -> Option<DomainEvent> {
+fn pop(memory: &mut Memory) -> Option<Queued> {
     while let Some(queued) = memory.pending.pop_front() {
         if queued.owner.is_none() || queued.owner == memory.active_user {
-            return Some(queued.event);
+            return Some(queued);
         }
     }
     None
@@ -407,13 +407,13 @@ impl CoreGateway {
     /// the active one (any more) are dropped here.
     #[cfg(test)]
     pub(crate) fn next_pending(&self) -> Option<DomainEvent> {
-        pop(&mut self.memory())
+        pop(&mut self.memory()).map(|queued| queued.event)
     }
 
     /// Waits up to `timeout` for the next event. Returns `None` at the end
     /// of the time, and also earlier when woken without an event (the
     /// database was closed, say): the caller simply asks again.
-    pub(crate) fn wait_pending(&self, timeout: std::time::Duration) -> Option<DomainEvent> {
+    pub(crate) fn wait_pending(&self, timeout: std::time::Duration) -> Option<Queued> {
         let mut memory = self.memory();
         if let Some(event) = pop(&mut memory) {
             return Some(event);
@@ -618,6 +618,18 @@ mod tests {
         gateway.announce_except_rows(Some(1), vec![read(11)], &mut rows);
         gateway.set_active_user(Some(2));
         assert_eq!(drain(&gateway), [DomainEvent::Network { connected: 1, total: 1 }]);
+    }
+
+    // review app-4
+    #[test]
+    fn an_event_is_handed_out_with_the_profile_it_is_about() {
+        let gateway = gateway();
+        gateway.set_active_user(Some(1));
+        let mut rows = Vec::new();
+        gateway.announce_except_rows(Some(1), vec![read(10)], &mut rows);
+        gateway.queue_global(DomainEvent::Network { connected: 1, total: 1 });
+        let next = || EventStream::next(&*gateway, std::time::Duration::ZERO).unwrap().unwrap().profile;
+        assert_eq!((next(), next()), (Some(sx_domain::ProfileId(1)), None));
     }
 
     #[test]

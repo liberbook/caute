@@ -51,7 +51,7 @@ pub fn message_actions(message: &Message, chat: &Chat) -> Vec<MessageAction> {
     if message.deletion.is_none() && first_link(message).is_some() {
         actions.push(MessageAction::OpenLink);
     }
-    if message.deletion.is_none() && has_secret(&message.text) {
+    if message.is_blocked() || message.deletion.is_none() && has_secret(&message.text) {
         actions.push(MessageAction::Reveal);
     }
     actions.push(MessageAction::Info);
@@ -802,6 +802,9 @@ impl ConversationVm {
             row.selected = self.selected == Some(message.id);
             row.marked = self.marked.contains(&message.id);
             row.revealed = self.revealed.contains(&message.id);
+            if message.is_blocked() && !row.revealed {
+                row.hide_content();
+            }
             row.found = found.contains(&message.id);
             if row.found {
                 if let Some(search) = &self.search {
@@ -928,6 +931,20 @@ fn report_reason(code: &str) -> String {
         .into_iter()
         .find(|reason| reason.code() == code)
         .map_or_else(|| code.to_owned(), |reason| reason.label().to_lowercase())
+}
+
+impl MessageRow {
+    /// Leaves only who, when and "blocked", as the classic app shows a
+    /// message of a blocked member until the user reveals it.
+    fn hide_content(&mut self) {
+        self.text = FormattedText::default();
+        self.link = None;
+        self.report = None;
+        self.quote = None;
+        self.file = None;
+        self.reactions.clear();
+        self.forwarded = false;
+    }
 }
 
 /// One message as a row, without the marks that depend on the view model's state.

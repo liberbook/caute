@@ -277,7 +277,7 @@ impl MessageAction {
             Self::SaveFile => "Save file as…",
             Self::ShowQuoted => "Go to quoted message",
             Self::OpenLink => "Open link",
-            Self::Reveal => "Show or hide secret text",
+            Self::Reveal => "Show or hide hidden text",
             Self::Report => "Report to moderators…",
             Self::Retry => "Send again",
             Self::WhoReacted => "Who reacted",

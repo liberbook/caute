@@ -150,6 +150,17 @@ impl Message {
         self.content != Content::Event
     }
 
+    /// Written by a blocked member: what it says is hidden until the user
+    /// asks for it.
+    pub fn is_blocked(&self) -> bool {
+        self.is_message() && self.deletion == Some(Deletion::Blocked)
+    }
+
+    /// Worth telling the user about: new, and not taken away or hidden.
+    pub fn may_notify(&self) -> bool {
+        self.is_unread() && self.deletion.is_none()
+    }
+
     /// The user may change the text.
     pub fn can_edit(&self) -> bool {
         self.direction() == Direction::Sent

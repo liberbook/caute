@@ -1516,6 +1516,37 @@ fn a_chat_with_unread_messages_opens_at_the_first_of_them() {
     assert_eq!(view.rows[view.first_unread.unwrap()], Row::Unread(UnreadRule::new(1)));
 }
 
+// review app-8 (conversation.rs:955)
+#[test]
+fn a_blocked_members_message_is_hidden_until_it_is_revealed() {
+    let mut rig = rig();
+    rig.open(ids::RUST);
+    let sent = rig.backend.receive_file(ids::RUST, "insult.pdf", 10).unwrap();
+    rig.until(|ui| ui.conversation().is_some_and(|c| c.rows.iter().any(|row| matches!(row, Row::Message(m) if m.id == sent.id))));
+    // As the core marks what a blocked member sends.
+    let blocked = sx_domain::Message {
+        text: sx_domain::FormattedText::plain("an insult"),
+        quote: Some(sx_domain::Quote { message: None, author: "dan".into(), text: "a quoted insult".into() }),
+        reactions: vec![sx_domain::ReactionCount { reaction: sx_domain::Reaction("👎".into()), count: 1, mine: false }],
+        deletion: Some(sx_domain::Deletion::Blocked),
+        ..sent
+    };
+    rig.app.store().dispatch(&sx_application::events::DomainEvent::MessageChanged { chat: ids::RUST, message: blocked.clone() });
+    rig.ui.wait_idle();
+    let row = |rig: &Rig| rig.messages().into_iter().find(|m| m.id == blocked.id).unwrap();
+    let hidden = row(&rig);
+    assert_eq!(hidden.deleted.as_deref(), Some("blocked"));
+    assert!(hidden.text.to_plain().is_empty() && hidden.file.is_none() && hidden.quote.is_none() && hidden.reactions.is_empty());
+
+    rig.act(Intent::SelectMessage(blocked.id));
+    rig.act(Intent::Message(MessageAction::Reveal));
+    let shown = row(&rig);
+    assert_eq!((shown.deleted.as_deref(), shown.text.to_plain().as_str()), (Some("blocked"), "an insult"));
+    assert!(shown.file.is_some() && shown.quote.is_some());
+    rig.act(Intent::Message(MessageAction::Reveal));
+    assert!(row(&rig).text.to_plain().is_empty());
+}
+
 #[test]
 fn secret_text_is_revealed_and_several_links_are_offered() {
     let mut rig = rig();
