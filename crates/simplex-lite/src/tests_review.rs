@@ -556,3 +556,29 @@ fn a_long_name_leaves_the_buttons_of_the_header_in_reach() {
         assert!(matches!(h.shell.presenter().modals().last(), Some(Modal::Sheet(_))), "{style:?}, {width}: the info opens");
     }
 }
+
+// ---------------------------------------------------------------- another style in the same place
+
+// review appearance.rs:42
+#[test]
+fn at_the_end_of_a_chat_another_style_or_key_mode_shows_the_end_too() {
+    use sx_presentation::{AppearanceIntent, KeyMode, UiStyle};
+    let (mut rig, _) = rig_with_long_chat(60);
+    let h = &mut rig.h;
+    wheel_to_bottom(h);
+    for change in [
+        AppearanceIntent::SetStyle(UiStyle::Minimal),
+        AppearanceIntent::SetStyle(UiStyle::Normal),
+        AppearanceIntent::SetKeyMode(KeyMode::Vim),
+        AppearanceIntent::SetKeyMode(KeyMode::Standard),
+    ] {
+        ask(h, Intent::Appearance(change));
+        assert!(at_bottom(h), "{change:?}");
+        assert_eq!(visible(h).end, row_count(h), "{change:?}: the last message is in view");
+        // And a new message is followed, as at the end.
+        rig.backend.receive_text(ids::CAROL, "One more").expect("received");
+        let rows = row_count(h);
+        wait_until(h, |h| row_count(h) == rows + 1);
+        assert!(at_bottom(h), "{change:?}: the end is followed");
+    }
+}

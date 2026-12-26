@@ -19,7 +19,7 @@ impl Shell {
     /// The style, key mode or colours changed (a setting, a command, a
     /// key): the theme follows, and what was built for the old ones is
     /// built again. A new style rebuilds the whole screen; the open chat
-    /// stays open and keeps the message at the top of the view.
+    /// stays open and keeps its place: the end, or the message at the top.
     pub(super) fn reconcile_appearance(&mut self, ui: &mut Ui<Msg>) {
         let now = self.presenter.appearance();
         let Some(before) = self.appearance.replace(now) else {
@@ -34,12 +34,17 @@ impl Shell {
             // A key mode changes what rows and fields are built with
             // (numbers, letters, the search row): build them again.
             self.style = style::for_setting(now.style);
-            let top = ui.read::<List, _>(msg::MESSAGES, |list| list.visible_rows().start);
+            let place = ui.read::<List, _>(msg::MESSAGES, |list| (list.visible_rows().start, list.is_at_bottom()));
             self.apply_theme(now, ui);
             self.rebuild_screen(ui);
             self.reconcile_main_now(ui);
-            if let Some(top) = top {
-                ui.with::<List, _>(msg::MESSAGES, |list| list.scroll_to(top, RowAlign::Top));
+            if let Some((top, at_end)) = place {
+                // At the end the newest message stays in view, however tall
+                // the rows are now; elsewhere the message at the top does.
+                ui.with::<List, _>(msg::MESSAGES, |list| match at_end {
+                    true => list.scroll_to_bottom(),
+                    false => list.scroll_to(top, RowAlign::Top),
+                });
             }
             return;
         }
