@@ -160,3 +160,82 @@ fn a_timer_without_a_message_replaces_no_draft() {
     rig.act(Intent::OpenChat(ids::NOTES));
     assert_eq!(rig.draft(ids::BOB).as_deref(), Some("half a thought"));
 }
+
+fn forward(rig: &mut Rig, text: &str, to: ChatRef) {
+    rig.on(text, MessageAction::Forward);
+    rig.act(Intent::ForwardTo(to));
+    assert_eq!(rig.composer().action, "Forward");
+}
+
+// review F10
+#[test]
+fn a_forward_leaves_the_unfinished_message_where_it_was() {
+    let mut rig = rig(ids::BOB);
+    rig.write("only for bob");
+    let file = std::env::temp_dir().join(format!("sx-plan-{}.odt", std::process::id()));
+    rig.attach(file.to_str().unwrap());
+    rig.act(Intent::SetTimer(Some(300)));
+    let before = rig.composer();
+    let carols = rig.sent(ids::CAROL).len();
+
+    forward(&mut rig, "Are you coming", ids::CAROL);
+    let composer = rig.composer();
+    assert_eq!((composer.text.as_str(), composer.attachment, composer.timer), ("", None, None), "a comment starts empty");
+    rig.act(Intent::Activate);
+    rig.ui.wait_idle();
+    assert_eq!(rig.open_chat(), Some(ids::CAROL));
+    assert_eq!(rig.sent(ids::CAROL)[carols..], ["Are you coming on Friday?"], "the message and nothing else");
+    assert_eq!(rig.text(), "");
+    rig.act(Intent::OpenChat(ids::BOB));
+    assert_eq!(rig.composer(), before);
+    let _ = std::fs::remove_file(file);
+}
+
+// review F10
+#[test]
+fn a_cancelled_forward_gives_the_unfinished_message_back() {
+    let mut rig = rig(ids::BOB);
+    rig.write("only for bob");
+    forward(&mut rig, "Are you coming", ids::CAROL);
+    rig.write("a comment");
+    rig.act(Intent::Back);
+    assert_eq!((rig.text().as_str(), rig.composer().action), ("only for bob", "Send"));
+
+    // Leaving the chat gives up the forward, not the message.
+    forward(&mut rig, "Are you coming", ids::CAROL);
+    rig.act(Intent::OpenChat(ids::NOTES));
+    assert_eq!(rig.draft(ids::BOB).as_deref(), Some("only for bob"));
+}
+
+// review F10
+#[test]
+fn a_timer_chosen_before_a_forward_or_an_edit_is_still_on_after_it() {
+    let mut rig = rig(ids::BOB);
+    rig.act(Intent::SetTimer(Some(300)));
+    rig.on("Lovely", MessageAction::Edit);
+    assert_eq!(rig.composer().timer, None);
+    rig.act(Intent::Back);
+    assert_eq!(rig.composer().timer.as_deref(), Some("5min"));
+    forward(&mut rig, "Are you coming", ids::CAROL);
+    rig.write("a comment");
+    rig.act(Intent::Back);
+    assert_eq!((rig.text().as_str(), rig.composer().timer.as_deref()), ("a comment", Some("5min")));
+}
+
+/// The same for an edit, which takes the field as a forward does.
+#[test]
+fn an_edit_gives_the_unfinished_message_back() {
+    let mut rig = rig(ids::BOB);
+    rig.write("half a thought");
+    rig.on("Lovely", MessageAction::Edit);
+    assert!(rig.text().starts_with("Lovely"));
+    rig.write("!!");
+    rig.act(Intent::Activate);
+    assert!(rig.sent(ids::BOB).iter().any(|text| text.starts_with("Lovely") && text.ends_with("!!")));
+    assert_eq!((rig.text().as_str(), rig.composer().action), ("half a thought", "Send"));
+
+    // From an edit to a reply: the edited text is not the answer.
+    rig.on("Lovely", MessageAction::Edit);
+    rig.on("Are you coming", MessageAction::Reply);
+    assert_eq!((rig.text().as_str(), rig.composer().action), ("half a thought", "Send"));
+}

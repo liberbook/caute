@@ -35,10 +35,19 @@ pub enum ComposerMode {
     },
 }
 
+impl ComposerMode {
+    /// The field is lent to something other than the message being written:
+    /// that one is set aside meanwhile.
+    fn borrows_field(&self) -> bool {
+        matches!(self, Self::Edit { .. } | Self::Forward { .. })
+    }
+}
+
 /// The choices of the disappearing-message timer, in seconds.
 pub const TIMERS: [u32; 7] = [30, 300, 3600, 8 * 3600, 86_400, 7 * 86_400, 30 * 86_400];
 
-/// An unsent message kept while the user is in another chat.
+/// An unsent message, kept while the user is in another chat or while the
+/// field is used for something else.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 struct Draft {
     text: String,
@@ -46,6 +55,14 @@ struct Draft {
     attachment: Option<Attachment>,
     timer: Option<u32>,
     mentions: Vec<(String, MemberId)>,
+}
+
+impl Draft {
+    /// No message begun. (A timer, or the people of a mention taken out
+    /// again, is none.)
+    fn is_blank(&self) -> bool {
+        self.text.trim().is_empty() && self.attachment.is_none() && self.mode == ComposerMode::New
+    }
 }
 
 /// Members offered while the user types `@na…`.
@@ -95,6 +112,8 @@ pub struct ComposerVm {
     mention: Option<MentionPopup>,
     /// Members picked from the completion: the name used and who it is.
     mentions: Vec<(String, MemberId)>,
+    /// The message begun before an edit or a forward took the field.
+    aside: Draft,
     /// At most one draft (see [`ComposerVm::save_draft`]).
     drafts: HashMap<ChatRef, Draft>,
     /// Members of the open group, for completion.
@@ -150,26 +169,58 @@ impl ComposerVm {
         &self.mode
     }
 
+    /// Changes what sending will do. An edit and a forward start with an
+    /// empty field; the message begun before them comes back when they end.
     pub fn set_mode(&mut self, mode: ComposerMode) {
+        if self.mode.borrows_field() {
+            self.cancel_mode();
+        }
+        if mode.borrows_field() {
+            self.aside = self.take_draft();
+        }
         self.mode = mode;
     }
 
     /// Starts editing a message: the field gets its text.
     pub fn start_edit(&mut self, message: MessageId, source: String) {
-        self.mode = ComposerMode::Edit { message };
+        self.set_mode(ComposerMode::Edit { message });
         self.input.set(source);
-        self.attachment = None;
-        self.mention = None;
     }
 
-    /// Back to a new message. An edit also drops the text, which was the message's.
+    /// Back to a new message: the one set aside, when there is one. An edit
+    /// also drops the text, which was the message's; the comment of a forward
+    /// stays when there is nothing to take its place.
     pub fn cancel_mode(&mut self) {
-        if matches!(self.mode, ComposerMode::Edit { .. }) {
-            self.input.take();
-            // The names were offered for a place in that text.
-            self.mention = None;
-        }
+        let edit = matches!(self.mode, ComposerMode::Edit { .. });
         self.mode = ComposerMode::New;
+        let aside = std::mem::take(&mut self.aside);
+        if edit || !aside.is_blank() {
+            self.put_draft(aside);
+        } else {
+            self.timer = self.timer.or(aside.timer);
+        }
+    }
+
+    /// Everything of the message being written, out of the field.
+    fn take_draft(&mut self) -> Draft {
+        // The names were offered for a place in that text.
+        self.mention = None;
+        Draft {
+            text: self.input.take(),
+            mode: std::mem::take(&mut self.mode),
+            attachment: self.attachment.take(),
+            timer: self.timer.take(),
+            mentions: std::mem::take(&mut self.mentions),
+        }
+    }
+
+    fn put_draft(&mut self, draft: Draft) {
+        self.mention = None;
+        self.input.set(draft.text);
+        self.mode = draft.mode;
+        self.attachment = draft.attachment;
+        self.timer = draft.timer;
+        self.mentions = draft.mentions;
     }
 
     pub fn attachment(&self) -> Option<&Attachment> {
@@ -308,27 +359,13 @@ impl ComposerVm {
     /// the classic app, one draft is kept, in memory: a draft left in another
     /// chat is dropped, and none survives a restart.
     pub fn save_draft(&mut self, chat: ChatRef) {
-        let draft = Draft {
-            text: self.input.take(),
-            // An edit or a forward belongs to the moment; only replies survive leaving the chat.
-            mode: match std::mem::take(&mut self.mode) {
-                mode @ ComposerMode::Reply { .. } => mode,
-                ComposerMode::Edit { .. } => {
-                    self.attachment = None;
-                    self.drafts.remove(&chat);
-                    self.reset_transient();
-                    return;
-                }
-                _ => ComposerMode::New,
-            },
-            attachment: self.attachment.take(),
-            timer: self.timer.take(),
-            mentions: std::mem::take(&mut self.mentions),
-        };
-        self.reset_transient();
-        // A timer, or the people of a mention taken out again, is no message
-        // begun: it must not take the place of a draft that is one.
-        if draft.text.trim().is_empty() && draft.attachment.is_none() && draft.mode == ComposerMode::New {
+        // An edit or a forward belongs to the moment; only replies survive leaving the chat.
+        if self.mode.borrows_field() {
+            self.cancel_mode();
+        }
+        let draft = self.take_draft();
+        self.members = None;
+        if draft.is_blank() {
             self.drafts.remove(&chat);
         } else {
             // One draft, as in the classic app (`ChatModel.draft` and
@@ -339,21 +376,10 @@ impl ComposerVm {
         }
     }
 
-    fn reset_transient(&mut self) {
-        self.mention = None;
-        self.members = None;
-        self.mentions.clear();
-        self.timer = None;
-    }
-
     /// Brings back what was being written for `chat`.
     pub fn restore_draft(&mut self, chat: ChatRef) {
         let draft = self.drafts.remove(&chat).unwrap_or_default();
-        self.input.set(draft.text);
-        self.mode = draft.mode;
-        self.attachment = draft.attachment;
-        self.timer = draft.timer;
-        self.mentions = draft.mentions;
+        self.put_draft(draft);
     }
 
     /// The unsent text of a chat, for its row in the chat list.
