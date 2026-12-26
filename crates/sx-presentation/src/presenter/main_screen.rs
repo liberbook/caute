@@ -362,6 +362,7 @@ impl Presenter {
                     self.conversation.select(Some(message));
                 }
             }
+            Intent::Deselect => self.conversation.select(None),
             Intent::ShowMessageMenu => self.show_message_menu(),
             Intent::Message(action) => self.message_action(action),
             Intent::ShowDeleteMenu => self.show_delete_menu(),

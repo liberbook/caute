@@ -117,7 +117,8 @@ struct ConversationDrawn {
     /// Whether the search bar is shown, its status line, and how many messages are marked.
     bars: (Option<String>, usize),
     empty: Option<String>,
-    selected: Option<usize>,
+    /// The message, not its row: rows get other numbers when older messages load.
+    selected: Option<MessageId>,
 }
 
 /// What of the composer is on screen.
@@ -178,9 +179,12 @@ pub struct Shell {
     dirty: bool,
     /// Where a menu opens: at the pointer after a click, in the middle after a key.
     menu_at: Option<Point>,
-    /// A message was acted on with the mouse while the composer had the
+    /// This message was acted on with the mouse while the composer had the
     /// focus: give it back once the layers are gone.
-    restore_composer: bool,
+    restore_composer: Option<MessageId>,
+    /// The message is no longer selected, but the user did not ask for the
+    /// end of the conversation: the view stays at the next reconcile.
+    keep_view: bool,
     window_focused: bool,
     effects: Effects,
     loader: Option<Pictures>,
@@ -257,7 +261,8 @@ impl Shell {
             fields: HashMap::new(),
             dirty: true,
             menu_at: None,
-            restore_composer: false,
+            restore_composer: None,
+            keep_view: false,
             window_focused: true,
             effects: Effects::default(),
         }
@@ -578,7 +583,7 @@ impl Shell {
                 self.intent(Intent::ShowMessageMenu);
             }
             Msg::MessageAction(id, action) => {
-                self.restore_composer |= self.presenter.focus() == Focus::Composer;
+                self.restore_later(id);
                 self.intent(Intent::MessageActionOn { message: id, action });
             }
             Msg::SimplexLink(link) => self.intent(Intent::ConnectVia(link)),
@@ -703,8 +708,15 @@ impl Shell {
     }
 
     fn select_by_mouse(&mut self, id: MessageId) {
-        self.restore_composer |= self.presenter.focus() == Focus::Composer;
+        self.restore_later(id);
         self.intent(Intent::SelectMessage(id));
+    }
+
+    /// Message `id` is acted on with the mouse: from the composer, one goes back to it.
+    fn restore_later(&mut self, id: MessageId) {
+        if self.presenter.focus() == Focus::Composer || self.restore_composer.is_some() {
+            self.restore_composer = Some(id);
+        }
     }
 
     /// Presses the submit button of the form on screen: Enter in its last field.
@@ -930,13 +942,20 @@ impl Shell {
 
     /// After a message was acted on with the mouse: back to writing.
     fn restore_focus(&mut self) {
-        if !self.restore_composer || !self.presenter.modals().is_empty() {
+        if !self.presenter.modals().is_empty() {
             return;
         }
-        self.restore_composer = false;
+        let Some(acted_on) = self.restore_composer.take() else {
+            return;
+        };
         let idle = self.drawn.conversation.as_ref().is_some_and(|drawn| drawn.bars == (None, 0));
         if self.presenter.context() == Context::Conversation && idle {
-            self.intent(Intent::Back);
+            // Selected only to act on it; one that was gone to (a quote) stays.
+            if self.drawn.conversation.as_ref().is_some_and(|drawn| drawn.selected == Some(acted_on)) {
+                self.intent(Intent::Deselect);
+                self.keep_view = true;
+            }
+            self.intent(Intent::Focus(Focus::Composer));
         }
     }
 
@@ -1183,7 +1202,16 @@ impl Shell {
         }
         let sent = matches!(ops.first(), Some(Op::Append(_))) && matches!(rows.last(), Some(Row::Message(last)) if last.mine);
         let was = self.drawn.conversation.as_ref().and_then(|drawn| drawn.selected);
-        let moved = selected != was;
+        let selected_id = selected.and_then(|row| match rows.get(row) {
+            Some(Row::Message(message)) => Some(message.id),
+            _ => None,
+        });
+        let moved = selected_id != was;
+        // Deselected by the user on the way back to the end, where one
+        // writes; not because the message was acted on, or is gone.
+        let to_end = !std::mem::take(&mut self.keep_view)
+            && selected.is_none()
+            && was.is_some_and(|was| rows.iter().any(|row| matches!(row, Row::Message(message) if message.id == was)));
         let old_len = self.shared.rows.borrow().len();
         let now_detached = self.detached();
         let was_detached = std::mem::replace(&mut self.drawn.detached, now_detached);
@@ -1221,11 +1249,11 @@ impl Shell {
                 match selected {
                     _ if end_came => list.scroll_to_bottom(),
                     Some(row) if moved && !list.visible_rows().contains(&row) => list.scroll_to(row, RowAlign::Center),
-                    None if (moved && was.is_some()) || sent => list.scroll_to_bottom(),
+                    None if to_end || sent => list.scroll_to_bottom(),
                     _ => {}
                 }
             });
-            if sent || (moved && selected.is_none()) {
+            if sent || to_end {
                 self.show_jump(self.drawn.detached, ui);
             }
         }
@@ -1240,7 +1268,7 @@ impl Shell {
             head: (title.clone(), subtitle.clone(), image.clone()),
             bars: (search.as_ref().map(|search| search.status.clone()), marked),
             empty: self.shared.rows.borrow().is_empty().then_some(empty),
-            selected,
+            selected: selected_id,
         };
         let before = self.drawn.conversation.as_ref();
         let head_changed = before.map(|drawn| &drawn.head) != Some(&now.head);

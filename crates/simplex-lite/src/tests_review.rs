@@ -140,3 +140,133 @@ fn a_menu_entry_and_a_question_still_answer_a_click() {
     h.idle();
     assert!(matches!(h.shell.presenter().modals(), [Modal::Sheet(_)]), "{:?}", h.shell.presenter().modals());
 }
+
+// ---------------------------------------------------------------- the view stays where the user reads
+
+fn visible(h: &mut Headless) -> std::ops::Range<usize> {
+    h.harness.ui.layout_now();
+    h.harness.ui.read::<List, _>(msg::MESSAGES, |list| list.visible_rows()).expect("the conversation")
+}
+
+fn unread(h: &Headless, chat: ChatRef) -> u32 {
+    h.shell.presenter().chat_list().rows.iter().find(|row| row.chat == chat).map_or(0, |row| row.unread)
+}
+
+fn selected(h: &Headless) -> Option<usize> {
+    h.shell.presenter().conversation()?.selected
+}
+
+/// Right-clicks a message near the top of the view.
+fn open_upper_message_menu(h: &mut Headless) {
+    let area = messages(h);
+    for y in (area.y + 40..area.y + 160).step_by(4) {
+        for x in [area.x + 60, area.right() - 40] {
+            h.right_click(x, y);
+            h.idle();
+            if h.shell.presenter().context() == Context::Menu {
+                return;
+            }
+        }
+    }
+    panic!("no message near the top of {area:?}");
+}
+
+/// Carol's chat open at its unread line, with unread messages below the view.
+fn reading_carol(count: usize) -> Rig {
+    let mut rig = rig_with_unread(count);
+    open_chat(&mut rig.h, ids::CAROL);
+    rig.h.idle();
+    assert!(!at_bottom(&mut rig.h));
+    assert!(unread(&rig.h, ids::CAROL) > 0);
+    rig
+}
+
+// review F8
+#[test]
+fn leaving_the_menu_of_an_older_message_keeps_the_view_and_the_unread_ones() {
+    for (messages, how) in [(45, "esc"), (45, "copy"), (45, "beside"), (150, "esc"), (150, "copy")] {
+        let mut rig = reading_carol(messages);
+        let h = &mut rig.h;
+        let (before, left) = (visible(h), unread(h, ids::CAROL));
+        let jump = rect::<Slot<Msg>>(h, msg::JUMP).w;
+        open_upper_message_menu(h);
+        match how {
+            "esc" => press(h, Key::Escape, Mods::NONE),
+            "copy" => click_menu(h, "Copy text"),
+            _ => click_beside(h),
+        }
+        h.idle();
+        assert!(h.shell.presenter().modals().is_empty());
+        assert_eq!(visible(h), before, "{how}, {messages}");
+        assert_eq!(unread(h, ids::CAROL), left, "{how}, {messages}");
+        assert_eq!(selected(h), None, "{how}, {messages}: nothing stays selected");
+        assert_eq!(h.shell.presenter().context(), Context::Composer, "{how}, {messages}: back to writing");
+        assert_eq!(rect::<Slot<Msg>>(h, msg::JUMP).w, jump, "{how}, {messages}: the way to the end is offered as before");
+    }
+}
+
+// review F8
+#[test]
+fn deleting_an_older_message_keeps_the_view() {
+    let mut rig = reading_carol(45);
+    let h = &mut rig.h;
+    // From the messages, so that nothing goes back to the composer by itself.
+    ask(h, Intent::Focus(Focus::Conversation));
+    let left = unread(h, ids::CAROL);
+    open_upper_message_menu(h);
+    let (before, rows) = (visible(h), row_count(h));
+    click_menu(h, "Delete for me");
+    let agree = h.harness.ui.find_text("Delete for me").expect("the button");
+    let title = h.harness.ui.find_text("Delete message for me?").expect("the question");
+    let agree = if agree.y == title.y { rect::<Slot<Msg>>(h, LayerIds::at(0).buttons()) } else { agree };
+    h.click(agree.right() - 10, center(agree).1);
+    wait_until(h, |h| row_count(h) < rows);
+    h.idle();
+    assert_eq!(visible(h).start, before.start);
+    assert_eq!(selected(h), None);
+    assert!(unread(h, ids::CAROL) + 3 >= left, "nothing far below was marked read");
+}
+
+// review F8
+#[test]
+fn escape_from_a_selected_message_still_goes_to_the_end() {
+    for keys in [sx_presentation::KeyMode::Standard, sx_presentation::KeyMode::Vim] {
+        let mut rig = reading_carol(45);
+        let h = &mut rig.h;
+        ask(h, Intent::Appearance(sx_presentation::AppearanceIntent::SetKeyMode(keys)));
+        ask(h, Intent::Focus(Focus::Conversation));
+        for _ in 0..3 {
+            press(h, Key::Up, Mods::NONE);
+        }
+        press(h, Key::PageUp, Mods::NONE);
+        assert!(selected(h).is_some() && !at_bottom(h));
+        press(h, Key::Escape, Mods::NONE);
+        assert_eq!(selected(h), None);
+        assert!(at_bottom(h), "{keys:?}");
+    }
+}
+
+// review F8
+#[test]
+fn older_messages_coming_in_do_not_pull_the_view_to_the_selected_one() {
+    let mut rig = rig();
+    open_chat(&mut rig.h, ids::BOB);
+    let h = &mut rig.h;
+    wheel_to_bottom(h);
+    press(h, Key::Up, Mods::NONE);
+    let message = selected(h).expect("a selected message");
+    let (x, y) = center(messages(h));
+    for _ in 0..60 {
+        let before = loaded(h);
+        h.harness.wheel(x, y, -150.0);
+        let seen = list_pixels(h);
+        h.idle();
+        if loaded(h) > before {
+            assert!(selected(h).expect("still selected") > message);
+            assert!(!visible(h).contains(&selected(h).unwrap()));
+            assert_same_picture(&list_pixels(h), &seen, "the rows on screen stayed where they were");
+            return;
+        }
+    }
+    panic!("no older messages were loaded");
+}
