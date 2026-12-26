@@ -270,3 +270,30 @@ fn older_messages_coming_in_do_not_pull_the_view_to_the_selected_one() {
     }
     panic!("no older messages were loaded");
 }
+
+// ---------------------------------------------------------------- typing goes where the caret is
+
+/// The middle of the message field.
+fn field_middle(h: &mut Headless) -> (i32, i32) {
+    center(rect::<Field>(h, msg::COMPOSER))
+}
+
+// review shell.rs:353
+#[test]
+fn after_a_message_menu_is_left_by_a_click_the_first_letter_is_typed() {
+    for keys in [sx_presentation::KeyMode::Standard, sx_presentation::KeyMode::Vim] {
+        let mut rig = rig();
+        let h = &mut rig.h;
+        ask(h, Intent::Appearance(sx_presentation::AppearanceIntent::SetKeyMode(keys)));
+        open_chat(h, ids::CAROL);
+        h.type_text("dear ");
+        let (x, y) = field_middle(h);
+        open_message_menu(h);
+        h.click(x, y);
+        h.type_text("e");
+        h.idle();
+        assert_eq!(field_text(h, msg::COMPOSER), "dear e", "{keys:?}");
+        assert_eq!(composer_model(h), "dear e", "{keys:?}");
+        assert!(h.shell.presenter().modals().is_empty());
+    }
+}

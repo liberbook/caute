@@ -481,6 +481,8 @@ impl Shell {
             self.layers.pop();
             self.intent(Intent::Back);
         }
+        // What comes next (a letter) is for the composer again already.
+        self.restore_focus();
     }
 
     fn hints(&self, context: Context, ui: &mut Ui<Msg>) -> Hints {
