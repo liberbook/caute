@@ -101,7 +101,7 @@ pub fn parse(json: &str) -> serde_json::Result<Value> {
     serde_json::from_str(json).or_else(|_| serde_json::from_str(&readable(json)))
 }
 
-/// The JSON with `null` in place of numbers no `f64` can hold and of
+/// The JSON with `null` in place of numbers the parser refuses and of
 /// everything nested deeper than the parser goes.
 fn readable(json: &str) -> String {
     /// `serde_json` refuses the 128th level.
@@ -127,7 +127,9 @@ fn readable(json: &str) -> String {
                     at += 1;
                 }
                 let number = &json[start..at];
-                if number.parse::<f64>().is_ok_and(f64::is_infinite) { "null" } else { number }
+                // The parser that refuses a number decides: its limit is not
+                // exactly the one of `str::parse::<f64>`.
+                if serde_json::from_str::<Value>(number).is_ok() { number } else { "null" }
             }
             b'{' | b'[' => {
                 depth += 1;
@@ -257,5 +259,19 @@ mod tests {
             serde_json::json!({"type": "zzz", "text": "hi \"1.0e2000", "x": null, "y": [null], "z": 2.5})
         );
         assert!(parse("{\"a\":1e2000").is_err() && parse("[}").is_err(), "text that is not JSON stays an error");
+    }
+
+    // second review of F2: numbers that `f64` holds but the parser refuses
+    #[test]
+    fn a_number_just_past_the_parsers_limit_does_not_hide_the_chat_list() {
+        let list = include_str!("../../../fixtures/core-7.1.6/get_chats_after.json");
+        let long = format!("17976931348623158{}", "0".repeat(292));
+        for number in ["1.7976931348623158e308", "-1.7976931348623158e308", &long, &format!("-{long}"), "1e309", "-"] {
+            let at = list.find(r#""msgContent""#).unwrap();
+            let start = at + list[at..].find('{').unwrap();
+            let end = start + list[start..].find('}').unwrap() + 1;
+            let json = format!(r#"{}{{"type":"zzz","text":"hi","x":{number}}}{}"#, &list[..start], &list[end..]);
+            assert!(decode(&json).is_ok(), "{number:.30}");
+        }
     }
 }

@@ -27,17 +27,39 @@ pub(crate) fn layered<'a>(
     prefix: &'a str,
     classic: &'a dyn Fn(&str) -> Option<String>,
 ) -> impl Fn(&str) -> Option<String> + 'a {
-    move |key| own.get(&format!("{prefix}{key}")).or_else(|| classic(key))
+    // An empty value is how a saved setting is taken back (there is no removal).
+    move |key| own.get(&format!("{prefix}{key}")).filter(|value| !value.is_empty()).or_else(|| classic(key))
 }
 
 /// The network configuration to start with.
 pub(crate) fn network_at_start(own: &dyn Preferences, classic: &dyn Fn(&str) -> Option<String>) -> NetworkConfig {
+    forget_saved_defaults(own);
     let lookup = layered(own, settings_keys::NETWORK_PREFIX, classic);
     // The classic app always sends its network settings, and its defaults
     // (private message routing on) differ from the bare core's. Without
     // saved settings the same defaults are used, so nobody loses protection
     // by switching clients.
     NetworkConfig::from_settings(&lookup).unwrap_or_else(NetworkConfig::classic_defaults)
+}
+
+/// Versions before the review fix F4 saved every network setting with the
+/// first change, so "no proxy" stayed saved and a proxy turned on later in
+/// the classic app was ignored. Such a file has all of them; those that are
+/// the classic defaults were most likely never chosen and are taken back, so
+/// that the classic app's values count again. (A "no proxy" chosen on
+/// purpose at that time cannot be told apart and follows the classic app.)
+fn forget_saved_defaults(own: &dyn Preferences) {
+    let key = |name: &str| format!("{}{name}", settings_keys::NETWORK_PREFIX);
+    let defaults = NetworkConfig::classic_defaults().to_settings();
+    if !defaults.iter().all(|(name, _)| own.get(&key(name)).is_some_and(|saved| !saved.is_empty())) {
+        return;
+    }
+    for (name, default) in &defaults {
+        if own.get(&key(name)).as_deref() == Some(default.as_str()) {
+            // Best effort: what cannot be written now is tried at the next start.
+            let _ = own.set(&key(name), "");
+        }
+    }
 }
 
 /// A switch the classic app keeps as `true`/`false`, with the same order of precedence.
@@ -107,6 +129,18 @@ fn save_network(own: &dyn Preferences, before: &NetworkConfig, applied: &Network
     Ok(())
 }
 
+/// `applied` with the proxy of `before` when the user left the proxy as the
+/// settings page showed it. The page shows what the core reports, and the core
+/// writes an address in its own way (`:9050` comes back as `127.0.0.1:9050`),
+/// so the texts differ although nothing was changed.
+fn same_proxy(before: &NetworkConfig, shown: Option<&Option<String>>, asked: &Option<String>, applied: NetworkConfig) -> NetworkConfig {
+    if shown == Some(asked) {
+        NetworkConfig { socks_proxy: before.socks_proxy.clone(), ..applied }
+    } else {
+        applied
+    }
+}
+
 /// The gateway's network control, with every applied change written to this
 /// program's preferences (under the classic app's key names, prefixed).
 pub(crate) struct SavedNetwork {
@@ -121,9 +155,10 @@ impl NetworkControl for SavedNetwork {
 
     fn apply(&self, settings: &NetworkSettings) -> Result<()> {
         let before = self.gateway.network_config().unwrap_or_else(NetworkConfig::classic_defaults);
+        let shown = self.settings().ok().map(|shown| shown.socks_proxy);
         NetworkControl::apply(&*self.gateway, settings)?;
         match self.gateway.network_config() {
-            Some(applied) => save_network(&*self.preferences, &before, &applied),
+            Some(applied) => save_network(&*self.preferences, &before, &same_proxy(&before, shown.as_ref(), &settings.socks_proxy, applied)),
             None => Ok(()),
         }
     }
@@ -258,5 +293,46 @@ mod tests {
         own.set(settings_keys::ENCRYPT_LOCAL_FILES, "true").unwrap();
         assert!(flag_at_start(&own, settings_keys::ENCRYPT_LOCAL_FILES, Some("false".into()), true));
         assert!(!flag_at_start(&own, settings_keys::RECORD_CONSOLE, None, false));
+    }
+
+    // second review of F4
+    #[test]
+    fn a_proxy_the_user_did_not_touch_is_not_saved_with_another_change() {
+        let own = Own::default();
+        let before = network_at_start(&own, &classic(&[(network_keys::USE_SOCKS_PROXY, "true")]));
+        assert_eq!(before.socks_proxy.as_deref(), Some(":9050"));
+        // The core reports the same proxy in its own words; the page showed that.
+        let shown = Some("127.0.0.1:9050".to_owned());
+        let applied = NetworkConfig { smp_proxy_mode: "never".into(), socks_proxy: shown.clone(), ..before.clone() };
+        save_network(&own, &before, &same_proxy(&before, Some(&shown), &shown, applied.clone())).unwrap();
+        let saved: Vec<String> = own.0.lock().unwrap().keys().cloned().collect();
+        assert_eq!(saved, [format!("{}{}", settings_keys::NETWORK_PREFIX, network_keys::SMP_PROXY_MODE)]);
+        // The user moves the proxy in the classic app: that counts here.
+        let moved = classic(&[(network_keys::USE_SOCKS_PROXY, "true"), (network_keys::PROXY, "10.0.0.5:9050")]);
+        assert!(network_at_start(&own, &moved).socks_proxy.is_some_and(|proxy| proxy.contains("10.0.0.5")));
+        // A proxy the user did change is saved.
+        let asked = Some("10.1.1.1:9050".to_owned());
+        let changed = same_proxy(&before, Some(&shown), &asked, NetworkConfig { socks_proxy: asked.clone(), ..applied });
+        assert_eq!(changed.socks_proxy, asked);
+    }
+
+    // second review of F4
+    #[test]
+    fn a_file_of_the_version_that_saved_everything_follows_the_classic_app_again() {
+        let own = Own::default();
+        let key = |name: &str| format!("{}{name}", settings_keys::NETWORK_PREFIX);
+        for (name, value) in NetworkConfig::classic_defaults().to_settings() {
+            own.set(&key(name), &value).unwrap();
+        }
+        // The one thing the user had changed then.
+        own.set(&key(network_keys::SMP_PROXY_MODE), "Never").unwrap();
+        let on = classic(&[(network_keys::USE_SOCKS_PROXY, "true")]);
+        let config = network_at_start(&own, &on);
+        assert!(config.socks_proxy.is_some(), "the classic app's proxy counts again");
+        assert_eq!(config.smp_proxy_mode, "never", "what was chosen here stays");
+        // A setting saved by this version is not touched: not all of them are there.
+        let own = Own::default();
+        own.set(&key(network_keys::USE_SOCKS_PROXY), "false").unwrap();
+        assert_eq!(network_at_start(&own, &on).socks_proxy, None);
     }
 }
