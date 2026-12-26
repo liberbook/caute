@@ -374,16 +374,19 @@ impl Presenter {
     }
 
     pub(crate) fn move_tag(&mut self, tag: TagId, up: bool) {
-        let mut order: Vec<TagId> = self.state.tags.iter().map(|t| t.id).collect();
-        let Some(at) = order.iter().position(|id| *id == tag) else {
-            return;
-        };
-        let to = if up { at.checked_sub(1) } else { Some(at + 1).filter(|to| *to < order.len()) };
-        let Some(to) = to else {
-            return;
-        };
-        order.swap(at, to);
-        self.app.run(move |app| app.edit_tags().reorder(&order));
+        // In the order as it is by then: the tag may have been moved just before.
+        self.app.run(move |app| {
+            let mut order: Vec<TagId> = app.store().read(|state| state.tags.iter().map(|t| t.id).collect());
+            let Some(at) = order.iter().position(|id| *id == tag) else {
+                return Ok(());
+            };
+            let to = if up { at.checked_sub(1) } else { Some(at + 1).filter(|to| *to < order.len()) };
+            let Some(to) = to else {
+                return Ok(());
+            };
+            order.swap(at, to);
+            app.edit_tags().reorder(&order)
+        });
     }
 
     // ---- links that say who they lead to

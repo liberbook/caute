@@ -542,3 +542,41 @@ fn what_a_front_end_does_by_itself_is_not_the_user_going_on() {
     rig.ui.wait_idle();
     assert!(matches!(rig.ui.modals(), [Modal::Menu(_)]), "{:?}", rig.ui.modals());
 }
+
+// second review 7
+#[test]
+fn two_tags_ticked_quickly_are_both_changed() {
+    let mut rig = rig();
+    let tags: Vec<_> = rig.ui.state().tags.iter().map(|tag| tag.id).collect();
+    assert!(tags.len() > 1);
+    let has = |rig: &Rig| -> Vec<bool> {
+        let row = rig.ui.state().chat(ids::RUST).unwrap();
+        tags.iter().map(|tag| row.tags.contains(tag)).collect()
+    };
+    let before = has(&rig);
+    let busy = rig.busy();
+    for tag in &tags {
+        rig.at_once(Intent::ToggleChatTag(ids::RUST, *tag));
+    }
+    drop(busy);
+    rig.ui.wait_idle();
+    assert_eq!(has(&rig), before.iter().map(|had| !had).collect::<Vec<_>>());
+}
+
+// second review 7
+#[test]
+fn a_tag_moved_twice_quickly_moves_two_places() {
+    let mut rig = rig();
+    rig.app.run(|app| app.edit_tags().create(None, "Third"));
+    rig.ui.wait_idle();
+    let order = |rig: &Rig| -> Vec<_> { rig.ui.state().tags.iter().map(|tag| tag.id).collect() };
+    let before = order(&rig);
+    let last = *before.last().unwrap();
+    assert!(before.len() > 2);
+    let busy = rig.busy();
+    rig.at_once(Intent::MoveTag(last, true));
+    rig.at_once(Intent::MoveTag(last, true));
+    drop(busy);
+    rig.ui.wait_idle();
+    assert_eq!(order(&rig).iter().position(|tag| *tag == last), Some(before.len() - 3));
+}
