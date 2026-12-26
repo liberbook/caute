@@ -476,6 +476,32 @@ mod tests {
         assert_eq!(announced(muted), 1, "the active profile, muted or not");
     }
 
+    // review: profiles.rs:43
+    #[test]
+    fn a_profile_muted_or_hidden_while_the_program_runs_stops_notifying() {
+        use crate::map::fixtures::{fixture, response};
+        let mut message: serde_json::Value = serde_json::from_str(fixture!("event_new_chat_items_text")).unwrap();
+        message["result"]["user"]["userId"] = 2.into();
+        let notified = |gateway: &CoreGateway| {
+            gateway.absorb(&message.to_string(), &mut Vec::new());
+            events(gateway).iter().filter(|event| matches!(event, DomainEvent::ProfileMessages { .. })).count()
+        };
+        let Response::UserPrivacy { updated_user } = response(fixture!("response_user_privacy_hidden")) else { panic!() };
+        let mut muted = updated_user.clone();
+        muted.view_pwd_hash = None;
+        let mut heard = muted.clone();
+        heard.show_ntfs = true;
+        for silent in [updated_user, muted] {
+            let gateway = gateway();
+            gateway.remember_profiles(&[map::profile::profile(&heard)]);
+            assert_eq!(notified(&gateway), 1);
+            gateway.took_change("/_mute user 2", Response::UserPrivacy { updated_user: silent }).unwrap();
+            assert_eq!(notified(&gateway), 0);
+            gateway.took_change("/_unmute user 2", Response::UserPrivacy { updated_user: heard.clone() }).unwrap();
+            assert_eq!(notified(&gateway), 1);
+        }
+    }
+
     #[test]
     fn unexpected_answers_are_named() {
         let error = unexpected("/_start main=on", &Response::CmdOk);

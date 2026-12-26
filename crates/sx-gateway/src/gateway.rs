@@ -37,7 +37,7 @@ struct Memory {
     /// Events ready for the application, ahead of the core's own, each with
     /// the profile it belongs to.
     pending: VecDeque<Queued>,
-    /// The profiles as last listed, for notifications about profiles that
+    /// The profiles as last listed or changed, for notifications about profiles that
     /// are not active.
     profiles: HashMap<i64, sx_domain::Profile>,
     /// The chats the application has been told about.
@@ -372,7 +372,12 @@ impl CoreGateway {
         self.memory().profiles = profiles.iter().map(|profile| (profile.id.0, profile.clone())).collect();
     }
 
-    /// A profile as last listed.
+    /// Notes one profile as the core has it after a change.
+    pub(crate) fn remember_profile(&self, profile: &sx_domain::Profile) {
+        self.memory().profiles.insert(profile.id.0, profile.clone());
+    }
+
+    /// A profile as last listed or changed.
     pub(crate) fn known_profile(&self, user: i64) -> Option<sx_domain::Profile> {
         self.memory().profiles.get(&user).cloned()
     }
