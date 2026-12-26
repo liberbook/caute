@@ -346,7 +346,8 @@ impl ComposerVm {
         let query = query.to_lowercase();
         let candidates: Vec<Member> = members
             .iter()
-            .filter(|m| m.status.is_current() && m.display_name.to_lowercase().starts_with(&query))
+            .filter(|m| m.status.is_current())
+            .filter(|m| [&m.display_name, &m.profile_name].iter().any(|name| name.to_lowercase().starts_with(&query)))
             .take(6)
             .cloned()
             .collect();
@@ -367,13 +368,14 @@ impl ComposerVm {
         }
     }
 
-    /// Puts the chosen member's name into the text. False when there is no popup.
+    /// Puts the chosen member's name into the text: the one the others know,
+    /// not the user's alias, which is private. False when there is no popup.
     pub fn accept_mention(&mut self) -> bool {
         let Some(popup) = self.mention.take() else {
             return false;
         };
         let member = &popup.candidates[popup.selected];
-        let name = &member.display_name;
+        let name = &member.profile_name;
         let written = if name.contains(char::is_whitespace) { format!("@'{name}' ") } else { format!("@{name} ") };
         self.input.replace_before_cursor(popup.start, &written);
         self.mentions.retain(|(known, _)| known != name);
@@ -527,7 +529,7 @@ mod tests {
     use sx_domain::{MemberStatus, Role};
 
     fn member(id: i64, name: &str, status: MemberStatus) -> Member {
-        Member { image: None, id: MemberId(id), display_name: name.into(), role: Role::Member, status, blocked_by_me: false, blocked_for_all: false }
+        Member { image: None, id: MemberId(id), display_name: name.into(), profile_name: name.into(), role: Role::Member, status, blocked_by_me: false, blocked_for_all: false }
     }
 
     fn typing(composer: &mut ComposerVm, text: &str) {
@@ -566,6 +568,24 @@ mod tests {
         let outgoing = composer.take_outgoing();
         assert_eq!(outgoing.mentions, [("Bo Peep".to_owned(), MemberId(2)), ("carol".to_owned(), MemberId(4))]);
         assert!(composer.is_blank());
+    }
+
+    /// Review F11: the others know a member by their own name; the alias the
+    /// user gave is private.
+    #[test]
+    fn a_mention_names_a_member_as_the_others_know_them() {
+        let mut composer = ComposerVm::default();
+        let robert = Member { profile_name: "robert".into(), ..member(1, "Bobby", MemberStatus::Active) };
+        composer.set_members(GroupId(1), vec![robert]);
+        for typed in ["@Bo", "@rob"] {
+            typing(&mut composer, typed);
+            let shown = &composer.mention().expect("found by either name").candidates[0].display_name;
+            assert_eq!(shown, "Bobby");
+            assert!(composer.accept_mention());
+            let outgoing = composer.take_outgoing();
+            assert_eq!(outgoing.text.trim(), "@robert");
+            assert_eq!(outgoing.mentions, [("robert".to_owned(), MemberId(1))]);
+        }
     }
 
     #[test]

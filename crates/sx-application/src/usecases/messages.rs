@@ -23,7 +23,7 @@ pub const MAX_MENTIONS: usize = 3;
 
 /// The members a text mentions: those already chosen (`given`, from the
 /// completion popup) and every other `@name` the text contains whose name
-/// is exactly the display name of one current member. `text` is the message
+/// is exactly the profile name of one current member. `text` is the message
 /// as the chat core's markdown reads it, so a name of several words counts
 /// when it is written `@'two words'`.
 ///
@@ -41,7 +41,7 @@ pub fn mentions(text: &FormattedText, members: &[Member], given: &[(String, Memb
         }
         let chosen = given.iter().find(|(known, _)| known == name).map(|(_, id)| *id);
         let by_name = || {
-            let mut named = members.iter().filter(|m| m.status.is_current() && m.display_name == *name);
+            let mut named = members.iter().filter(|m| m.status.is_current() && m.profile_name == *name);
             match (named.next(), named.next()) {
                 (Some(only), None) => Some(only.id),
                 _ => None,

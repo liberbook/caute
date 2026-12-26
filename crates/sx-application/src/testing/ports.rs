@@ -874,7 +874,8 @@ impl Groups for FakeBackend {
         members.push(Member {
             image: None,
             id,
-            display_name: name,
+            display_name: name.clone(),
+            profile_name: name,
             role,
             status: MemberStatus::Invited,
             blocked_by_me: false,

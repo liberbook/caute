@@ -275,7 +275,7 @@ mod typed_mentions {
     use sx_domain::{Format, FormattedText, Member, MemberId, MemberStatus, Span};
 
     fn member(id: i64, name: &str, status: MemberStatus) -> Member {
-        Member { image: None, id: MemberId(id), display_name: name.into(), role: Role::Member, status, blocked_by_me: false, blocked_for_all: false }
+        Member { image: None, id: MemberId(id), display_name: name.into(), profile_name: name.into(), role: Role::Member, status, blocked_by_me: false, blocked_for_all: false }
     }
 
     /// Text as the core's markdown reads it: the names are the mentions.
@@ -309,6 +309,14 @@ mod typed_mentions {
         assert!(mentions(&text(&["Bob", "gone", "sam", "nobody"]), &members(), &[]).is_empty());
         // Named twice, mentioned once.
         assert_eq!(mentions(&text(&["bob", "bob"]), &members(), &[]).len(), 1);
+    }
+
+    /// Review F11: the alias is only how the user sees the member.
+    #[test]
+    fn a_typed_name_is_the_members_own_not_the_alias() {
+        let robert = Member { profile_name: "robert".into(), ..member(1, "Bobby", MemberStatus::Active) };
+        let found = mentions(&text(&["Bobby", "robert"]), &[robert], &[]);
+        assert_eq!(found, [("robert".to_owned(), MemberId(1))]);
     }
 
     #[test]

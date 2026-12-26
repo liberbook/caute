@@ -50,7 +50,7 @@ fn file(world: &mut World, name: &str, size: u64, direction: TransferDirection, 
 }
 
 fn member(id: i64, name: &str, role: Role, status: MemberStatus) -> Member {
-    Member { image: None, id: MemberId(id), display_name: name.to_owned(), role, status, blocked_by_me: false, blocked_for_all: false }
+    Member { image: None, id: MemberId(id), display_name: name.to_owned(), profile_name: name.to_owned(), role, status, blocked_by_me: false, blocked_for_all: false }
 }
 
 fn from(member: &Member) -> Sender {
