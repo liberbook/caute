@@ -144,7 +144,8 @@ impl Presenter {
                         browser.edit(&edit);
                         Outcome::Stay
                     }
-                    Intent::ShowPathForm => Outcome::Run(Intent::ShowPathForm),
+                    // The second is the answer to "Replace …?", asked over the browser.
+                    Intent::ShowPathForm | Intent::SaveFileTo { .. } => Outcome::Run(intent),
                     _ => Outcome::Stay,
                 }
             }
