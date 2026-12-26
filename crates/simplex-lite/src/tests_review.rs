@@ -514,3 +514,45 @@ fn a_stopped_chat_is_started_with_the_button() {
     wait_until(h, |h| h.shell.presenter().screen() == Screen::Main);
     assert!(rig.backend.is_started());
 }
+
+// ---------------------------------------------------------------- the header of a chat with a long name
+
+// review conversation.rs:59
+#[test]
+fn a_long_name_leaves_the_buttons_of_the_header_in_reach() {
+    for (style, width) in [
+        (sx_presentation::UiStyle::Normal, 1000),
+        (sx_presentation::UiStyle::Normal, 420),
+        (sx_presentation::UiStyle::Minimal, 1000),
+        (sx_presentation::UiStyle::Minimal, 420),
+    ] {
+        let mut rig = rig();
+        let details = sx_application::ports::GroupDetails {
+            display_name: "The reading group of the long street behind the old harbour, second floor".repeat(2),
+            ..Default::default()
+        };
+        let group = rig.app.create_group().execute(&details, false).expect("created");
+        let h = &mut rig.h;
+        h.harness.resize(width, 700);
+        ask(h, Intent::Appearance(sx_presentation::AppearanceIntent::SetStyle(style)));
+        ask(h, Intent::OpenChat(group));
+        wait_until(h, |h| h.shell.presenter().conversation().is_some_and(|c| c.chat == group));
+        let header = rect::<Slot<Msg>>(h, msg::HEADER);
+        let y = center(header).1;
+        // The chat's menu is the last thing in the header, the search beside it.
+        h.click(header.right() - 28, y);
+        h.idle();
+        assert!(top_menu(h).is_some(), "{style:?}, {width}: the menu opens");
+        press(h, Key::Escape, Mods::NONE);
+        let search = if style == sx_presentation::UiStyle::Normal { 28 + 36 } else { 28 + 48 };
+        h.click(header.right() - search, y);
+        h.idle();
+        assert_eq!(h.shell.presenter().context(), Context::ChatSearch, "{style:?}, {width}: the search opens");
+        press(h, Key::Escape, Mods::NONE);
+        // The name opens the info, wherever it is clicked.
+        ask(h, Intent::Focus(Focus::Conversation));
+        h.click(center(header).0, y);
+        h.idle();
+        assert!(matches!(h.shell.presenter().modals().last(), Some(Modal::Sheet(_))), "{style:?}, {width}: the info opens");
+    }
+}
