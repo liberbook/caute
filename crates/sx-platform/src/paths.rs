@@ -30,12 +30,12 @@ pub struct DataPaths {
 
 impl DataPaths {
     /// Works the folders out from an environment lookup (`HOME`,
-    /// `XDG_DATA_HOME`, `XDG_CONFIG_HOME`) and the overrides. Touches no file.
+    /// `XDG_DATA_HOME`, `XDG_CONFIG_HOME`) and the overrides. Changes no file.
     ///
     /// With a data folder override the classic settings are not used unless a
     /// folder for them is given too: settings of the user's real profile (a
     /// stored passphrase, a proxy) do not belong to other data. The exception
-    /// is an override that names the classic data folder itself.
+    /// is an override that names the classic data folder itself, by any path.
     pub fn resolve(env: &dyn Fn(&str) -> Option<String>, overrides: PathOverrides) -> Result<Self> {
         let home = env("HOME")
             .filter(|value| !value.is_empty())
@@ -66,7 +66,7 @@ impl DataPaths {
                         .unwrap_or(default_classic_config),
                 ),
             ),
-            Some(custom) if normalized(&custom) == normalized(&classic_data_dir) => (
+            Some(custom) if same_folder(&custom, &classic_data_dir) => (
                 classic_data_dir.clone(),
                 Some(
                     overrides
@@ -93,19 +93,9 @@ impl DataPaths {
         &self.data_dir
     }
 
-    /// Whether the data folder is the classic app's. Besides comparing the
-    /// names this follows symbolic links, so it looks at the file system.
+    /// Whether the data folder is the classic app's, whatever it is called.
     pub fn uses_classic_data(&self) -> bool {
-        if normalized(&self.data_dir) == normalized(&self.classic_data_dir) {
-            return true;
-        }
-        match (
-            std::fs::canonicalize(&self.data_dir),
-            std::fs::canonicalize(&self.classic_data_dir),
-        ) {
-            (Ok(ours), Ok(classic)) => ours == classic,
-            _ => false,
-        }
+        same_folder(&self.data_dir, &self.classic_data_dir)
     }
 
     /// What the core takes as the database name: `<data>/simplex_v1`, to which
@@ -187,6 +177,18 @@ impl DataPaths {
 /// every version of the program.
 fn fnv1a(bytes: &[u8]) -> u64 {
     bytes.iter().fold(0xcbf2_9ce4_8422_2325, |hash, byte| (hash ^ u64::from(*byte)).wrapping_mul(0x0100_0000_01b3))
+}
+
+/// Whether two paths name one folder. Besides comparing the names this
+/// follows relative paths and symbolic links, so it looks at the file system.
+fn same_folder(one: &Path, other: &Path) -> bool {
+    if normalized(one) == normalized(other) {
+        return true;
+    }
+    match (std::fs::canonicalize(one), std::fs::canonicalize(other)) {
+        (Ok(one), Ok(other)) => one == other,
+        _ => false,
+    }
 }
 
 /// The path without `.` parts and trailing separators, for comparing names.
@@ -348,5 +350,34 @@ mod tests {
             paths.classic_settings_file(),
             Some(PathBuf::from("/home/u/.config/simplex/settings.properties"))
         );
+    }
+
+    // review: paths.rs:69
+    #[test]
+    fn the_classic_folder_is_known_by_any_of_its_names() {
+        let root = std::env::temp_dir().join(format!("sx-platform-paths-{}", std::process::id()));
+        let up: PathBuf = std::env::current_dir().unwrap().components().skip(1).map(|_| "..").collect();
+        let relative = up.join(root.strip_prefix("/").unwrap());
+        let classic = root.join("data/simplex");
+        std::fs::create_dir_all(&classic).unwrap();
+        std::os::unix::fs::symlink(&classic, root.join("link")).unwrap();
+        std::fs::create_dir_all(root.join("other")).unwrap();
+        let (data, config) = (root.join("data"), root.join("config"));
+        let resolve = |named: PathBuf| {
+            let env = |name: &str| match name {
+                "XDG_DATA_HOME" => Some(data.to_str().unwrap().to_owned()),
+                "XDG_CONFIG_HOME" => Some(config.to_str().unwrap().to_owned()),
+                _ => None,
+            };
+            DataPaths::resolve(&env, PathOverrides { data_dir: Some(named), classic_config_dir: None }).unwrap()
+        };
+        let named = [relative.join("data/simplex"), root.join("link"), root.join("other/../data/simplex")].map(resolve);
+        let other = resolve(root.join("other"));
+        std::fs::remove_dir_all(&root).unwrap();
+        for paths in named {
+            assert_eq!(paths.classic_settings_file(), Some(config.join("simplex/settings.properties")));
+            assert_eq!(paths.data_dir(), classic);
+        }
+        assert_eq!(other.classic_settings_file(), None);
     }
 }
