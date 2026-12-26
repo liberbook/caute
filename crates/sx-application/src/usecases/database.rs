@@ -43,15 +43,36 @@ fn start_again(app: &App) -> Result<()> {
 /// if it was running, whether the work succeeded or not.
 fn while_stopped<T>(app: &App, work: impl FnOnce() -> Result<T>) -> Result<T> {
     let was_running = stop_if_running(app)?;
-    let done = work();
-    if was_running {
-        let started = start_again(app);
-        // The work's own failure is the one worth reporting.
-        if done.is_ok() {
-            started?;
+    match work() {
+        Ok(done) => {
+            if was_running {
+                start_again(app)?;
+            }
+            Ok(done)
+        }
+        Err(error) => {
+            // The work's own failure is the one worth reporting.
+            go_on_after_failure(app, was_running);
+            Err(error)
         }
     }
-    done
+}
+
+/// After work on the stopped chat failed: goes on as before when nothing was
+/// touched. The core may have closed the database before the failure, though,
+/// and does not open it again; it may even report a start as done then. So
+/// the database is asked first, and when it does not answer it is closed for
+/// good: the front end unlocks it again.
+fn go_on_after_failure(app: &App, was_running: bool) {
+    if app.store().read(|state| state.phase != Phase::Stopped) {
+        return; // the work has said already where things stand
+    }
+    if app.ports().profiles.list().is_err() {
+        let _ = app.ports().control.close();
+        app.store().dispatch(&DomainEvent::DataClosed);
+    } else if was_running {
+        let _ = start_again(app);
+    }
 }
 
 /// Stops sending and receiving ("stop chat" of the settings). The database
@@ -110,13 +131,15 @@ impl ChangePassphrase<'_> {
             // The core does not go on with a store it re-encrypted: the
             // database is opened anew with the new passphrase.
             ports.control.close()?;
-            match ports.session.open(new, false)? {
-                OpenOutcome::Opened => {}
-                other => {
-                    let reason = format!("The database could not be opened again: {other:?}");
-                    set_phase(app, Phase::Failed(reason.clone()));
-                    return Err(AppError::Core(reason));
-                }
+            let problem = match ports.session.open(new, false) {
+                Ok(OpenOutcome::Opened) => None,
+                Ok(other) => Some(format!("{other:?}")),
+                Err(error) => Some(error.to_string()),
+            };
+            if let Some(problem) = problem {
+                let reason = format!("The database could not be opened again: {problem}");
+                set_phase(app, Phase::Failed(reason.clone()));
+                return Err(AppError::Core(reason));
             }
             // The gateway starts from a clean slate after opening.
             app.load_chat_list().execute()
@@ -159,15 +182,14 @@ impl ImportArchive<'_> {
         let was_running = stop_if_running(app)?;
         match app.ports().database.import(archive) {
             Ok(problems) => {
-                app.ports().control.close()?;
+                // What was open is replaced: whatever closing it says, it
+                // is of no use any more.
+                let _ = app.ports().control.close();
                 app.store().dispatch(&DomainEvent::DataClosed);
                 Ok(problems)
             }
             Err(error) => {
-                // Nothing was replaced: go on as before.
-                if was_running {
-                    let _ = start_again(app);
-                }
+                go_on_after_failure(app, was_running);
                 Err(error)
             }
         }
@@ -197,7 +219,7 @@ impl DeleteFiles<'_> {
 /// The chat is stopped first. Afterwards the phase is `Locked` and no
 /// database exists, so the front end goes through its first-start flow
 /// (`App::unlock().is_new_database()` is true: choose a passphrase, create
-/// a profile). When the deletion fails nothing is lost and the chat runs on.
+/// a profile). When the deletion is refused nothing is lost and the chat runs on.
 #[derive(Debug)]
 pub struct DeleteAllData<'a> {
     pub(crate) app: &'a Arc<App>,
@@ -213,9 +235,7 @@ impl DeleteAllData<'_> {
                 Ok(())
             }
             Err(error) => {
-                if was_running {
-                    let _ = start_again(app);
-                }
+                go_on_after_failure(app, was_running);
                 Err(error)
             }
         }

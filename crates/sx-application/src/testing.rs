@@ -231,6 +231,9 @@ impl World {
 
     /// Fails once when a test asked for it with [`FakeBackend::fail_next`].
     pub(crate) fn check(&mut self) -> Result<()> {
+        if self.settings.store_closed {
+            return Err(AppError::Core("The database is closed.".into()));
+        }
         match self.fail_after.take() {
             None => Ok(()),
             Some((0, error)) => Err(error),
@@ -743,6 +746,13 @@ impl FakeBackend {
     #[must_use]
     pub fn with_import_passphrase(self, passphrase: &str) -> Self {
         self.world().settings.import_passphrase = Some(passphrase.to_owned());
+        self
+    }
+
+    /// An import fails halfway, when the core has closed the databases.
+    #[must_use]
+    pub fn with_broken_import(self) -> Self {
+        self.world().settings.import_breaks = true;
         self
     }
 

@@ -32,6 +32,10 @@ pub(crate) struct SettingsData {
     pub(crate) database_exists: bool,
     /// The store was re-encrypted or replaced and must be opened again.
     pub(crate) store_changed: bool,
+    /// An operation failed after the core had closed the store: nothing can
+    /// be read until the database is opened again.
+    pub(crate) store_closed: bool,
+    pub(crate) import_breaks: bool,
     pub(crate) exported: Vec<PathBuf>,
     pub(crate) imported: Option<PathBuf>,
     pub(crate) import_passphrase: Option<String>,
@@ -96,6 +100,8 @@ impl Default for SettingsData {
         Self {
             database_exists: false,
             store_changed: false,
+            store_closed: false,
+            import_breaks: false,
             exported: Vec::new(),
             imported: None,
             import_passphrase: None,
@@ -689,6 +695,11 @@ impl Database for FakeBackend {
         let mut world = self.world();
         world.check()?;
         world.must_be_stopped()?;
+        if world.settings.import_breaks {
+            // As the real core: the stores are closed before the files are replaced.
+            world.settings.store_closed = true;
+            return Err(core("The archive has no database."));
+        }
         world.settings.imported = Some(archive.to_owned());
         world.settings.store_changed = true;
         if let Some(passphrase) = world.settings.import_passphrase.clone() {

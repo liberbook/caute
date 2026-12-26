@@ -28,6 +28,9 @@ fn core(text: &str) -> AppError {
 impl Session for FakeBackend {
     fn open(&self, passphrase: &str, allow_upgrade: bool) -> Result<OpenOutcome> {
         let mut world = self.world();
+        if !world.opened {
+            world.settings.store_closed = false;
+        }
         world.check()?;
         if let Some(reason) = &world.open_failure {
             return Ok(OpenOutcome::Failed(reason.clone()));
