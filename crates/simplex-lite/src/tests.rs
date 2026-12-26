@@ -934,6 +934,29 @@ fn a_new_database_asks_for_its_passphrase_twice_in_the_window() {
     h.harness.render();
 }
 
+// review F15
+#[test]
+fn a_refused_passphrase_leaves_no_dots_and_enter_does_not_go_on_without_encryption() {
+    let mut rig = rig_with(FakeBackend::new());
+    let h = &mut rig.h;
+    let stage = |h: &Headless| match h.shell.presenter().screen() {
+        Screen::Unlock(view) => Some(view.stage),
+        _ => None,
+    };
+    wait_until(h, |h| matches!(stage(h), Some(UnlockStage::NewDatabase { repeat: false, .. })));
+    // Refused twice for the same reason: the screen looks the same after it.
+    for _ in 0..2 {
+        h.type_text("pass word");
+        press(h, Key::Enter, Mods::NONE);
+        assert!(matches!(stage(h), Some(UnlockStage::NewDatabase { repeat: false, problem: Some(_) })));
+        assert_eq!(field_text(h, msg::PASSPHRASE), "", "the refused passphrase is not shown any more");
+    }
+    press(h, Key::Enter, Mods::NONE);
+    assert!(matches!(stage(h), Some(UnlockStage::NewDatabase { repeat: false, problem: Some(_) })));
+    press(h, Key::Escape, Mods::NONE);
+    assert_eq!(stage(h), Some(UnlockStage::NewDatabase { repeat: false, problem: None }));
+}
+
 #[test]
 fn the_reports_of_a_group_show_in_a_sheet_and_the_count_on_its_row() {
     let backend = FakeBackend::seeded();

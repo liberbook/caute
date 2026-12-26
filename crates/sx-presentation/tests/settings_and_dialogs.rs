@@ -307,3 +307,46 @@ fn two_exports_of_one_day_are_suggested_different_names() {
     assert_eq!(name(&mut rig, 14 * 60 + 5), "~/simplex-chat-2026-12-21-1505.zip");
     assert_eq!(name(&mut rig, 16 * 60), "~/simplex-chat-2026-12-21-1700.zip");
 }
+
+// ---------------------------------------------------------------- a new database
+
+// review F15
+#[test]
+fn an_empty_field_after_a_refused_passphrase_does_not_mean_no_encryption() {
+    for refused in [&["s3cret", "s3cres"][..], &["pass word"][..], &["pass word", "pass word"][..]] {
+        let mut rig = rig_with(FakeBackend::new());
+        for typed in refused {
+            rig.type_text(typed);
+            rig.act(Intent::Activate);
+        }
+        // Enter pressed once more, or held down.
+        for _ in 0..3 {
+            rig.act(Intent::Activate);
+            assert!(!rig.backend.is_open(), "{refused:?}: a database was made without encryption");
+        }
+        assert!(matches!(rig.stage(), UnlockStage::NewDatabase { repeat: false, problem: Some(_) }));
+        // The passphrase can still be chosen...
+        rig.type_text("s3cret");
+        rig.act(Intent::Activate);
+        rig.type_text("s3cret");
+        rig.act(Intent::Activate);
+        assert!(rig.backend.is_open());
+        assert_eq!(rig.backend.passphrase(), "s3cret");
+    }
+}
+
+// review F15
+#[test]
+fn going_on_without_encryption_stays_possible() {
+    let mut rig = rig_with(FakeBackend::new());
+    rig.act(Intent::Activate);
+    assert!(rig.backend.is_open(), "nothing was typed: the empty field is the choice");
+
+    let mut rig = rig_with(FakeBackend::new());
+    rig.type_text("pass word");
+    rig.act(Intent::Activate);
+    rig.act(Intent::Back);
+    assert_eq!(rig.stage(), UnlockStage::NewDatabase { repeat: false, problem: None }, "Escape starts over");
+    rig.act(Intent::Activate);
+    assert!(rig.backend.is_open());
+}

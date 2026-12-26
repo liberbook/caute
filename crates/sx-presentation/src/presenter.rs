@@ -1029,7 +1029,7 @@ impl Presenter {
             (UnlockStage::NewDatabase { .. }, Intent::Edit(edit)) => {
                 self.passphrase.apply(&edit);
             }
-            (UnlockStage::NewDatabase { repeat: true, .. }, Intent::Back) => {
+            (UnlockStage::NewDatabase { .. }, Intent::Back) => {
                 self.passphrase.take();
                 self.new_database = Some((None, None));
             }
@@ -1056,11 +1056,18 @@ impl Presenter {
     }
 
     /// Enter on the "new database" screen: an empty field goes on without
-    /// encryption, a passphrase is asked for twice.
+    /// encryption, a passphrase is asked for twice. After a passphrase was
+    /// refused the user wants one: Enter on the emptied field (once too
+    /// often, or held down) is then no choice; Escape starts over.
     fn choose_passphrase(&mut self) {
         let typed = self.passphrase.take_secret();
-        let first = self.new_database.take().and_then(|(first, _)| first);
+        let (first, problem) = self.new_database.take().unwrap_or_default();
         let chosen = match first {
+            None if typed.is_empty() && problem.is_some() => {
+                let problem = "Nothing was typed. Type a passphrase, or press Escape to start over.";
+                self.new_database = Some((None, Some(problem.to_owned())));
+                return;
+            }
             None if typed.is_empty() => None,
             None => {
                 self.new_database = Some(match sx_domain::passphrase_problem(typed.expose()) {

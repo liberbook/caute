@@ -968,8 +968,10 @@ impl Shell {
         }
         match &screen {
             Screen::Unlock(view) => {
-                if view.typed == 0 {
-                    self.pull_text(FieldId::Passphrase, "", ui);
+                // No copy of it is kept to compare with: the widget is asked.
+                let shown = ui.read::<Field, _>(msg::PASSPHRASE, |widget| !widget.text().is_empty());
+                if view.typed == 0 && shown == Some(true) {
+                    ui.with::<Field, _>(msg::PASSPHRASE, |widget| widget.set_text(""));
                 }
             }
             Screen::FirstProfile(form) => {
