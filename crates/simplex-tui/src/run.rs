@@ -14,7 +14,7 @@ use sx_presentation::keymode::{Key, KeyPress};
 use sx_presentation::{ClockInfo, Context, Focus, Intent, MessageAction, Presenter, TextEdit};
 
 use crate::keys::{map_key, KeyAction};
-use crate::terminal::{Screen, TerminalGuard};
+use crate::terminal::{repaint, Screen, TerminalGuard};
 use crate::ui::{self, Hit, ViewState};
 
 enum UiEvent {
@@ -151,7 +151,7 @@ pub fn run(app: &Arc<App>, offset_minutes: i32, mouse: bool, screen: &dyn Fn() -
                 UiEvent::Input(Event::Key(key)) => match map_key(key, presenter.context()) {
                     KeyAction::Nothing => {}
                     KeyAction::Redraw => {
-                        guard.terminal.clear()?;
+                        repaint(&mut guard.terminal)?;
                         redraw = true;
                     }
                     action => {
