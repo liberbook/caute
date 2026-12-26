@@ -8,7 +8,7 @@ use sx_wire::model as wire;
 use sx_wire::responses::Response;
 
 use crate::gateway::CoreGateway;
-use crate::map::profile::profile;
+use crate::map::profile::{edited_name, profile};
 use crate::session::unexpected;
 
 impl CoreGateway {
@@ -75,8 +75,8 @@ impl Profiles for CoreGateway {
     fn rename(&self, profile: ProfileId, display_name: &str, full_name: &str) -> Result<Profile> {
         // The whole profile is sent: picture, preferences and address stay.
         let mut changed = self.user(profile)?.profile.to_profile();
-        changed.display_name = display_name.to_owned();
-        changed.full_name = full_name.to_owned();
+        changed.display_name = edited_name(&changed.display_name, display_name);
+        changed.full_name = edited_name(&changed.full_name, full_name);
         self.changed_user(&commands::update_profile(profile.0, &changed))
     }
 

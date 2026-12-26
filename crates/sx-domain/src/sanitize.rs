@@ -92,7 +92,9 @@ fn clean(text: &str) -> String {
         let next = chars.get(i + 1).copied();
         match c {
             ZWJ => {
-                if previous.is_some_and(is_emoji) && next.is_some_and(is_emoji) {
+                // The emoji before it may carry a variation selector (🏳️‍🌈, ❤️‍🔥).
+                let joined = out.chars().rev().find(|c| *c != '\u{FE0F}');
+                if joined.is_some_and(is_emoji) && next.is_some_and(is_emoji) {
                     out.push(c);
                 }
             }
@@ -170,7 +172,7 @@ mod tests {
 
     #[test]
     fn emoji_sequences_are_kept() {
-        for emoji in ["👨\u{200D}👩\u{200D}👧", "❤\u{FE0F}", "1\u{FE0F}\u{20E3}", "🏴\u{E0067}\u{E0062}\u{E0073}\u{E0063}\u{E0074}\u{E007F}", "👍🏽"] {
+        for emoji in ["👨\u{200D}👩\u{200D}👧", "🏳\u{FE0F}\u{200D}🌈", "❤\u{FE0F}\u{200D}🔥", "❤\u{FE0F}", "1\u{FE0F}\u{20E3}", "🏴\u{E0067}\u{E0062}\u{E0073}\u{E0063}\u{E0074}\u{E007F}", "👍🏽"] {
             assert_eq!(display_name(&format!("x {emoji}")), format!("x {emoji}"));
         }
         // A broken tag run is not a flag.
