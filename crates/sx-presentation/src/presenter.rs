@@ -107,7 +107,7 @@ pub(crate) enum Reply {
 /// on writing.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Whereabouts {
-    /// What was typed, chosen and opened so far, counted.
+    /// What the user did so far, counted: every intent of theirs.
     acts: u64,
     /// The layers that are open, by their kind.
     layers: Vec<(Discriminant<Modal>, Option<Discriminant<crate::modal::SheetKind>>)>,
@@ -1001,13 +1001,13 @@ impl Presenter {
         if !matches!(intent, Intent::Edit(_)) {
             self.notice = None;
         }
-        // The caret alone is also moved by a front end that puts things in order.
-        let act = match &intent {
-            Intent::Edit(edit) => !matches!(edit, TextEdit::SetCursor(_)),
-            Intent::Paste(_) | Intent::Activate | Intent::Pick(_) | Intent::PickMention(_) | Intent::OpenChat(_) | Intent::GoToChat(_) => true,
-            _ => false,
-        };
-        self.acts += u64::from(act);
+        // Everything is the user going on, except what a front end also asks
+        // for by itself: more rows, the caret, and putting things in order.
+        let by_itself = matches!(
+            intent,
+            Intent::Edit(TextEdit::SetCursor(_)) | Intent::LoadOlder | Intent::LoadNewer | Intent::Deselect | Intent::BackToWriting
+        );
+        self.acts += u64::from(!by_itself);
         let intent = match intent {
             // Shorthands of a few steps each, for a pointer.
             Intent::MessageActionOn { message, action } => {

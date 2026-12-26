@@ -965,7 +965,7 @@ impl Shell {
                 self.intent(Intent::Deselect);
                 self.keep_view = true;
             }
-            self.intent(Intent::Focus(Focus::Composer));
+            self.intent(Intent::BackToWriting);
         }
     }
 

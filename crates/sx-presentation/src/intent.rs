@@ -376,8 +376,12 @@ pub enum Intent {
 
     // ---- conversation
     SelectMessage(MessageId),
-    /// No message is selected any more; what has the focus keeps it.
+    /// No message is selected any more; what has the focus keeps it. For a
+    /// front end that puts things in order, not for the user's hands.
     Deselect,
+    /// The composer has the focus again after a message was acted on from
+    /// it: `Focus(Composer)`, but by the front end, not by the user.
+    BackToWriting,
     /// The menu of the selected message, or of the marked ones.
     ShowMessageMenu,
     /// Do something with exactly these messages of `chat`, whatever is

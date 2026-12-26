@@ -582,3 +582,32 @@ fn at_the_end_of_a_chat_another_style_or_key_mode_shows_the_end_too() {
         assert!(at_bottom(h), "{change:?}: the end is followed");
     }
 }
+
+// ---------------------------------------------------------------- answers that come late
+
+/// Keeps the worker busy until the returned end is dropped.
+fn busy(rig: &Rig) -> std::sync::mpsc::Sender<()> {
+    let (free, wait) = std::sync::mpsc::channel::<()>();
+    rig.app.run(move |_| {
+        let _ = wait.recv();
+        Ok(())
+    });
+    free
+}
+
+// second review 3
+#[test]
+fn the_question_about_a_link_opens_though_the_window_gave_the_field_its_focus_back() {
+    let mut rig = rig();
+    open_chat(&mut rig.h, ids::BOB);
+    rig.backend.receive_text(ids::BOB, ids::GROUP_LINK).unwrap();
+    wait_until(&mut rig.h, |h| message_named(h, ids::GROUP_LINK).is_some());
+    let link = message_named(&rig.h, ids::GROUP_LINK).unwrap();
+    let free = busy(&rig);
+    let h = &mut rig.h;
+    h.shell.message(Msg::MessageAction(link, sx_presentation::MessageAction::OpenLink), &mut h.harness.ui);
+    assert_eq!(h.shell.presenter().context(), Context::Composer);
+    drop(free);
+    h.idle();
+    assert_eq!(top_menu(h).map(|menu| menu.title.as_str()), Some("Join the group Gardening?"));
+}
