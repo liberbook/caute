@@ -227,7 +227,9 @@ impl Presenter {
                     if let Some(filter) = &mut sheet.filter {
                         filter.apply(&edit);
                         if !matches!(sheet.kind, SheetKind::Console { .. }) {
+                            // The first match is chosen, not the line that was.
                             sheet.selected = 0;
+                            sheet.lines.clear();
                         }
                     }
                     Outcome::Stay

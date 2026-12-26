@@ -350,3 +350,41 @@ fn going_on_without_encryption_stays_possible() {
     rig.act(Intent::Activate);
     assert!(rig.backend.is_open());
 }
+
+// ---------------------------------------------------------------- lists in dialogs
+
+// review modal.rs:400
+#[test]
+fn the_highlight_stays_on_the_person_when_the_list_is_sorted_anew() {
+    let mut rig = rig();
+    rig.open(ids::NOTES);
+    let id = rig.ui.state().open.as_ref().unwrap().messages.last().unwrap().id;
+    rig.act(Intent::MessageActionOn { message: id, action: MessageAction::Forward });
+    let highlighted = |rig: &Rig| rig.sheet().selected_intent();
+    let bob = Intent::ForwardTo(ids::BOB);
+    // First on the first line, then further down.
+    for newer in [ids::CAROL, ids::RUST] {
+        let at = rig.sheet().lines.iter().position(|line| line.intent() == Some(&bob)).expect("Bob is offered");
+        rig.act(Intent::Top);
+        for _ in 0..at {
+            rig.act(Intent::Down);
+        }
+        assert_eq!(highlighted(&rig), Some(bob.clone()));
+        rig.backend.receive_text(newer, "news").unwrap();
+        let first = |rig: &Rig| rig.sheet().lines.first().and_then(SheetLine::intent).cloned();
+        for _ in 0..1000 {
+            if first(&rig) == Some(Intent::ForwardTo(newer)) {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(5));
+            rig.ui.wait_idle();
+        }
+        assert_eq!(first(&rig), Some(Intent::ForwardTo(newer)), "the list was sorted anew");
+        assert_eq!(highlighted(&rig), Some(bob.clone()));
+    }
+    // Typing a name starts at the first match again, with every letter.
+    rig.type_text("o");
+    assert_eq!(rig.sheet().selected, 0);
+    rig.act(Intent::Edit(TextEdit::Backspace));
+    assert_eq!(rig.sheet().selected, 0);
+}
