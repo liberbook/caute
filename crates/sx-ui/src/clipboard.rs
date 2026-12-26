@@ -142,7 +142,9 @@ impl Clipboard for CommandClipboard {
     }
 }
 
-/// Remembers what was copied, for when the real clipboard fails later.
+/// Keeps a copied text that the system's clipboard did not take, so that it
+/// can still be pasted in this program. A text the system took is asked back
+/// from it only: when it has none, something else was copied since.
 struct WithFallback {
     system: Box<dyn Clipboard>,
     memory: MemoryClipboard,
@@ -154,8 +156,8 @@ impl Clipboard for WithFallback {
     }
 
     fn set_text(&mut self, text: &str) -> bool {
-        self.memory.set_text(text);
-        self.system.set_text(text);
+        let taken = self.system.set_text(text);
+        self.memory = MemoryClipboard((!taken).then(|| text.to_owned()));
         true
     }
 }
@@ -220,5 +222,29 @@ mod tests {
         let mut clipboard = WithFallback { system: Box::new(Broken), memory: MemoryClipboard::default() };
         assert!(clipboard.set_text("kept"));
         assert_eq!(clipboard.get_text().as_deref(), Some("kept"));
+    }
+
+    /// review: after copying a picture elsewhere, paste gave text copied here long ago.
+    #[test]
+    fn what_was_copied_here_is_not_pasted_once_the_clipboard_holds_something_else() {
+        use std::cell::RefCell;
+        use std::rc::Rc;
+        /// The system's clipboard, which other programs write to as well.
+        struct Shared(Rc<RefCell<Option<String>>>);
+        impl Clipboard for Shared {
+            fn get_text(&mut self) -> Option<String> {
+                self.0.borrow().clone()
+            }
+            fn set_text(&mut self, text: &str) -> bool {
+                *self.0.borrow_mut() = Some(text.to_owned());
+                true
+            }
+        }
+        let system = Rc::new(RefCell::new(None));
+        let mut clipboard = WithFallback { system: Box::new(Shared(system.clone())), memory: MemoryClipboard::default() };
+        clipboard.set_text("copied here");
+        assert_eq!(clipboard.get_text().as_deref(), Some("copied here"));
+        *system.borrow_mut() = None; // Another program copied a picture.
+        assert_eq!(clipboard.get_text(), None);
     }
 }
