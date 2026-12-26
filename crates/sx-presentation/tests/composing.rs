@@ -506,3 +506,16 @@ fn the_command_key_of_vim_never_writes_into_a_message() {
     rig.ui.press(KeyPress::char(':'));
     assert_eq!((rig.text().as_str(), rig.ui.focus()), ("/", Focus::Composer));
 }
+
+// review conversation.rs:35
+#[test]
+fn private_notes_offer_no_reply_and_no_reaction() {
+    let mut rig = rig(ids::NOTES);
+    rig.write("a note");
+    rig.act(Intent::Activate);
+    rig.act(Intent::SelectMessage(rig.message("a note")));
+    rig.act(Intent::ShowMessageMenu);
+    let labels: Vec<String> = rig.menu().items.into_iter().map(|item| item.label).collect();
+    assert!(!labels.iter().any(|label| label.starts_with("Reply") || label.starts_with("React")), "{labels:?}");
+    assert!(labels.iter().any(|label| label.starts_with("Forward")), "{labels:?}");
+}

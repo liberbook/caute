@@ -30,7 +30,8 @@ pub fn message_actions(message: &Message, chat: &Chat) -> Vec<MessageAction> {
     if message.can_retry() && chat.can_send() {
         actions.push(MessageAction::Retry);
     }
-    if message.can_reply() {
+    // The core refuses both in the private notes; the classic app offers neither.
+    if message.can_reply() && chat.kind != ChatKind::Notes {
         if chat.can_send() {
             actions.push(MessageAction::Reply);
         }
