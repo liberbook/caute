@@ -135,3 +135,28 @@ fn leaving_an_edit_takes_the_offered_names_away() {
     rig.act(Intent::PickMention(0));
     assert_eq!(rig.text(), "");
 }
+
+// review composer.rs:299
+#[test]
+fn a_disappearing_timer_is_for_one_message() {
+    let mut rig = rig(ids::BOB);
+    rig.act(Intent::SetTimer(Some(300)));
+    rig.write("gone soon");
+    rig.act(Intent::Activate);
+    assert_eq!(rig.backend.messages(ids::BOB).last().unwrap().disappears_after, Some(300));
+    assert_eq!(rig.composer().timer, None);
+    rig.write("to keep");
+    rig.act(Intent::Activate);
+    assert_eq!(rig.backend.messages(ids::BOB).last().unwrap().disappears_after, None);
+}
+
+// review composer.rs:299
+#[test]
+fn a_timer_without_a_message_replaces_no_draft() {
+    let mut rig = rig(ids::BOB);
+    rig.write("half a thought");
+    rig.act(Intent::OpenChat(ids::CAROL));
+    rig.act(Intent::SetTimer(Some(300)));
+    rig.act(Intent::OpenChat(ids::NOTES));
+    assert_eq!(rig.draft(ids::BOB).as_deref(), Some("half a thought"));
+}

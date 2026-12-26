@@ -298,7 +298,8 @@ impl ComposerVm {
                 ComposerMode::Reply { message, .. } => Some(message),
                 _ => None,
             },
-            disappears_after: self.timer,
+            // Chosen for this message only, as in the classic app.
+            disappears_after: self.timer.take(),
             mentions,
         }
     }
@@ -325,7 +326,9 @@ impl ComposerVm {
             mentions: std::mem::take(&mut self.mentions),
         };
         self.reset_transient();
-        if draft == Draft::default() {
+        // A timer, or the people of a mention taken out again, is no message
+        // begun: it must not take the place of a draft that is one.
+        if draft.text.trim().is_empty() && draft.attachment.is_none() && draft.mode == ComposerMode::New {
             self.drafts.remove(&chat);
         } else {
             // One draft, as in the classic app (`ChatModel.draft` and
