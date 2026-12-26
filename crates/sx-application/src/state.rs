@@ -42,8 +42,8 @@ pub struct OpenChat {
     pub loading: bool,
     /// Messages newer than the loaded ones exist and are not loaded (the
     /// chat was opened at its first unread message, or the user jumped back
-    /// in time). New messages are then not added to `messages`: they are
-    /// reached by loading forward ([`crate::usecases::chats::LoadNewer`]).
+    /// in time). New messages after them are then not added to `messages`:
+    /// they are reached by loading forward ([`crate::usecases::chats::LoadNewer`]).
     pub detached: bool,
     /// The first message that was unread when the chat was opened.
     pub first_unread: Option<MessageId>,
@@ -374,10 +374,17 @@ impl AppState {
         }
         if is_open {
             if let Some(open) = self.open.as_mut() {
-                // With newer messages not loaded, these would leave a gap
-                // before them; they are found by loading forward.
-                if !open.detached {
-                    merge(&mut open.messages, messages);
+                // The loaded messages are one piece of the chat, and loading
+                // goes on from its first and last one. A message outside that
+                // piece would leave a gap; it is found by loading further.
+                let inside = |m: &&Message| {
+                    let after_first = open.messages.first().is_none_or(|first| first.order_key() <= m.order_key());
+                    let before_last = open.messages.last().is_some_and(|last| m.order_key() <= last.order_key());
+                    (open.reached_start || after_first) && (!open.detached || before_last)
+                };
+                let shown: Vec<&Message> = messages.iter().filter(inside).collect();
+                if !shown.is_empty() {
+                    merge(&mut open.messages, shown);
                     changes = changes.and(Changes::CONVERSATION);
                 }
             }
@@ -401,7 +408,7 @@ impl AppState {
 /// Merges messages into a list kept in the order the chat core shows them:
 /// by [`Message::order_key`] (the core's ordering time, then the id). A message already in the list is replaced in place,
 /// wherever it is, because an edit never changes its position.
-fn merge(into: &mut Vec<Message>, messages: &[Message]) {
+fn merge<'a>(into: &mut Vec<Message>, messages: impl IntoIterator<Item = &'a Message>) {
     for message in messages {
         if let Some(index) = into.iter().rposition(|m| m.id == message.id) {
             into[index] = message.clone();
