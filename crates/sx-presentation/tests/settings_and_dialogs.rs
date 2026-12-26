@@ -182,3 +182,28 @@ fn agreeing_to_replace_a_file_saves_it() {
     assert_eq!(rig.backend.exports().len(), 1);
     assert!(rig.ui.modals().is_empty(), "the browser is closed");
 }
+
+// ---------------------------------------------------------------- message lifetime
+
+// review F5
+#[test]
+fn following_the_profiles_lifetime_asks_first_because_it_can_delete() {
+    let mut rig = rig();
+    rig.act(Intent::ShowChatPreferences(Some(ids::BOB)));
+    rig.pick("Keep messages");
+    rig.pick("Keep for ever");
+    let lifetime = |rig: &Rig| rig.app.queries().chat_lifetime(ids::BOB).unwrap();
+    assert_eq!(lifetime(&rig), ChatLifetime::Never);
+    rig.pick("Keep messages");
+    // The menu opens on this entry: a second Enter must not delete anything.
+    rig.act(Intent::Activate);
+    assert_eq!(lifetime(&rig), ChatLifetime::Never, "nothing is changed before the answer");
+    let question = rig.question();
+    assert!(question.danger && !question.confirm_focused);
+    rig.act(Intent::Activate);
+    assert_eq!(lifetime(&rig), ChatLifetime::Never, "Enter is \"Cancel\"");
+    rig.pick("Keep messages");
+    rig.pick("As the profile says");
+    rig.act(Intent::Pick(0));
+    assert_eq!(lifetime(&rig), ChatLifetime::FollowProfile);
+}

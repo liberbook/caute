@@ -190,7 +190,7 @@ impl Presenter {
 
     pub(crate) fn show_chat_lifetime_menu(&mut self, chat: ChatRef) {
         let mut items = vec![
-            MenuItem::new("As the profile says", Intent::SetChatLifetime(chat, ChatLifetime::FollowProfile)),
+            MenuItem::new("As the profile says…", Intent::ConfirmChatLifetime(chat, ChatLifetime::FollowProfile)),
             MenuItem::new("Keep for ever", Intent::SetChatLifetime(chat, ChatLifetime::Never)),
         ];
         for seconds in LIFETIMES {
@@ -200,20 +200,23 @@ impl Presenter {
         self.push(Modal::Menu(Menu::new("Messages of this chat on this device", items)));
     }
 
-    /// A lifetime that deletes messages is asked about first.
+    /// A lifetime that deletes messages is asked about first; the profile's
+    /// may be shorter than the chat's own.
     pub(crate) fn confirm_chat_lifetime(&mut self, chat: ChatRef, lifetime: ChatLifetime) {
-        let ChatLifetime::After(seconds) = lifetime else {
-            return self.set_chat_lifetime(chat, lifetime);
-        };
-        self.push(Modal::Confirm(
-            Confirm::new(
+        let (title, text, label) = match lifetime {
+            ChatLifetime::Never => return self.set_chat_lifetime(chat, lifetime),
+            ChatLifetime::After(seconds) => (
                 format!("Delete messages older than {}?", long_span(seconds)),
                 "Messages of this chat older than that are deleted from this device now and from then on. This cannot be undone.",
                 "Delete old messages",
-                Intent::SetChatLifetime(chat, lifetime),
-            )
-            .danger(),
-        ));
+            ),
+            ChatLifetime::FollowProfile => (
+                "Keep messages as the profile says?".to_owned(),
+                "If the profile deletes old messages, those of this chat are deleted from this device now and from then on. This cannot be undone.",
+                "Follow the profile",
+            ),
+        };
+        self.push(Modal::Confirm(Confirm::new(title, text, label, Intent::SetChatLifetime(chat, lifetime)).danger()));
     }
 
     pub(crate) fn set_chat_lifetime(&mut self, chat: ChatRef, lifetime: ChatLifetime) {
