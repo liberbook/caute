@@ -519,3 +519,26 @@ fn private_notes_offer_no_reply_and_no_reaction() {
     assert!(!labels.iter().any(|label| label.starts_with("Reply") || label.starts_with("React")), "{labels:?}");
     assert!(labels.iter().any(|label| label.starts_with("Forward")), "{labels:?}");
 }
+
+// review presenter/scripts.rs:102
+#[test]
+fn text_for_a_chat_that_is_gone_never_reaches_another() {
+    // A deleted contact's number is given to the next new contact.
+    let mut rig = rig(ids::BOB);
+    rig.write("only for bob");
+    let row = rig.backend.chat(ids::BOB).unwrap();
+    rig.act(Intent::RemoveChat(ids::BOB, sx_application::usecases::chats::Removal::Delete));
+    let newcomer = sx_domain::Chat { title: "Eve".into(), ..row };
+    rig.app.store().dispatch(&sx_application::events::DomainEvent::ChatChanged(newcomer));
+    rig.ui.wait_idle();
+    assert_eq!(rig.draft(ids::BOB), None);
+
+    // The same after all data was replaced.
+    let mut rig = self::rig(ids::BOB);
+    rig.write("only for bob");
+    let chats = rig.ui.state().chats.clone();
+    rig.act(Intent::Settings(sx_presentation::SettingsIntent::DeleteAllData));
+    rig.app.store().dispatch(&sx_application::events::DomainEvent::ChatList { chats, tags: Vec::new() });
+    rig.ui.wait_idle();
+    assert_eq!(rig.draft(ids::BOB), None);
+}

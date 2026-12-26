@@ -458,6 +458,11 @@ impl ComposerVm {
         }
     }
 
+    /// Forgets the drafts of the chats that are gone.
+    pub(crate) fn keep_drafts(&mut self, exists: impl Fn(ChatRef) -> bool) {
+        self.drafts.retain(|chat, _| exists(*chat));
+    }
+
     /// Forgets every draft (the profile changed).
     pub fn clear_drafts(&mut self) {
         self.drafts.clear();

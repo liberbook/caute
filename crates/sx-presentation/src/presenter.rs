@@ -713,6 +713,7 @@ impl Presenter {
                 self.focus = Focus::ChatList;
             }
         }
+        self.forget_gone();
         if let (Some(open), Some((chat, unread))) = (&self.state.open, self.opening) {
             if open.chat == chat && !open.loading {
                 self.opening = None;

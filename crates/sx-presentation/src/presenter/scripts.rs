@@ -106,6 +106,17 @@ impl Presenter {
         (self.scripts.result, self.scripts.undo) = (None, None);
     }
 
+    /// Forgets the unsent texts of chats that are gone (deleted, or all data
+    /// was replaced): a new chat can get the number of one of them.
+    pub(crate) fn forget_gone(&mut self) {
+        let state = &self.state;
+        let exists = |chat| state.chat(chat).is_some();
+        self.composer.keep_drafts(exists);
+        for held in [&mut self.scripts.result, &mut self.scripts.undo] {
+            held.take_if(|held| !exists(held.place.chat));
+        }
+    }
+
     pub(crate) fn script_intent(&mut self, intent: S) {
         match intent {
             S::ShowList => self.show_scripts(),
