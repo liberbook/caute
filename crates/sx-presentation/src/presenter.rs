@@ -953,7 +953,10 @@ impl Presenter {
             // Shorthands of a few steps each, for a pointer.
             Intent::MessageActionOn { message, action } => {
                 self.handle(Intent::SelectMessage(message));
-                return self.handle(Intent::Message(action));
+                if let Some(chat) = self.open_ref() {
+                    self.handle(Intent::MessagesAction { chat, messages: vec![message], action });
+                }
+                return;
             }
             Intent::PickMention(index) => {
                 if self.focus == Focus::Composer {

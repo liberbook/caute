@@ -364,6 +364,7 @@ impl Presenter {
             }
             Intent::ShowMessageMenu => self.show_message_menu(),
             Intent::Message(action) => self.message_action(action),
+            Intent::MessagesAction { chat, messages, action } => self.action_on(chat, &messages, action),
             Intent::ShowDeleteMenu => self.show_delete_menu(),
             Intent::DeleteMessages { ids, deleting } => self.delete_messages(ids, deleting),
             Intent::ReactWith { message, emoji } => self.react(message, emoji),

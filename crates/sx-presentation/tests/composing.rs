@@ -240,72 +240,6 @@ fn an_edit_gives_the_unfinished_message_back() {
     assert_eq!((rig.text().as_str(), rig.composer().action), ("half a thought", "Send"));
 }
 
-// review F6
-#[test]
-fn text_typed_right_after_choosing_a_chat_goes_to_that_chat() {
-    let mut rig = rig(ids::BOB);
-    let busy = rig.busy();
-    rig.quick(Intent::OpenChat(ids::CAROL));
-    let shown = rig.open_chat();
-    rig.quick(Intent::Edit(TextEdit::Insert("only for carol".into())));
-    rig.quick(Intent::Activate);
-    drop(busy);
-    rig.ui.wait_idle();
-    assert_eq!(rig.sent(ids::CAROL).last().map(String::as_str), Some("only for carol"));
-    assert!(!rig.sent(ids::BOB).contains(&"only for carol".to_owned()));
-    assert_eq!(shown, Some(ids::CAROL), "the chat chosen is the chat shown");
-}
-
-// review F6
-#[test]
-fn what_was_asked_in_the_chat_before_neither_fails_nor_brings_it_back() {
-    let mut rig = rig(ids::BOB);
-    rig.write("half a thought");
-    let old = rig.backend.messages(ids::BOB)[0].id;
-    let busy = rig.busy();
-    let shown = rig.message("Are you coming");
-    rig.quick(Intent::ReactWith { message: shown, emoji: "🚀".into() });
-    rig.quick(Intent::JumpTo(old));
-    rig.quick(Intent::OpenChat(ids::CAROL));
-    rig.quick(Intent::OpenChat(ids::BOB));
-    assert_eq!(rig.text(), "half a thought");
-    rig.quick(Intent::OpenChat(ids::CAROL));
-    rig.quick(Intent::Edit(TextEdit::Insert("for ".into())));
-    // Whatever the worker is at, the chat chosen last is the one shown.
-    let ui = &mut rig.ui;
-    drop(busy);
-    let (done, wait) = std::sync::mpsc::channel();
-    rig.app.run(move |_| {
-        let _ = done.send(());
-        Ok(())
-    });
-    while wait.try_recv().is_err() {
-        ui.sync();
-        assert_eq!(ui.conversation().map(|view| view.chat), Some(ids::CAROL));
-    }
-    rig.write("carol");
-    assert_eq!((rig.open_chat(), rig.text().as_str()), (Some(ids::CAROL), "for carol"));
-    assert!(!rig.ui.conversation().unwrap().rows.is_empty(), "its messages are loaded");
-    assert_eq!(rig.draft(ids::BOB).as_deref(), Some("half a thought"));
-    let reacted = rig.backend.messages(ids::BOB).into_iter().find(|m| m.id == shown).unwrap();
-    assert!(reacted.reactions.iter().any(|r| r.mine), "what was asked for before is done");
-}
-
-// review F6
-#[test]
-fn a_chat_that_cannot_be_opened_does_not_stay_on_screen() {
-    let mut rig = rig(ids::BOB);
-    let busy = rig.busy();
-    rig.app.run(|app| {
-        app.store().dispatch(&sx_application::events::DomainEvent::ChatRemoved { chat: ids::CAROL, replaced_by: None });
-        Ok(())
-    });
-    rig.quick(Intent::OpenChat(ids::CAROL));
-    drop(busy);
-    rig.ui.wait_idle();
-    assert_eq!((rig.open_chat(), rig.ui.focus()), (Some(ids::BOB), Focus::ChatList), "nothing typed now goes to Bob");
-}
-
 fn refuse(rig: &Rig) {
     rig.backend.fail_next(AppError::Core("Large msg".into()));
 }
@@ -437,4 +371,110 @@ fn a_refused_message_does_not_mix_with_an_edit_begun_since() {
     assert_eq!(rig.composer(), editing);
     rig.act(Intent::Back);
     assert_eq!((rig.text().as_str(), rig.composer().action), ("a new message", "Send"));
+}
+
+// review F6
+#[test]
+fn text_typed_right_after_choosing_a_chat_goes_to_that_chat() {
+    let mut rig = rig(ids::BOB);
+    let busy = rig.busy();
+    rig.quick(Intent::OpenChat(ids::CAROL));
+    let shown = rig.open_chat();
+    rig.quick(Intent::Edit(TextEdit::Insert("only for carol".into())));
+    rig.quick(Intent::Activate);
+    drop(busy);
+    rig.ui.wait_idle();
+    assert_eq!(rig.sent(ids::CAROL).last().map(String::as_str), Some("only for carol"));
+    assert!(!rig.sent(ids::BOB).contains(&"only for carol".to_owned()));
+    assert_eq!(shown, Some(ids::CAROL), "the chat chosen is the chat shown");
+}
+
+// review F6
+#[test]
+fn what_was_asked_in_the_chat_before_neither_fails_nor_brings_it_back() {
+    let mut rig = rig(ids::BOB);
+    rig.write("half a thought");
+    let old = rig.backend.messages(ids::BOB)[0].id;
+    let busy = rig.busy();
+    let shown = rig.message("Are you coming");
+    rig.quick(Intent::ReactWith { message: shown, emoji: "🚀".into() });
+    rig.quick(Intent::JumpTo(old));
+    rig.quick(Intent::OpenChat(ids::CAROL));
+    rig.quick(Intent::OpenChat(ids::BOB));
+    assert_eq!(rig.text(), "half a thought");
+    rig.quick(Intent::OpenChat(ids::CAROL));
+    rig.quick(Intent::Edit(TextEdit::Insert("for ".into())));
+    // Whatever the worker is at, the chat chosen last is the one shown.
+    let ui = &mut rig.ui;
+    drop(busy);
+    let (done, wait) = std::sync::mpsc::channel();
+    rig.app.run(move |_| {
+        let _ = done.send(());
+        Ok(())
+    });
+    while wait.try_recv().is_err() {
+        ui.sync();
+        assert_eq!(ui.conversation().map(|view| view.chat), Some(ids::CAROL));
+    }
+    rig.write("carol");
+    assert_eq!((rig.open_chat(), rig.text().as_str()), (Some(ids::CAROL), "for carol"));
+    assert!(!rig.ui.conversation().unwrap().rows.is_empty(), "its messages are loaded");
+    assert_eq!(rig.draft(ids::BOB).as_deref(), Some("half a thought"));
+    let reacted = rig.backend.messages(ids::BOB).into_iter().find(|m| m.id == shown).unwrap();
+    assert!(reacted.reactions.iter().any(|r| r.mine), "what was asked for before is done");
+}
+
+// review F6
+#[test]
+fn a_chat_that_cannot_be_opened_does_not_stay_on_screen() {
+    let mut rig = rig(ids::BOB);
+    let busy = rig.busy();
+    rig.app.run(|app| {
+        app.store().dispatch(&sx_application::events::DomainEvent::ChatRemoved { chat: ids::CAROL, replaced_by: None });
+        Ok(())
+    });
+    rig.quick(Intent::OpenChat(ids::CAROL));
+    drop(busy);
+    rig.ui.wait_idle();
+    assert_eq!((rig.open_chat(), rig.ui.focus()), (Some(ids::BOB), Focus::ChatList), "nothing typed now goes to Bob");
+}
+
+// review presenter/messages.rs:48
+#[test]
+fn a_message_menu_acts_on_the_message_it_was_opened_for() {
+    let mut rig = rig(ids::BOB);
+    let (meant, other) = (rig.message("Are you coming"), rig.message("Lovely"));
+    rig.act(Intent::SelectMessage(meant));
+    let old = rig.backend.messages(ids::BOB)[0].id;
+    // A jump back in time is on its way when the menu opens.
+    let busy = rig.busy();
+    rig.quick(Intent::JumpTo(old));
+    rig.quick(Intent::ShowMessageMenu);
+    drop(busy);
+    rig.ui.wait_idle();
+    rig.pick("Delete for me");
+    assert!(!matches!(rig.ui.modals().last(), Some(Modal::Confirm(_))), "that message is not loaded any more");
+    assert_eq!(rig.notice(), "The message was not found");
+
+    // The message goes away under the menu: nothing else takes its place.
+    let mut rig = self::rig(ids::BOB);
+    rig.act(Intent::SelectMessage(meant));
+    rig.act(Intent::ShowDeleteMenu);
+    rig.act(Intent::Back);
+    rig.act(Intent::SelectMessage(other));
+    rig.act(Intent::ShowDeleteMenu);
+    let removed = sx_application::events::DomainEvent::MessagesRemoved { chat: ids::BOB, ids: vec![other] };
+    rig.app.store().dispatch(&removed);
+    rig.ui.wait_idle();
+    rig.pick("Delete for me");
+    assert!(rig.ui.modals().is_empty());
+}
+
+// review presenter/messages.rs:48
+#[test]
+fn an_action_on_a_message_that_is_gone_does_not_take_the_selected_one() {
+    let mut rig = rig(ids::BOB);
+    rig.act(Intent::SelectMessage(rig.message("Lovely")));
+    rig.act(Intent::MessageActionOn { message: MessageId(987_654), action: MessageAction::DeleteForMe });
+    assert!(rig.ui.modals().is_empty());
 }
