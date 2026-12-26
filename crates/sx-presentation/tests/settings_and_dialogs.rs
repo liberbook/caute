@@ -269,3 +269,41 @@ fn quick_changes_of_the_own_profile_all_count() {
     rig.ui.wait_idle();
     assert_eq!((own(&rig).display_name.as_str(), own(&rig).image), ("alicia", None));
 }
+
+// ---------------------------------------------------------------- export
+
+// review F14
+#[test]
+fn exporting_over_an_existing_file_asks_first() {
+    let mut rig = rig();
+    rig.act(Intent::Settings(SettingsIntent::Show(SettingsPage::Database)));
+    rig.pick("Export everything");
+    rig.type_text("~/backup.zip");
+    rig.act(Intent::Activate);
+    assert!(rig.backend.archives().0.is_empty(), "nothing is replaced before the answer");
+    let question = rig.question();
+    assert!(question.danger && question.title == "Replace backup.zip?");
+    rig.act(Intent::Activate);
+    assert!(rig.backend.archives().0.is_empty(), "Enter is \"Cancel\"");
+    rig.pick("Export everything");
+    rig.type_text("~/backup.zip");
+    rig.act(Intent::Activate);
+    rig.act(Intent::Pick(0));
+    assert_eq!(rig.notice(), "Exported to /home/u/backup.zip");
+    assert_eq!(rig.backend.archives().0.len(), 1);
+}
+
+// review F14
+#[test]
+fn two_exports_of_one_day_are_suggested_different_names() {
+    let mut rig = rig();
+    let name = |rig: &mut Rig, now: i64| {
+        rig.ui.set_clock(ClockInfo { today: "2026-12-21".into(), offset_minutes: 60, now: Some(now) });
+        rig.act(Intent::Settings(SettingsIntent::ShowExportForm));
+        let Some(Modal::Form(form)) = rig.ui.modals().last().cloned() else { panic!("the form") };
+        rig.act(Intent::Back);
+        form.fields[0].input.text().to_owned()
+    };
+    assert_eq!(name(&mut rig, 14 * 60 + 5), "~/simplex-chat-2026-12-21-1505.zip");
+    assert_eq!(name(&mut rig, 16 * 60), "~/simplex-chat-2026-12-21-1700.zip");
+}

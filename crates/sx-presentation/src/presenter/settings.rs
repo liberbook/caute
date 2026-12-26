@@ -462,7 +462,10 @@ impl Presenter {
                 self.push(Modal::Form(form));
             }
             S::ShowExportForm => {
-                let name = format!("~/simplex-chat-{}.zip", self.clock.today);
+                // With the time, so that a second one of the day gets another name.
+                let time = self.clock.clock().replace(':', "");
+                let dash = if time.is_empty() { "" } else { "-" };
+                let name = format!("~/simplex-chat-{}{dash}{time}.zip", self.clock.today);
                 let form = Form::new("Export the chat data", FormPurpose::ExportArchive, vec![Field::new("Archive file").with_text(name)])
                     .note(
                         "Databases and files are written into one zip archive. It is NOT encrypted beyond the \
@@ -470,6 +473,18 @@ impl Presenter {
                     )
                     .submit("Export");
                 self.push(Modal::Form(form));
+            }
+            S::Export(path) => {
+                let (app, path) = (Arc::clone(&self.app), PathBuf::from(path));
+                self.say("Exporting…");
+                self.ask(move |_, inbox| {
+                    let problems = app.export_archive().execute(&path)?;
+                    inbox.notice(match problems.len() {
+                        0 => format!("Exported to {}", path.display()),
+                        count => format!("Exported to {} with {count} problems: {}", path.display(), problems.join("; ")),
+                    });
+                    Ok(())
+                });
             }
             S::ShowImportForm => {
                 let form = Form::new("Import chat data", FormPurpose::ImportArchive, vec![Field::new("Archive file").starting_with("~/")])
@@ -782,16 +797,24 @@ impl Presenter {
                     self.push(Modal::Form(form));
                     return None;
                 }
-                let (app, path) = (Arc::clone(&self.app), expand_path(&first, &self.folders.home()));
-                self.say("Exporting…");
-                self.ask(move |_, inbox| {
-                    let problems = app.export_archive().execute(&path)?;
-                    inbox.notice(match problems.len() {
-                        0 => format!("Exported to {}", path.display()),
-                        count => format!("Exported to {} with {count} problems: {}", path.display(), problems.join("; ")),
-                    });
-                    Ok(())
-                });
+                let path = expand_path(&first, &self.folders.home());
+                let text = path.to_string_lossy().into_owned();
+                let export = SettingsIntent::Export(text.clone());
+                if !self.folders.is_file(&path) {
+                    self.settings(export);
+                    return None;
+                }
+                // The core deletes the old file before it writes the new one.
+                let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                self.push(Modal::Confirm(
+                    Confirm::new(
+                        format!("Replace {name}?"),
+                        format!("{text} exists already. Its content will be lost."),
+                        "Replace",
+                        Intent::Settings(export),
+                    )
+                    .danger(),
+                ));
             }
             FormPurpose::ImportArchive => {
                 let path = expand_path(&first, &self.folders.home());

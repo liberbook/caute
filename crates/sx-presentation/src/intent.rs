@@ -183,6 +183,8 @@ pub enum SettingsIntent {
     StartChat,
     ShowPassphraseForm,
     ShowExportForm,
+    /// Writes the archive to this path (after the user agreed, when a file is there).
+    Export(String),
     ShowImportForm,
     /// Replaces everything with the archive at this path (after the user agreed).
     Import(String),
