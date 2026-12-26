@@ -32,7 +32,7 @@ impl Drop for Rig {
 }
 
 fn clock() -> ClockInfo {
-    ClockInfo { today: "2026-12-21".into(), offset_minutes: 0, now: None }
+    ClockInfo { today: "2026-12-21".into(), zone: 0.into(), now: None }
 }
 
 /// A made-up file system, so the file browser is tested without touching the disk.

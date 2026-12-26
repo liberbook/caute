@@ -1,5 +1,6 @@
 //! Opening the database and starting the chat.
 
+use std::sync::atomic::Ordering;
 use std::sync::Arc;
 
 use crate::events::DomainEvent;
@@ -62,6 +63,8 @@ impl Unlock<'_> {
                 Some(typed) => Secret::from(typed),
                 None => Secret::from(ports.passphrases.stored().unwrap_or_default()),
             };
+            let unknown = ports.passphrases.is_initial_random() && ports.passphrases.stored().map(Secret::from).as_ref() == Some(&passphrase);
+            app.passphrase_unknown.store(unknown, Ordering::Relaxed);
             ports.session.open(passphrase.expose(), allow_upgrade)
         });
         let outcome = match outcome {

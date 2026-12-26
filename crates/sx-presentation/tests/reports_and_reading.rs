@@ -25,7 +25,7 @@ impl Drop for Rig {
 
 fn rig_with(backend: FakeBackend) -> Rig {
     let app = App::new(backend.ports());
-    let mut ui = Presenter::new(Arc::clone(&app), ClockInfo { today: "2026-12-21".into(), offset_minutes: 0, now: None }, || {});
+    let mut ui = Presenter::new(Arc::clone(&app), ClockInfo { today: "2026-12-21".into(), zone: 0.into(), now: None }, || {});
     ui.start();
     ui.wait_idle();
     Rig { backend, app, ui }

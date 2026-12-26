@@ -78,8 +78,7 @@ pub struct Options {
     /// A style and key mode asked for on the command line (for this run).
     pub style: Option<sx_presentation::UiStyle>,
     pub keys: Option<sx_presentation::KeyMode>,
-    /// Local time minus UTC, in minutes.
-    pub offset_minutes: i32,
+    pub time_zone: sx_presentation::TimeZone,
     pub script: Script,
     /// Called when a chat was opened and its messages are there (the demo
     /// dresses its sample data up with it).
@@ -238,7 +237,7 @@ impl Shell {
     pub fn new(app: Arc<App>, options: Options, wake: impl Fn() + Send + Sync + 'static) -> Self {
         let wake: Arc<dyn Fn() + Send + Sync> = Arc::new(wake);
         let loader_wake = Arc::clone(&wake);
-        let mut presenter = Presenter::new(app, ClockInfo::now(options.offset_minutes), move || wake());
+        let mut presenter = Presenter::new(app, ClockInfo::now(options.time_zone.clone()), move || wake());
         let loader = Some(Pictures::start(presenter.file_reader(), loader_wake));
         presenter.set_front_end(concat!("simplex-lite ", env!("CARGO_PKG_VERSION")), options.tray);
         presenter.offer_appearance(options.dark);
@@ -972,7 +971,7 @@ impl Shell {
 
     /// Brings the widgets in line with the view models.
     fn reconcile(&mut self, ui: &mut Ui<Msg>) {
-        self.presenter.set_clock(ClockInfo::now(self.options.offset_minutes));
+        self.presenter.set_clock(ClockInfo::now(self.options.time_zone.clone()));
         self.presenter.set_page_size(10);
         self.reconcile_appearance(ui);
         let screen = self.reconcile_screen(ui);
@@ -1009,8 +1008,10 @@ impl Shell {
         }
         match &screen {
             Screen::Unlock(view) => {
-                if view.typed == 0 {
-                    self.pull_text(FieldId::Passphrase, "", ui);
+                // No copy of it is kept to compare with: the widget is asked.
+                let shown = ui.read::<Field, _>(msg::PASSPHRASE, |widget| !widget.text().is_empty());
+                if view.typed == 0 && shown == Some(true) {
+                    ui.with::<Field, _>(msg::PASSPHRASE, |widget| widget.set_text(""));
                 }
             }
             Screen::FirstProfile(form) => {
@@ -1072,7 +1073,7 @@ impl Shell {
         if self.drawn.status.is_none() {
             return;
         }
-        if self.presenter.tick_clock(ClockInfo::now(self.options.offset_minutes)) {
+        if self.presenter.tick_clock(ClockInfo::now(self.options.time_zone.clone())) {
             self.reconcile_status(ui);
         }
         ui.request_timer(msg::CLOCK, sx_presentation::until_next_minute_now());

@@ -122,6 +122,8 @@ pub(crate) struct World {
     upgrade: Option<String>,
     open_failure: Option<String>,
     stored_passphrase: Option<String>,
+    /// The stored passphrase is one the user was never told.
+    random_passphrase: bool,
     held_by: Option<String>,
     guard_held: bool,
     opened: bool,
@@ -187,6 +189,7 @@ impl World {
             upgrade: None,
             open_failure: None,
             stored_passphrase: None,
+            random_passphrase: false,
             held_by: None,
             guard_held: false,
             opened: false,
@@ -506,6 +509,13 @@ impl FakeBackend {
     pub fn with_stored_passphrase(self, passphrase: &str) -> Self {
         self.world().stored_passphrase = Some(passphrase.to_owned());
         self
+    }
+
+    /// The classic app gave the database this random passphrase and stored it.
+    #[must_use]
+    pub fn with_random_passphrase(self, passphrase: &str) -> Self {
+        self.world().random_passphrase = true;
+        self.with_passphrase(passphrase).with_stored_passphrase(passphrase)
     }
 
     /// The database needs an upgrade before it opens; `details` is what the user is shown.

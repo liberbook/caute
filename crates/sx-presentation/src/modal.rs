@@ -394,7 +394,20 @@ impl Sheet {
     }
 
     /// Puts new lines in, keeping the selection on a line that can be selected.
+    ///
+    /// The selection follows the line the user chose when lines move (a list
+    /// is sorted anew), so that Enter means what was highlighted. On the
+    /// first line of a sheet without a search field nobody chose yet: details
+    /// that arrive above it must not make the sheet open further down.
     pub fn set_lines(&mut self, title: String, lines: Vec<SheetLine>) {
+        let first = self.lines.iter().position(SheetLine::is_selectable);
+        if self.filter.is_some() || first != Some(self.selected) {
+            if let Some(chosen) = self.lines.get(self.selected).and_then(SheetLine::intent) {
+                // Two lines may do the same (a profile in its two lists): the nearest.
+                let moved = (0..lines.len()).filter(|i| lines[*i].intent() == Some(chosen)).min_by_key(|i| i.abs_diff(self.selected));
+                self.selected = moved.unwrap_or(self.selected);
+            }
+        }
         self.title = title;
         self.lines = lines;
         if !self.lines.get(self.selected).is_some_and(SheetLine::is_selectable) {

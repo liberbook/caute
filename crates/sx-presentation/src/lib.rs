@@ -36,7 +36,7 @@ pub mod text;
 
 mod presenter;
 
-pub use format::ClockInfo;
+pub use format::{ClockInfo, TimeZone};
 pub use intent::{AppearanceIntent, Focus, Intent, MessageAction, ReportReason, ScriptIntent, SettingsIntent, SettingsPage, SpellingIntent};
 pub use modal::Modal;
 pub use appearance::{Appearance, KeyMode, UiStyle};

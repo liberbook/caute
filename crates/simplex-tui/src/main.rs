@@ -15,7 +15,7 @@ mod wrap;
 
 use std::io::IsTerminal;
 use std::path::PathBuf;
-use std::process::{Command, ExitCode};
+use std::process::ExitCode;
 
 use sx_application::{App, Ports};
 use sx_wiring::CoreOutput;
@@ -95,26 +95,6 @@ fn parse_args(args: impl IntoIterator<Item = String>) -> Result<Args, String> {
 fn build_ports(args: &Args, output: &CoreOutput) -> Result<Ports, String> {
     let options = sx_wiring::Options { data_dir: args.data_dir.clone(), core_lib: args.core_lib.clone() };
     sx_wiring::build(&options, Some(sx_wiring::terminal_clipboard(output)))
-}
-
-/// Local time minus UTC in minutes, asked from the system's `date`, which
-/// knows the time zone rules. UTC when it cannot be found out.
-fn local_offset_minutes() -> i32 {
-    let output = Command::new("date").arg("+%z").output().ok();
-    let text = output.map(|out| String::from_utf8_lossy(&out.stdout).trim().to_owned()).unwrap_or_default();
-    parse_offset(&text).unwrap_or(0)
-}
-
-/// `+0130` -> 90, `-0500` -> -300.
-fn parse_offset(text: &str) -> Option<i32> {
-    let sign = match text.get(..1)? {
-        "+" => 1,
-        "-" => -1,
-        _ => return None,
-    };
-    let hours: i32 = text.get(1..3)?.parse().ok()?;
-    let minutes: i32 = text.get(3..5)?.parse().ok()?;
-    Some(sign * (hours * 60 + minutes))
 }
 
 /// Why the program cannot draw here, if it cannot.
@@ -208,7 +188,7 @@ fn main() -> ExitCode {
         }
     };
     let app = App::new(ports);
-    let outcome = run::run(&app, local_offset_minutes(), !args.no_mouse, &|| output.terminal_out());
+    let outcome = run::run(&app, sx_presentation::TimeZone::new(sx_wiring::utc_offsets()), !args.no_mouse, &|| output.terminal_out());
     // The terminal is the user's again here; closing the database may take a moment.
     app.shutdown();
     match outcome {
@@ -272,12 +252,5 @@ mod tests {
         let asked = args(&["--data-dir", "/tmp/x", "--core-lib", "/nonexistent/libsimplex.so"]).unwrap();
         let problem = build_ports(&asked, &CoreOutput::direct()).unwrap_err();
         assert!(problem.contains("/nonexistent/libsimplex.so") && problem.contains("--core-lib"));
-    }
-
-    #[test]
-    fn time_zone_offsets() {
-        assert_eq!(parse_offset("+0130"), Some(90));
-        assert_eq!(parse_offset("-0500"), Some(-300));
-        assert_eq!(parse_offset("UTC"), None);
     }
 }

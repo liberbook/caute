@@ -301,6 +301,11 @@ pub trait Preferences: Send + Sync {
 /// A database passphrase kept by the system, when the user allowed that.
 pub trait PassphraseSource: Send + Sync {
     fn stored(&self) -> Option<String>;
+    /// The stored passphrase is the random one the classic app gave the
+    /// database by itself: the user was never told it.
+    fn is_initial_random(&self) -> bool {
+        false
+    }
 }
 
 /// Makes sure only one program uses the data at a time.

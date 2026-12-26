@@ -946,6 +946,10 @@ impl PassphraseSource for FakeBackend {
     fn stored(&self) -> Option<String> {
         self.world().stored_passphrase.clone()
     }
+
+    fn is_initial_random(&self) -> bool {
+        self.world().random_passphrase
+    }
 }
 
 impl InstanceGuard for FakeBackend {

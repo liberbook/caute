@@ -27,6 +27,7 @@ mod paths;
 mod preferences;
 mod properties;
 mod scripts;
+mod time_zone;
 mod tools;
 mod words;
 
@@ -41,5 +42,6 @@ pub use opener::SystemOpener;
 pub use paths::{DataPaths, PathOverrides};
 pub use preferences::{FilePreferences, RoutedPreferences, GLOBAL_KEY_PREFIXES};
 pub use scripts::{ProcessCalls, ScriptDir, ScriptProcesses};
+pub use time_zone::utc_offsets;
 pub use tools::{find_tool, process_env};
 pub use words::WordFile;

@@ -1147,7 +1147,7 @@ mod author_tests {
             detached: false,
             first_unread: None,
         };
-        let clock = ClockInfo { today: "2026-12-21".into(), offset_minutes: 0, now: None };
+        let clock = ClockInfo { today: "2026-12-21".into(), zone: 0.into(), now: None };
         ConversationVm::default()
             .view_as(&open, &chat, &clock, me)
             .rows

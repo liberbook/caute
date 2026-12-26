@@ -33,6 +33,7 @@ mod detail_sheets;
 
 pub use messages::REACTIONS;
 
+use std::mem::Discriminant;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
@@ -85,19 +86,46 @@ pub(crate) enum Reply {
     /// Show this chat (it was created, or it already existed for a link).
     Show(ChatRef),
     CloseLayers,
+    /// Close the layers this was asked from, unless the user went on.
+    CloseLayersHere,
     /// Every chat was deleted: nothing exists to unlock, the first-start
     /// screen (choose a passphrase) follows.
     NewDatabase,
-    /// Close the top layer when it is this kind of sheet or form.
+    /// Close the top layer, unless the user went on.
     CloseTop,
     /// A file to attach to the message being written.
     Attach(std::path::PathBuf),
 }
 
+/// Where the user was when something was asked. An answer can take long (a
+/// link is looked up on its server): one that opens something opens it only
+/// if the user still waits there, never under the hands of someone who went
+/// on writing.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Whereabouts {
+    /// What was typed, chosen and opened so far, counted.
+    acts: u64,
+    /// The layers that are open, by their kind.
+    layers: Vec<(Discriminant<Modal>, Option<Discriminant<crate::modal::SheetKind>>)>,
+}
+
+/// The replies on their way, with what asked for them.
+#[derive(Default)]
+struct Replies(Mutex<Vec<(Option<Asked>, Reply)>>);
+
+/// What a job was asked from: the place, and the chat open there.
+#[derive(Debug, Clone)]
+pub(crate) struct Asked {
+    from: Whereabouts,
+    chat: Option<ChatRef>,
+}
+
 /// Where worker jobs leave their findings for the user-interface thread.
+#[derive(Clone)]
 pub(crate) struct Inbox {
-    replies: Mutex<Vec<Reply>>,
-    wake: Box<dyn Fn() + Send + Sync>,
+    replies: Arc<Replies>,
+    wake: Arc<dyn Fn() + Send + Sync>,
+    asked: Option<Asked>,
 }
 
 impl Inbox {
@@ -108,7 +136,7 @@ impl Inbox {
     /// Leaves a reply; without `wake` it waits until something else wakes
     /// the front end.
     pub(crate) fn put(&self, reply: Reply, wake: bool) {
-        self.replies.lock().unwrap_or_else(|p| p.into_inner()).push(reply);
+        self.replies.0.lock().unwrap_or_else(|p| p.into_inner()).push((self.asked.clone(), reply));
         if wake {
             (self.wake)();
         }
@@ -316,6 +344,8 @@ pub fn close_decision(tray_shown: bool, behavior: CloseBehavior) -> CloseDecisio
 pub struct Presenter {
     app: Arc<App>,
     inbox: Arc<Inbox>,
+    /// See [`Whereabouts::acts`].
+    acts: u64,
     /// Set by the store's observer; read by `sync`.
     changed: Arc<AtomicBool>,
     state: AppState,
@@ -399,10 +429,11 @@ impl Presenter {
             flag.store(true, Ordering::Release);
             waker();
         });
-        let inbox = Arc::new(Inbox { replies: Mutex::new(Vec::new()), wake: Box::new(move || wake()) });
+        let inbox = Arc::new(Inbox { replies: Arc::default(), wake, asked: None });
         Self {
             app,
             inbox,
+            acts: 0,
             changed,
             state: AppState::default(),
             clock,
@@ -607,8 +638,17 @@ impl Presenter {
 
     /// Runs a job on the worker thread, with the inbox to answer through.
     pub(crate) fn ask(&self, job: impl FnOnce(&App, &Inbox) -> Result<()> + Send + 'static) {
-        let inbox = Arc::clone(&self.inbox);
+        let asked = Asked { from: self.whereabouts(), chat: self.open_ref() };
+        let inbox = Inbox { asked: Some(asked), ..(*self.inbox).clone() };
         self.app.run(move |app| job(app, &inbox));
+    }
+
+    fn whereabouts(&self) -> Whereabouts {
+        let kind = |modal: &Modal| match modal {
+            Modal::Sheet(sheet) => Some(std::mem::discriminant(&sheet.kind)),
+            _ => None,
+        };
+        Whereabouts { acts: self.acts, layers: self.modals.iter().map(|modal| (std::mem::discriminant(modal), kind(modal))).collect() }
     }
 
     /// Tells the view models the date and time zone (call again after midnight).
@@ -660,14 +700,14 @@ impl Presenter {
             self.state = self.app.store().snapshot();
             self.after_state_change();
         }
-        let replies = std::mem::take(&mut *self.inbox.replies.lock().unwrap_or_else(|p| p.into_inner()));
-        for reply in replies {
+        let replies = std::mem::take(&mut *self.inbox.replies.0.lock().unwrap_or_else(|p| p.into_inner()));
+        for (asked, reply) in replies {
             match reply {
                 Reply::Spelling(answer) => dirty |= self.spelling_answer(answer),
                 Reply::Script { run, result } => dirty |= self.script_ended(run, result),
                 reply => {
                     dirty = true;
-                    self.apply(reply);
+                    self.apply(reply, asked);
                 }
             }
         }
@@ -944,6 +984,13 @@ impl Presenter {
         if !matches!(intent, Intent::Edit(_)) {
             self.notice = None;
         }
+        // The caret alone is also moved by a front end that puts things in order.
+        let act = match &intent {
+            Intent::Edit(edit) => !matches!(edit, TextEdit::SetCursor(_)),
+            Intent::Paste(_) | Intent::Activate | Intent::Pick(_) | Intent::PickMention(_) | Intent::OpenChat(_) | Intent::GoToChat(_) => true,
+            _ => false,
+        };
+        self.acts += u64::from(act);
         let intent = match intent {
             // Shorthands of a few steps each, for a pointer.
             Intent::MessageActionOn { message, action } => {
@@ -1040,7 +1087,7 @@ impl Presenter {
             (UnlockStage::NewDatabase { .. }, Intent::Edit(edit)) => {
                 self.passphrase.apply(&edit);
             }
-            (UnlockStage::NewDatabase { repeat: true, .. }, Intent::Back) => {
+            (UnlockStage::NewDatabase { .. }, Intent::Back) => {
                 self.passphrase.take();
                 self.new_database = Some((None, None));
             }
@@ -1067,11 +1114,18 @@ impl Presenter {
     }
 
     /// Enter on the "new database" screen: an empty field goes on without
-    /// encryption, a passphrase is asked for twice.
+    /// encryption, a passphrase is asked for twice. After a passphrase was
+    /// refused the user wants one: Enter on the emptied field (once too
+    /// often, or held down) is then no choice; Escape starts over.
     fn choose_passphrase(&mut self) {
         let typed = self.passphrase.take_secret();
-        let first = self.new_database.take().and_then(|(first, _)| first);
+        let (first, problem) = self.new_database.take().unwrap_or_default();
         let chosen = match first {
+            None if typed.is_empty() && problem.is_some() => {
+                let problem = "Nothing was typed. Type a passphrase, or press Escape to start over.";
+                self.new_database = Some((None, Some(problem.to_owned())));
+                return;
+            }
             None if typed.is_empty() => None,
             None => {
                 self.new_database = Some(match sx_domain::passphrase_problem(typed.expose()) {
@@ -1119,7 +1173,9 @@ impl Presenter {
         }
     }
 
-    fn apply(&mut self, reply: Reply) {
+    fn apply(&mut self, reply: Reply, asked: Option<Asked>) {
+        // The user still waits where this was asked for.
+        let here = asked.as_ref().is_none_or(|asked| asked.from == self.whereabouts());
         match reply {
             Reply::Notice(text) => self.say(text),
             Reply::Update(update) => {
@@ -1129,6 +1185,9 @@ impl Presenter {
                     }
                 }
             }
+            Reply::Prepared { preview, .. } if !here => {
+                self.say(format!("The link leads to {}. The chat is in the list: open it to connect.", preview.name));
+            }
             Reply::Prepared { chat, preview } => {
                 self.close_layers();
                 self.handle_main(Intent::OpenChat(chat));
@@ -1136,22 +1195,37 @@ impl Presenter {
                 self.close_layers();
                 self.push(Modal::Sheet(crate::modal::Sheet::new(crate::modal::SheetKind::LinkPreview { chat, preview, message: String::new() })));
             }
+            Reply::Show(chat) if !here => {
+                // What the job itself said comes first.
+                if let (None, Some(row)) = (&self.notice, self.state.chat(chat)) {
+                    self.say(format!("Done: see {} in the chat list.", crate::chat_list::title(row)));
+                }
+            }
             Reply::Show(chat) => {
                 self.close_layers();
                 self.handle_main(Intent::OpenChat(chat));
             }
             Reply::CloseLayers => self.close_layers(),
+            Reply::CloseLayersHere if here => self.close_layers(),
+            Reply::CloseLayersHere => {}
             Reply::NewDatabase => {
                 self.close_layers();
                 self.passphrase.take();
                 self.new_database = Some((None, None));
             }
+            Reply::Attach(_) if asked.is_some_and(|asked| asked.chat != self.open_ref()) => {
+                self.say("The picture was not attached: another chat is open now.");
+            }
             Reply::Attach(path) => {
                 self.composer.attach(path);
-                self.set_focus(Focus::Composer);
+                if here {
+                    self.set_focus(Focus::Composer);
+                }
             }
             Reply::CloseTop => {
-                self.modals.pop();
+                if here {
+                    self.modals.pop();
+                }
             }
             Reply::Members { group, members } => {
                 if self.open_ref() == Some(ChatRef::Group(group)) {
@@ -1161,7 +1235,7 @@ impl Presenter {
                 self.sheet_reply(Reply::Members { group, members });
             }
             Reply::Found { chat, messages } => self.search_results(chat, &messages),
-            Reply::Plan { link, plan } => self.show_plan(link, plan),
+            Reply::Plan { link, plan } => self.show_plan(link, plan, here),
             other => self.sheet_reply(other),
         }
     }

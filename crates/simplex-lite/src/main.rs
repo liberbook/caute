@@ -91,7 +91,7 @@ fn usage() -> String {
 }
 
 use std::path::PathBuf;
-use std::process::{Command, ExitCode};
+use std::process::ExitCode;
 use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -343,26 +343,6 @@ fn refusal(problem: &str, theme: Theme, output: &CoreOutput) {
     }
 }
 
-/// Local time minus UTC in minutes, asked from the system's `date`, which
-/// knows the time zone rules. UTC when it cannot be found out.
-fn local_offset_minutes() -> i32 {
-    let output = Command::new("date").arg("+%z").output().ok();
-    let text = output.map(|out| String::from_utf8_lossy(&out.stdout).trim().to_owned()).unwrap_or_default();
-    parse_offset(&text).unwrap_or(0)
-}
-
-/// `+0130` -> 90, `-0500` -> -300.
-fn parse_offset(text: &str) -> Option<i32> {
-    let sign = match text.get(..1)? {
-        "+" => 1,
-        "-" => -1,
-        _ => return None,
-    };
-    let hours: i32 = text.get(1..3)?.parse().ok()?;
-    let minutes: i32 = text.get(3..5)?.parse().ok()?;
-    Some(sign * (hours * 60 + minutes))
-}
-
 /// A scratch folder with a few files, so that the demo's file chooser
 /// shows no real folder.
 fn demo_folder(ports: &Ports) {
@@ -576,7 +556,7 @@ fn run(args: Args, started: Instant, output: &CoreOutput) -> ExitCode {
         // demo's longest one stands in when none was named.
         steps.push(script::Step::OpenChat("Bob".to_owned()));
     }
-    let options = Options { dark, divider, style: args.style, keys: args.keys, offset_minutes: local_offset_minutes(), script: Script::new(steps).with_say(Arc::new({
+    let options = Options { dark, divider, style: args.style, keys: args.keys, time_zone: sx_presentation::TimeZone::new(sx_wiring::utc_offsets()), script: Script::new(steps).with_say(Arc::new({
         let output = output.clone();
         move |text: &str| output.say(text)
     })), chat_opened, readable, tray: !args.no_tray };

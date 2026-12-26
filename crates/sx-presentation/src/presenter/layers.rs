@@ -144,7 +144,8 @@ impl Presenter {
                         browser.edit(&edit);
                         Outcome::Stay
                     }
-                    Intent::ShowPathForm => Outcome::Run(Intent::ShowPathForm),
+                    // The second is the answer to "Replace …?", asked over the browser.
+                    Intent::ShowPathForm | Intent::SaveFileTo { .. } => Outcome::Run(intent),
                     _ => Outcome::Stay,
                 }
             }
@@ -226,7 +227,9 @@ impl Presenter {
                     if let Some(filter) = &mut sheet.filter {
                         filter.apply(&edit);
                         if !matches!(sheet.kind, SheetKind::Console { .. }) {
+                            // The first match is chosen, not the line that was.
                             sheet.selected = 0;
+                            sheet.lines.clear();
                         }
                     }
                     Outcome::Stay

@@ -30,7 +30,7 @@ impl Drop for Rig {
 fn rig() -> Rig {
     let backend = FakeBackend::seeded();
     let app = App::new(backend.ports());
-    let clock = ClockInfo { today: "2026-12-21".into(), offset_minutes: 0, now: None };
+    let clock = ClockInfo { today: "2026-12-21".into(), zone: 0.into(), now: None };
     let mut ui = Presenter::new(Arc::clone(&app), clock, || {});
     ui.offer_appearance(true);
     ui.start();

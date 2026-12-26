@@ -21,6 +21,8 @@ pub use hooks::{Hook, Hooks};
 /// For the window front end's instance socket: who is on the other end.
 pub use sx_ffi::{own_uid, peer_uid};
 pub use output::{capture_core_output, CoreOutput};
+/// For the clock of the front ends (`TimeZone::new`).
+pub use sx_platform::utc_offsets;
 use sx_platform::{
     ClassicProbes, ClassicSettings, CommandClipboard, DataLock, DataPaths, DesktopNotifier, FilePreferences, LocalFolders,
     Osc52Clipboard, PathOverrides, ProcessCalls, RoutedPreferences, ScriptDir, ScriptProcesses, SystemOpener, WordFile,

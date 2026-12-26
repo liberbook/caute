@@ -57,13 +57,19 @@ impl Presenter {
         self.push(Modal::Form(form));
     }
 
-    pub(crate) fn show_plan(&mut self, link: String, plan: LinkPlan) {
+    /// The question about a link, or (when the user went on meanwhile and is
+    /// not `here` any more) only a word about it.
+    pub(crate) fn show_plan(&mut self, link: String, plan: LinkPlan, here: bool) {
         let incognito = self.incognito();
         let named = |name: Option<String>, what: &str| name.map_or_else(|| what.to_owned(), |name| format!("{what} {name}"));
         let (title, verb) = match plan {
             LinkPlan::NewContact { name } => (format!("Connect to {}?", named(name, "the contact")), "Connect"),
             LinkPlan::NewGroup { name } => (format!("Join {}?", named(name, "the group")), "Join"),
             LinkPlan::Own => return self.say("This is your own link."),
+            LinkPlan::Known(chat) if !here => {
+                let name = self.state.chat(chat).map(crate::chat_list::title).unwrap_or_default();
+                return self.say(format!("There already is a chat for this link: {name}."));
+            }
             LinkPlan::Known(chat) => {
                 self.say("There already is a chat for this link.");
                 self.close_layers();
@@ -71,6 +77,9 @@ impl Presenter {
             }
             LinkPlan::Invalid(reason) => return self.say(reason),
         };
+        if !here {
+            return self.say(format!("{title} Open the link again to answer."));
+        }
         // Which profile the other side sees is chosen here, as in the classic app.
         let connect = |incognito| Intent::Connect { link: link.clone(), incognito };
         let mut menu = Menu::new(
@@ -88,7 +97,7 @@ impl Presenter {
         self.ask(move |app, inbox| {
             match app.connect().execute(&link, incognito)? {
                 Connected::Started(_) => {
-                    inbox.post(Reply::CloseLayers);
+                    inbox.post(Reply::CloseLayersHere);
                     inbox.notice("Connecting… The chat appears when the other side answers.");
                 }
                 Connected::Known(chat) => inbox.post(Reply::Show(chat)),
@@ -118,8 +127,11 @@ impl Presenter {
         let message = self.first_message(chat);
         self.ask(move |app, inbox| {
             let connected = app.connect_prepared().execute(chat, incognito, message.as_deref())?;
-            // The first message, if one went along, is in the chat now.
-            app.open_chat().execute(connected)?;
+            // The first message, if one went along, is in the chat now. (Not
+            // when the user went to another chat meanwhile.)
+            if app.store().read(|state| state.open.as_ref().is_some_and(|open| open.chat == chat || open.chat == connected)) {
+                app.open_chat().execute(connected)?;
+            }
             inbox.notice("Connecting… You can write as soon as the other side answers.");
             inbox.post(Reply::Show(connected));
             Ok(())

@@ -282,15 +282,13 @@ impl Presenter {
             }),
 
             S::SetOperatorEnabled(id, on) => {
-                let Some(mut operators) = self.servers_data().map(|(operators, _)| operators) else {
-                    return;
-                };
-                for operator in &mut operators {
-                    if operator.id == id {
-                        operator.enabled = on;
-                    }
-                }
                 self.ask(move |app, inbox| {
+                    let mut operators = app.queries().operators()?;
+                    for operator in &mut operators {
+                        if operator.id == id {
+                            operator.enabled = on;
+                        }
+                    }
                     app.change_servers().set_operators(&operators)?;
                     load_page(app, inbox, SettingsPage::Servers)
                 });
@@ -330,11 +328,16 @@ impl Presenter {
                 }
                 self.push(Modal::Menu(Menu::new(server_host(&server.address), items)));
             }
-            S::SetServerEnabled(index, on) => self.change_servers(move |servers| {
-                if let Some(server) = servers.get_mut(index) {
-                    server.enabled = on;
-                }
-            }),
+            S::SetServerEnabled(index, on) => {
+                let Some(shown) = self.server(index) else {
+                    return;
+                };
+                self.change_servers(move |servers| {
+                    if let Some(server) = servers.iter_mut().find(|server| same_server(server, &shown)) {
+                        server.enabled = on;
+                    }
+                });
+            }
             S::TestServer(index) => {
                 let Some(server) = self.server(index) else {
                     return;
@@ -371,11 +374,12 @@ impl Presenter {
                     .danger(),
                 ));
             }
-            S::DeleteServer(index) => self.change_servers(move |servers| {
-                if index < servers.len() && !servers[index].preset {
-                    servers.remove(index);
-                }
-            }),
+            S::DeleteServer(index) => {
+                let Some(shown) = self.server(index) else {
+                    return;
+                };
+                self.change_servers(move |servers| servers.retain(|server| server.preset || !same_server(server, &shown)));
+            }
             S::ShowAddServer(kind) => {
                 let form = Form::new(format!("Add a {}", kind_name(kind)), FormPurpose::AddServer(kind), vec![Field::new("Server address")])
                     .note(match kind {
@@ -458,7 +462,10 @@ impl Presenter {
                 self.push(Modal::Form(form));
             }
             S::ShowExportForm => {
-                let name = format!("~/simplex-chat-{}.zip", self.clock.today);
+                // With the time, so that a second one of the day gets another name.
+                let time = self.clock.clock().replace(':', "");
+                let dash = if time.is_empty() { "" } else { "-" };
+                let name = format!("~/simplex-chat-{}{dash}{time}.zip", self.clock.today);
                 let form = Form::new("Export the chat data", FormPurpose::ExportArchive, vec![Field::new("Archive file").with_text(name)])
                     .note(
                         "Databases and files are written into one zip archive. It is NOT encrypted beyond the \
@@ -466,6 +473,18 @@ impl Presenter {
                     )
                     .submit("Export");
                 self.push(Modal::Form(form));
+            }
+            S::Export(path) => {
+                let (app, path) = (Arc::clone(&self.app), PathBuf::from(path));
+                self.say("Exporting…");
+                self.ask(move |_, inbox| {
+                    let problems = app.export_archive().execute(&path)?;
+                    inbox.notice(match problems.len() {
+                        0 => format!("Exported to {}", path.display()),
+                        count => format!("Exported to {} with {count} problems: {}", path.display(), problems.join("; ")),
+                    });
+                    Ok(())
+                });
             }
             S::ShowImportForm => {
                 let form = Form::new("Import chat data", FormPurpose::ImportArchive, vec![Field::new("Archive file").starting_with("~/")])
@@ -622,16 +641,13 @@ impl Presenter {
         })
     }
 
-    /// Changes the network settings shown in the sheet and applies them.
-    pub(crate) fn change_network(&mut self, change: impl FnOnce(&mut NetworkSettings)) {
-        let Some(mut settings) = self.network() else {
-            return;
-        };
-        change(&mut settings);
-        if let Some(problem) = settings.problem() {
-            return self.say(problem);
-        }
+    /// Changes the network settings and applies them. The change is made to
+    /// the settings as they are when its turn comes: what the sheet shows
+    /// may be older than another change just before this one.
+    pub(crate) fn change_network(&mut self, change: impl FnOnce(&mut NetworkSettings) + Send + 'static) {
         self.ask(move |app, inbox| {
+            let mut settings = app.queries().network_settings()?;
+            change(&mut settings);
             app.change_network().execute(&settings)?;
             inbox.notice("Network settings applied.");
             load_page(app, inbox, SettingsPage::Network)
@@ -652,12 +668,11 @@ impl Presenter {
     }
 
     /// Changes the list of servers, lets the core check it, and saves it.
-    fn change_servers(&mut self, change: impl FnOnce(&mut Vec<UserServer>)) {
-        let Some((_, mut servers)) = self.servers_data() else {
-            return;
-        };
-        change(&mut servers);
+    /// (Of the list as it is by then, see [`Presenter::change_network`].)
+    fn change_servers(&mut self, change: impl FnOnce(&mut Vec<UserServer>) + Send + 'static) {
         self.ask(move |app, inbox| {
+            let mut servers = app.queries().servers()?;
+            change(&mut servers);
             app.change_servers().save(&servers)?;
             load_page(app, inbox, SettingsPage::Servers)
         });
@@ -670,12 +685,11 @@ impl Presenter {
         })
     }
 
-    fn update_own_profile(&mut self, change: impl FnOnce(&mut OwnProfile)) {
-        let Some(mut own) = self.own_profile() else {
-            return;
-        };
-        change(&mut own);
+    /// Changes the profile as it is by then, see [`Presenter::change_network`].
+    fn update_own_profile(&mut self, change: impl FnOnce(&mut OwnProfile) + Send + 'static) {
         self.ask(move |app, inbox| {
+            let mut own = app.queries().own_profile()?;
+            change(&mut own);
             app.update_own_profile().execute(&own)?;
             inbox.notice("Your profile was updated.");
             load_page(app, inbox, SettingsPage::OwnProfile)
@@ -745,9 +759,9 @@ impl Presenter {
                 });
             }
             FormPurpose::ProfilePicture => {
-                let mut own = self.own_profile()?;
                 let path = expand_path(&first, &self.folders.home());
                 self.ask(move |app, inbox| {
+                    let mut own = app.queries().own_profile()?;
                     own.image = Some(app.queries().avatar(&path)?);
                     app.update_own_profile().execute(&own)?;
                     inbox.notice("Your profile picture was changed.");
@@ -783,16 +797,24 @@ impl Presenter {
                     self.push(Modal::Form(form));
                     return None;
                 }
-                let (app, path) = (Arc::clone(&self.app), expand_path(&first, &self.folders.home()));
-                self.say("Exporting…");
-                self.ask(move |_, inbox| {
-                    let problems = app.export_archive().execute(&path)?;
-                    inbox.notice(match problems.len() {
-                        0 => format!("Exported to {}", path.display()),
-                        count => format!("Exported to {} with {count} problems: {}", path.display(), problems.join("; ")),
-                    });
-                    Ok(())
-                });
+                let path = expand_path(&first, &self.folders.home());
+                let text = path.to_string_lossy().into_owned();
+                let export = SettingsIntent::Export(text.clone());
+                if !self.folders.is_file(&path) {
+                    self.settings(export);
+                    return None;
+                }
+                // The core deletes the old file before it writes the new one.
+                let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                self.push(Modal::Confirm(
+                    Confirm::new(
+                        format!("Replace {name}?"),
+                        format!("{text} exists already. Its content will be lost."),
+                        "Replace",
+                        Intent::Settings(export),
+                    )
+                    .danger(),
+                ));
             }
             FormPurpose::ImportArchive => {
                 let path = expand_path(&first, &self.folders.home());
@@ -826,6 +848,11 @@ impl Presenter {
         }
         None
     }
+}
+
+/// The server of a list that a line of the sheet, perhaps older, is about.
+fn same_server(server: &UserServer, shown: &UserServer) -> bool {
+    (server.id, server.kind, &server.address) == (shown.id, shown.kind, &shown.address)
 }
 
 /// The host that names a server, from its address taken apart by the

@@ -97,6 +97,9 @@ pub struct App {
     stopping: AtomicBool,
     /// The window or terminal has the user's attention; no notifications then.
     attended: AtomicBool,
+    /// The database was opened with the classic app's random passphrase,
+    /// which the user does not know.
+    pub(crate) passphrase_unknown: AtomicBool,
     /// Held while a job runs and while an event is applied. The core can
     /// report a follow-up to a command (delivery, file progress) before the
     /// command's own result has been put into the state; applying the two
@@ -115,6 +118,7 @@ impl App {
             pump: Mutex::new(None),
             stopping: AtomicBool::new(false),
             attended: AtomicBool::new(true),
+            passphrase_unknown: AtomicBool::new(false),
             turn: Mutex::new(()),
         })
     }
