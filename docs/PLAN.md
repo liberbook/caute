@@ -301,8 +301,9 @@ Written after the build; the sections above are left as they were.
   when a front end reports them shown (`Presenter::rows_shown` / `messages_shown` →
   `MarkShownRead`).
 - **Drafts.** One draft, in memory only, as in the classic app (`ChatModel.draft`,
-  `draftChatId`); the build had kept one per chat. A message the core refuses after another
-  chat was opened is kept as the draft of its own chat, beside that one.
+  `draftChatId`); the build had kept one per chat. A message the core refuses after the
+  user went on waits apart from the draft and comes back when its chat is opened with an
+  empty field.
 - **Pictures shown in the program** are read into memory decrypted (`LocalFiles::read`);
   decrypted copies on disk are made only to open a file in another program, and are removed
   when another chat is opened.

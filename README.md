@@ -982,7 +982,8 @@ Known gaps, from the code:
   the group's conversation (only the group's row is refreshed); members waiting for review
   are listed as "pending approval".
 * **Drafts** are kept as in the classic app: one draft, in memory only, lost on restart. A
-  message that could not be sent is kept too, for its own chat.
+  message that could not be sent is kept too and comes back when its chat is opened with an
+  empty field.
 * **Linked mobile** (using the phone through the desktop), **device migration**.
 * **Channels and relays management**.
 * **Custom themes and wallpapers.** Only built-in light and dark themes, in the window client.

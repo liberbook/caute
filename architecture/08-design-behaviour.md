@@ -70,9 +70,13 @@ stateDiagram-v2
 
 Edit and Forward set the unfinished message aside (text, reply, attachment, timer). When they
 end, by a send or by `cancel_mode`, that message comes back, so the mode after them is the
-one before them (`New` or `Reply`), not always `New`. A send that the core refuses puts the
-message back with its mode (`ComposerVm::put_back`); if another chat is open by then, it
-becomes the draft of its own chat.
+one before them (`New` or `Reply`), not always `New`.
+
+A send that the core refuses is not lost. If the user did nothing since sending, it is back
+in the field at once, with its mode. If the user did anything since, the field is not
+touched: the refused message, edit or forward waits in a list of its own in `ComposerVm`, in
+the order of sending, and comes back whole when its chat is opened with an empty field. A
+notice says so. It is kept apart from the single draft.
 
 What `send` does depends on the mode (`Presenter::send` in `presenter/messages.rs`):
 
