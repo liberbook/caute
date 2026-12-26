@@ -167,6 +167,12 @@ pub fn to_markdown(text: &FormattedText) -> String {
             (Format::Link { target }, _) if *target != span.text => {
                 source.push_str(&format!("[{}]({target})", span.text));
             }
+            // The core gives the target in a form of its own, so a link that
+            // stands for itself differs from it, too: its text is a link.
+            (Format::SimplexLink { target, .. }, _) if !["simplex:/", "https://", "http://"].iter().any(|start| span.text.starts_with(start)) => {
+                source.push_str(&format!("[{}]({target})", span.text));
+            }
+            (Format::Small, _) => source.push_str(&format!("!- {}!", span.text)),
             _ => source.push_str(&span.text),
         }
     }
@@ -1169,5 +1175,30 @@ mod author_tests {
         let rows = rows(None, None);
         let own = rows.iter().find(|r| r.mine && !r.event).expect("an own message");
         assert_eq!((own.display_author(), own.avatar_name(""), own.avatar.as_deref()), ("You", "you", None));
+    }
+}
+
+#[cfg(test)]
+mod source_tests {
+    use super::*;
+    use sx_domain::Span;
+
+    /// Review conversation.rs:169: what the core parsed reads the same when
+    /// it is parsed again.
+    #[test]
+    fn an_edit_starts_from_text_that_means_the_same() {
+        let span = |text: &str, format| Span { text: text.into(), format };
+        let link = |target: &str| Format::SimplexLink { target: target.into(), kind: "contact".into() };
+        let text = FormattedText(vec![
+            span("write to ", Format::Plain),
+            span("me", link("simplex:/a#abc?h=smp.example.org")),
+            span(" or ", Format::Plain),
+            // Without a name the text is the link as it was typed.
+            span("https://smp.example.org/a#abc", link("simplex:/a#abc?h=smp.example.org")),
+            span(" ", Format::Plain),
+            span("fine print", Format::Small),
+        ]);
+        let source = "write to [me](simplex:/a#abc?h=smp.example.org) or https://smp.example.org/a#abc !- fine print!";
+        assert_eq!(to_markdown(&text), source);
     }
 }
