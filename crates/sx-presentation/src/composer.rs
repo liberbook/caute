@@ -166,6 +166,8 @@ impl ComposerVm {
     pub fn cancel_mode(&mut self) {
         if matches!(self.mode, ComposerMode::Edit { .. }) {
             self.input.take();
+            // The names were offered for a place in that text.
+            self.mention = None;
         }
         self.mode = ComposerMode::New;
     }
