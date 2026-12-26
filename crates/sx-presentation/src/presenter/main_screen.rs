@@ -239,6 +239,19 @@ impl Presenter {
 
     // ---- slash commands
 
+    /// Vim's `:`. A command is one only at the start of a new message:
+    /// anywhere else it would be sent as text.
+    fn write_command(&mut self) {
+        if !self.can_focus(Focus::Composer) {
+            return;
+        }
+        if self.composer.mode() != &crate::composer::ComposerMode::New || !self.composer.input.text().is_empty() {
+            return self.say("A command needs an empty message field. Finish your message first.");
+        }
+        self.focus = Focus::Composer;
+        self.composer.edit(&TextEdit::Insert("/".to_owned()));
+    }
+
     /// Tab on a command being typed: completes it. False when the text is no command.
     fn complete_command(&mut self) -> bool {
         if self.composer.mode() != &crate::composer::ComposerMode::New {
@@ -514,6 +527,7 @@ impl Presenter {
             Intent::Spelling(intent) => self.spelling_intent(intent),
             Intent::Scripts(intent) => self.script_intent(intent),
             Intent::ShowComposerMenu => self.show_composer_menu(),
+            Intent::WriteCommand => self.write_command(),
             Intent::StartChat => self.start_chat(),
             Intent::LoadNewer => self.load_newer(),
             Intent::ShowReports(group) => self.show_reports(group),

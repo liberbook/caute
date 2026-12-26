@@ -478,3 +478,31 @@ fn an_action_on_a_message_that_is_gone_does_not_take_the_selected_one() {
     rig.act(Intent::MessageActionOn { message: MessageId(987_654), action: MessageAction::DeleteForMe });
     assert!(rig.ui.modals().is_empty());
 }
+
+// review keymode.rs:270
+#[test]
+fn the_command_key_of_vim_never_writes_into_a_message() {
+    use sx_presentation::keymode::KeyPress;
+    let mut rig = rig(ids::BOB);
+    rig.ui.offer_appearance(false);
+    rig.ui.force_appearance(None, Some(sx_presentation::KeyMode::Vim));
+    rig.write("half a thought");
+    rig.act(Intent::Focus(Focus::Conversation));
+    assert!(rig.ui.press(KeyPress::char(':')));
+    assert_eq!((rig.text().as_str(), rig.ui.focus()), ("half a thought", Focus::Conversation));
+    assert!(rig.notice().contains("command"), "{}", rig.notice());
+
+    // Nor into an answer, where a command is a text like any other.
+    rig.act(Intent::Focus(Focus::Composer));
+    rig.act(Intent::Edit(TextEdit::Clear));
+    rig.on("Are you coming", MessageAction::Reply);
+    rig.act(Intent::Focus(Focus::Conversation));
+    rig.ui.press(KeyPress::char(':'));
+    assert_eq!(rig.text(), "");
+
+    // An empty field takes it.
+    rig.act(Intent::CancelComposerMode);
+    rig.act(Intent::Focus(Focus::Conversation));
+    rig.ui.press(KeyPress::char(':'));
+    assert_eq!((rig.text().as_str(), rig.ui.focus()), ("/", Focus::Composer));
+}

@@ -534,6 +534,8 @@ pub enum Intent {
     Scripts(ScriptIntent),
     /// The menu of the message field.
     ShowComposerMenu,
+    /// Start a slash command in the empty message field (vim's `:`).
+    WriteCommand,
     /// Starts the chat again from the "stopped" screen.
     StartChat,
 
