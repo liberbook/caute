@@ -15,6 +15,14 @@ pub fn profile(user: &wire::User) -> Profile {
     }
 }
 
+/// The name to save after the user edited what [`profile`] or a group's
+/// details showed. That can leave characters of the stored name out; a name
+/// the user did not touch stays as it is stored.
+pub fn edited_name(stored: &str, edited: &str) -> String {
+    let edited = edited.trim();
+    if sx_domain::sanitize::display_name(stored) == edited { stored } else { edited }.to_owned()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

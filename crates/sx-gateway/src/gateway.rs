@@ -37,7 +37,7 @@ struct Memory {
     /// Events ready for the application, ahead of the core's own, each with
     /// the profile it belongs to.
     pending: VecDeque<Queued>,
-    /// The profiles as last listed, for notifications about profiles that
+    /// The profiles as last listed or changed, for notifications about profiles that
     /// are not active.
     profiles: HashMap<i64, sx_domain::Profile>,
     /// The chats the application has been told about.
@@ -288,7 +288,7 @@ impl CoreGateway {
     pub(crate) fn ask_value(&self, command: &str) -> Result<std::result::Result<serde_json::Value, ChatError>> {
         let answer = self.send_raw(command)?;
         let mut envelope: serde_json::Value =
-            serde_json::from_str(&answer).map_err(|error| AppError::Core(format!("unreadable answer from the chat core: {error}")))?;
+            sx_wire::parse(&answer).map_err(|error| AppError::Core(format!("unreadable answer from the chat core: {error}")))?;
         if let Some(result) = envelope.get_mut("result") {
             return Ok(Ok(result.take()));
         }
@@ -372,7 +372,12 @@ impl CoreGateway {
         self.memory().profiles = profiles.iter().map(|profile| (profile.id.0, profile.clone())).collect();
     }
 
-    /// A profile as last listed.
+    /// Notes one profile as the core has it after a change.
+    pub(crate) fn remember_profile(&self, profile: &sx_domain::Profile) {
+        self.memory().profiles.insert(profile.id.0, profile.clone());
+    }
+
+    /// A profile as last listed or changed.
     pub(crate) fn known_profile(&self, user: i64) -> Option<sx_domain::Profile> {
         self.memory().profiles.get(&user).cloned()
     }

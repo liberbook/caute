@@ -42,13 +42,15 @@ pub fn is_contact_card(contact: &wire::Contact) -> bool {
         && contact.contact_request_id.is_none()
 }
 
-/// The connection is established far enough to send messages.
+/// The connection is established far enough to send messages. A deleted
+/// conversation (`chat_deleted`) changes nothing about it: the contact is
+/// still there, and the next message opens the conversation again.
 pub fn is_ready(contact: &wire::Contact) -> bool {
     let connected = contact
         .active_conn
         .as_ref()
         .is_some_and(|connection| matches!(connection.conn_status, wire::ConnStatus::Ready | wire::ConnStatus::SndReady));
-    connected && is_active_contact(contact) && !contact.chat_deleted
+    connected && is_active_contact(contact)
 }
 
 /// Which chat of the domain a chat of the core is.
@@ -367,6 +369,19 @@ mod tests {
         assert_eq!(pending_request(&contact), None);
         assert_eq!(contact_ref(&contact), ChatRef::Direct(ContactId(4)));
         assert!(is_ready(&contact), "the sending side is ready as soon as the request is accepted");
+    }
+
+    // review: map/chat.rs:51
+    #[test]
+    fn a_contact_whose_conversation_was_deleted_can_be_written_to() {
+        let Response::AcceptingContactRequest { mut contact } = response(fixture!("response_accepting_contact_request")) else {
+            panic!()
+        };
+        contact.chat_deleted = true;
+        assert!(chat_from_info(&wire::ChatInfo::Direct { contact: contact.clone() }).unwrap().can_send());
+        // A contact that is deleted itself has another status.
+        contact.contact_status = "deleted".into();
+        assert!(!chat_from_info(&wire::ChatInfo::Direct { contact }).unwrap().can_send());
     }
 
     #[test]

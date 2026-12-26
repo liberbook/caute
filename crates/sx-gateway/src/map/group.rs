@@ -4,6 +4,8 @@ use sx_application::ports::GroupDetails;
 use sx_domain::{Member, MemberId, MemberStatus, Role};
 use sx_wire::model as wire;
 
+use super::profile::edited_name;
+
 pub fn role(name: &str) -> Role {
     match name {
         "relay" => Role::Relay,
@@ -84,8 +86,8 @@ pub fn details(profile: &wire::GroupProfile, link: Option<String>) -> GroupDetai
 /// (picture, preferences, admission rules) stays as it is.
 pub fn updated_profile(mut profile: wire::GroupProfile, details: &GroupDetails) -> wire::GroupProfile {
     let optional = |text: &str| (!text.trim().is_empty()).then(|| text.trim().to_owned());
-    profile.display_name = details.display_name.trim().to_owned();
-    profile.full_name = details.full_name.trim().to_owned();
+    profile.display_name = edited_name(&profile.display_name, &details.display_name);
+    profile.full_name = edited_name(&profile.full_name, &details.full_name);
     profile.short_descr = optional(&details.description);
     profile.description = optional(&details.welcome);
     profile
@@ -169,6 +171,22 @@ mod tests {
         assert_eq!((profile.full_name.as_str(), &profile.description), ("The Team", &None));
         assert_eq!(profile.rest, group_info.group_profile.rest);
         assert!(profile.rest.contains_key("groupPreferences"));
+    }
+
+    // review: map/group.rs:75
+    #[test]
+    fn a_name_that_was_not_edited_is_saved_as_it_is() {
+        let Response::GroupInfo { group_info } = response(fixture!("response_group_info")) else { panic!() };
+        // Joined emoji, and a Persian name with the joiner it is spelled with.
+        for name in ["Pride 🏳️\u{200D}🌈 ❤️\u{200D}🔥", "نیم\u{200C}فاصله"] {
+            let stored = wire::GroupProfile { display_name: name.into(), full_name: name.into(), ..group_info.group_profile.clone() };
+            let edited = GroupDetails { welcome: "hello".into(), ..details(&stored, None) };
+            let saved = updated_profile(stored, &edited);
+            assert_eq!((saved.display_name.as_str(), saved.full_name.as_str()), (name, name));
+        }
+        let stored = group_info.group_profile.clone();
+        let edited = GroupDetails { display_name: " crew ".into(), ..details(&stored, None) };
+        assert_eq!(updated_profile(stored, &edited).display_name, "crew");
     }
 
     #[test]

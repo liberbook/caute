@@ -20,5 +20,5 @@ pub mod envelope;
 pub mod model;
 pub mod responses;
 
-pub use envelope::{decode, ChatError, DecodeError, Reply};
+pub use envelope::{decode, parse, ChatError, DecodeError, Reply};
 pub use tolerant::Unknown;

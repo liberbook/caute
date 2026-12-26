@@ -72,6 +72,41 @@ impl Preferences for LayeredPreferences {
     }
 }
 
+/// Saves the settings that are different in `applied`. The others are left
+/// out: a saved value wins over the classic app's, so saving "no proxy" with
+/// every change would switch off a proxy turned on there later.
+fn save_network(own: &dyn Preferences, before: &NetworkConfig, applied: &NetworkConfig) -> Result<()> {
+    use network_keys as keys;
+    // One setting here, several keys there. The timeouts go with the proxy
+    // because their defaults depend on it.
+    const PROXY: [&str; 7] = [
+        keys::USE_SOCKS_PROXY,
+        keys::PROXY,
+        keys::TCP_CONNECT_TIMEOUT_BACKGROUND,
+        keys::TCP_CONNECT_TIMEOUT_INTERACTIVE,
+        keys::TCP_TIMEOUT_BACKGROUND,
+        keys::TCP_TIMEOUT_INTERACTIVE,
+        keys::TCP_TIMEOUT_PER_KB,
+    ];
+    const KEEP_ALIVE: [&str; 4] = [keys::ENABLE_KEEP_ALIVE, keys::TCP_KEEP_IDLE, keys::TCP_KEEP_INTVL, keys::TCP_KEEP_CNT];
+
+    let (old, new) = (before.to_settings(), applied.to_settings());
+    // Keys without a value now (no proxy address, no keep-alive times)
+    // must not keep an old one: an empty value reads as "not set".
+    fn value<'a>(settings: &'a [(&'static str, String)], key: &str) -> &'a str {
+        settings.iter().find(|(name, _)| *name == key).map_or("", |(_, value)| value.as_str())
+    }
+    let changed = |key: &str| value(&old, key) != value(&new, key);
+    let proxy = PROXY[..2].iter().any(|key| changed(key));
+    let keep_alive = KEEP_ALIVE.iter().any(|key| changed(key));
+    for key in keys::ALL {
+        if changed(key) || (proxy && PROXY.contains(&key)) || (keep_alive && KEEP_ALIVE.contains(&key)) {
+            own.set(&format!("{}{key}", settings_keys::NETWORK_PREFIX), value(&new, key))?;
+        }
+    }
+    Ok(())
+}
+
 /// The gateway's network control, with every applied change written to this
 /// program's preferences (under the classic app's key names, prefixed).
 pub(crate) struct SavedNetwork {
@@ -85,18 +120,12 @@ impl NetworkControl for SavedNetwork {
     }
 
     fn apply(&self, settings: &NetworkSettings) -> Result<()> {
+        let before = self.gateway.network_config().unwrap_or_else(NetworkConfig::classic_defaults);
         NetworkControl::apply(&*self.gateway, settings)?;
-        let Some(applied) = self.gateway.network_config() else {
-            return Ok(());
-        };
-        let saved = applied.to_settings();
-        // Keys without a value now (no proxy address, no keep-alive times)
-        // must not keep an old one: an empty value reads as "not set".
-        for key in network_keys::ALL {
-            let value = saved.iter().find(|(name, _)| *name == key).map_or("", |(_, value)| value.as_str());
-            self.preferences.set(&format!("{}{key}", settings_keys::NETWORK_PREFIX), value)?;
+        match self.gateway.network_config() {
+            Some(applied) => save_network(&*self.preferences, &before, &applied),
+            None => Ok(()),
         }
-        Ok(())
     }
 
     fn reconnect(&self) -> Result<()> {
@@ -177,14 +206,34 @@ mod tests {
             tcp_keep_alive: None,
             ..NetworkConfig::classic_defaults()
         };
-        for key in network_keys::ALL {
-            let saved = applied.to_settings();
-            let value = saved.iter().find(|(name, _)| *name == key).map_or("", |(_, value)| value.as_str());
-            own.set(&format!("{}{key}", settings_keys::NETWORK_PREFIX), value).unwrap();
-        }
+        save_network(&own, &NetworkConfig::classic_defaults(), &applied).unwrap();
         // The classic app says something else about everything.
         let other = classic(&[(network_keys::USE_SOCKS_PROXY, "false"), (network_keys::HOST_MODE, "Public"), (network_keys::ENABLE_KEEP_ALIVE, "true")]);
         assert_eq!(network_at_start(&own, &other), applied);
+    }
+
+    // review F4
+    #[test]
+    fn a_change_here_leaves_the_other_settings_to_the_classic_app() {
+        let own = Own::default();
+        let before = network_at_start(&own, &classic(&[]));
+        let applied = NetworkConfig { smp_proxy_mode: "never".into(), ..before.clone() };
+        save_network(&own, &before, &applied).unwrap();
+
+        // Later a proxy is turned on in the classic app.
+        let proxied = classic(&[(network_keys::USE_SOCKS_PROXY, "true"), (network_keys::PROXY, "127.0.0.1:9150")]);
+        let config = network_at_start(&own, &proxied);
+        assert_eq!(config.socks_proxy.as_deref(), Some("127.0.0.1:9150"));
+        assert_eq!(config.smp_proxy_mode, "never", "what was changed here stays");
+
+        // A proxy is its switch and its address: changing the address here
+        // keeps the proxy on, whatever the classic app does with its own.
+        let moved = NetworkConfig { socks_proxy: Some("10.0.0.1:1080".into()), ..config.clone() };
+        save_network(&own, &config, &moved).unwrap();
+        assert_eq!(network_at_start(&own, &classic(&[])).socks_proxy.as_deref(), Some("10.0.0.1:1080"));
+        // And one turned off here stays off.
+        save_network(&own, &moved, &NetworkConfig { socks_proxy: None, ..moved.clone() }).unwrap();
+        assert_eq!(network_at_start(&own, &proxied).socks_proxy, None);
     }
 
     #[test]

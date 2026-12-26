@@ -9,8 +9,8 @@ use serde_json::Value;
 
 use crate::model::{
     AChatItem, ACIReaction, CallType, Chat, ChatInfo, ChatItemDeletion, ChatItemInfo, ChatTag, ConnectionPlan, Contact,
-    CreatedConnLink, FileRef, GroupInfo, GroupLink, GroupMember, PendingContactConnection, RcvCallInvitation, Tagged,
-    User, UserContactLink, UserContactRequest, UserInfo,
+    CreatedConnLink, FileRef, Format, GroupInfo, GroupLink, GroupMember, ParsedMarkdown, PendingContactConnection,
+    RcvCallInvitation, Tagged, User, UserContactLink, UserContactRequest, UserInfo,
 };
 use crate::tolerant::lenient_vec;
 
@@ -232,17 +232,24 @@ tolerant_enum! {
 /// `/_update item` command takes. `item_info` is the JSON of a `chatItemInfo`
 /// response; the content is taken from it as received, so that what this
 /// program does not model (a link preview, an image) is sent back untouched.
-pub fn edited_message(item_info: &Value, text: &str) -> Option<Value> {
+///
+/// `markdown` is the core's reading of the new text: the core refuses the
+/// whole edit when a mentioned name is not a mention in the text.
+pub fn edited_message(item_info: &Value, text: &str, markdown: &ParsedMarkdown) -> Option<Value> {
     let item = item_info.get("result")?.get("chatItem")?.get("chatItem")?;
     let mut content = item.get("content")?.get("msgContent")?.clone();
     content.as_object_mut()?.insert("text".to_owned(), Value::from(text));
-    // Mentions are kept as they were: name -> member id.
+    // Mentions still in the text are kept as they were: name -> member id.
+    let is_mentioned = |name: &str| {
+        markdown.formatted_text.iter().flatten().any(|span| matches!(&span.format, Some(Format::Mention { member_name }) if member_name == name))
+    };
     let mentions: serde_json::Map<String, Value> = item
         .get("mentions")
         .and_then(Value::as_object)
         .map(|mentions| {
             mentions
                 .iter()
+                .filter(|(name, _)| is_mentioned(name))
                 .filter_map(|(name, mention)| {
                     let member = mention.get("memberRef")?.get("groupMemberId")?.as_i64()?;
                     Some((name.clone(), Value::from(member)))
@@ -259,7 +266,7 @@ mod tests {
     use crate::envelope::{decode, Reply};
     use crate::model::{
         CIContent, CIDeleted, CIDirection, CIFileStatus, CIStatus, ChatInfo, ConnStatus, ConnectionPlan, ContactAddressPlan,
-        Format, InvitationLinkPlan, MigrationResult, MsgContent, MsgReaction, ParsedMarkdown,
+        InvitationLinkPlan, MigrationResult, MsgContent, MsgReaction,
     };
 
     macro_rules! fixtures {
@@ -551,7 +558,7 @@ mod tests {
     fn an_edit_keeps_the_content_it_does_not_change() {
         let info: Value = serde_json::from_str(ENVELOPES.iter().find(|(n, _)| *n == "response_item_info").unwrap().1).unwrap();
         assert_eq!(
-            edited_message(&info, "new text"),
+            edited_message(&info, "new text", &ParsedMarkdown::default()),
             Some(serde_json::json!({"msgContent": {"type": "text", "text": "new text"}, "mentions": {}}))
         );
         let image = serde_json::json!({"result": {"chatItem": {"chatItem": {
@@ -559,9 +566,30 @@ mod tests {
             "mentions": {"bob": {"memberId": "x", "memberRef": {"groupMemberId": 2, "displayName": "bob"}}, "gone": {"memberId": "y"}}
         }}}});
         assert_eq!(
-            edited_message(&image, "new"),
-            Some(serde_json::json!({"msgContent": {"type": "image", "text": "new", "image": "data:x"}, "mentions": {"bob": 2}}))
+            edited_message(&image, "new @bob", &markdown(&["bob", "ann"])),
+            Some(serde_json::json!({"msgContent": {"type": "image", "text": "new @bob", "image": "data:x"}, "mentions": {"bob": 2}}))
         );
-        assert_eq!(edited_message(&serde_json::json!({"result": {}}), "x"), None);
+        assert_eq!(edited_message(&serde_json::json!({"result": {}}), "x", &ParsedMarkdown::default()), None);
+    }
+
+    /// What the core reads in "*so* @name @name".
+    fn markdown(mentions: &[&str]) -> ParsedMarkdown {
+        let mentioned = mentions.iter().map(|name| serde_json::json!({"format": {"type": "mention", "memberName": name}, "text": format!("@{name}")}));
+        let bold = serde_json::json!({"format": {"type": "bold"}, "text": "so"});
+        let spans: Vec<Value> = std::iter::once(bold).chain(mentioned).collect();
+        serde_json::from_value(serde_json::json!({ "formattedText": spans })).unwrap()
+    }
+
+    // review: responses.rs:240
+    #[test]
+    fn an_edit_that_takes_a_name_out_takes_its_mention_along() {
+        let info = serde_json::json!({"result": {"chatItem": {"chatItem": {
+            "content": {"type": "sndMsgContent", "msgContent": {"type": "text", "text": "*so* @bob @ann"}},
+            "mentions": {"bob": {"memberId": "x", "memberRef": {"groupMemberId": 2}}, "ann": {"memberId": "y", "memberRef": {"groupMemberId": 3}}}
+        }}}});
+        let mentions = |names: &[&str]| edited_message(&info, "", &markdown(names)).unwrap()["mentions"].clone();
+        assert_eq!(mentions(&["bob", "ann"]), serde_json::json!({"bob": 2, "ann": 3}));
+        assert_eq!(mentions(&["ann"]), serde_json::json!({"ann": 3}));
+        assert_eq!(mentions(&[]), serde_json::json!({}));
     }
 }

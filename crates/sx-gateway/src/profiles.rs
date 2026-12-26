@@ -8,7 +8,7 @@ use sx_wire::model as wire;
 use sx_wire::responses::Response;
 
 use crate::gateway::CoreGateway;
-use crate::map::profile::profile;
+use crate::map::profile::{edited_name, profile};
 use crate::session::unexpected;
 
 impl CoreGateway {
@@ -33,16 +33,25 @@ impl CoreGateway {
 
     /// Runs a command that answers with the profile it changed.
     fn changed_user(&self, command: &str) -> Result<Profile> {
-        match self.request(command)? {
+        let answer = self.request(command)?;
+        self.took_change(command, answer)
+    }
+
+    /// The profile in such an answer. It is noted as well: whether another
+    /// profile may notify is decided by the profiles as last seen.
+    pub(crate) fn took_change(&self, command: &str, answer: Response) -> Result<Profile> {
+        let changed = match answer {
             Response::ActiveUser { user } | Response::UserProfileUpdated { user } | Response::UserProfileNoChange { user } => {
                 if user.active_user {
                     self.set_active_user(Some(user.user_id));
                 }
-                Ok(profile(&user))
+                profile(&user)
             }
-            Response::UserPrivacy { updated_user } => Ok(profile(&updated_user)),
-            other => Err(unexpected(command, &other)),
-        }
+            Response::UserPrivacy { updated_user } => profile(&updated_user),
+            other => return Err(unexpected(command, &other)),
+        };
+        self.remember_profile(&changed);
+        Ok(changed)
     }
 }
 
@@ -66,8 +75,8 @@ impl Profiles for CoreGateway {
     fn rename(&self, profile: ProfileId, display_name: &str, full_name: &str) -> Result<Profile> {
         // The whole profile is sent: picture, preferences and address stay.
         let mut changed = self.user(profile)?.profile.to_profile();
-        changed.display_name = display_name.to_owned();
-        changed.full_name = full_name.to_owned();
+        changed.display_name = edited_name(&changed.display_name, display_name);
+        changed.full_name = edited_name(&changed.full_name, full_name);
         self.changed_user(&commands::update_profile(profile.0, &changed))
     }
 

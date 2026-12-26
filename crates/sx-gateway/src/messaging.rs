@@ -13,7 +13,7 @@ use crate::errors;
 use crate::gateway::{conversation, CoreGateway};
 use crate::map;
 use crate::media::{self, FrameSource};
-use crate::picture::{self, Picture};
+use crate::picture::{self, Picture, PictureError};
 use crate::session::unexpected;
 
 fn ids(messages: &[MessageId]) -> Vec<i64> {
@@ -73,10 +73,25 @@ fn content(text: &str, has_attachment: bool, media: Media) -> NewContent {
         Media::Picture(image) => NewContent::Image { text, image },
         Media::Video(image, duration) => NewContent::Video { text, image, duration },
         Media::Voice(duration) => NewContent::Voice { text, duration },
-        // A picture without a preview, a film without a frame or a length,
-        // a sound that is no voice message: a file.
+        // A film without a frame or a length, a sound that is no voice message: a file.
         Media::Plain if has_attachment => NewContent::File { text },
         Media::Plain => NewContent::Text { text },
+    }
+}
+
+/// Why messages are not forwarded, from the core's `forwardPlan` for them.
+///
+/// A file that can still be downloaded is asked for first. When a file is
+/// gone for good, what is left of its message (a text, a picture's preview)
+/// is forwarded, unless nothing is.
+fn forward_problem(plan: &serde_json::Value, asked: usize) -> Option<&'static str> {
+    match plan["forwardConfirmation"]["type"].as_str()? {
+        "filesNotAccepted" => Some("The file is not downloaded yet. Download it first, then forward the message."),
+        "filesInProgress" => Some("The file is still being downloaded. Forward the message when it is complete."),
+        _ if plan["chatItemIds"].as_array().is_some_and(|ids| ids.len() < asked) => {
+            Some("The file is not on this device, so there is nothing to forward.")
+        }
+        _ => None,
     }
 }
 
@@ -133,20 +148,20 @@ impl CoreGateway {
     /// A picture as the classic app sends one: a preview inside the message
     /// and the picture re-encoded under a neutral name (`IMG_<time>.jpg`), so
     /// neither the camera's notes in the file nor its name leave the device.
-    /// An animation is sent as it is. `None` when the file is not a picture
-    /// this program can read; it then goes as a plain file.
-    fn store_picture(&self, original: &Path) -> Option<Result<(String, FileSource, PathBuf)>> {
-        let picture = Picture::open(original).ok()?;
-        let preview = picture.preview(picture::MAX_PREVIEW_CHARS).ok()?;
-        let stored = if picture.is_animation_format() {
-            self.store_outgoing(original)
+    /// An animation is sent as it is. A picture this program cannot prepare
+    /// is refused: as a plain file it would take all of that along.
+    fn store_picture(&self, original: &Path) -> Result<(String, FileSource, PathBuf)> {
+        let refused = |error: PictureError| AppError::Io(format!("{error}. Nothing was sent. An archive sends the file as it is."));
+        let picture = Picture::open(original).map_err(refused)?;
+        let preview = picture.preview(picture::MAX_PREVIEW_CHARS).map_err(refused)?;
+        let (source, path) = if picture.is_animation_format() {
+            self.store_outgoing(original)?
         } else {
-            picture.for_sending(picture::MAX_IMAGE_BYTES).map_err(|error| AppError::Io(error.0)).and_then(|encoded| {
-                let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64);
-                self.store_bytes(&format!("IMG_{}.{}", map::time::file_stamp(now), encoded.extension), &encoded.bytes)
-            })
+            let encoded = picture.for_sending(picture::MAX_IMAGE_BYTES).map_err(refused)?;
+            let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64);
+            self.store_bytes(&format!("IMG_{}.{}", map::time::file_stamp(now), encoded.extension), &encoded.bytes)?
         };
-        Some(stored.map(|(source, path)| (preview, source, path)))
+        Ok((preview, source, path))
     }
 
     /// The preview picture and the length of a film, when both can be
@@ -189,7 +204,7 @@ impl Messaging for CoreGateway {
         let target = conversation(chat)?;
         let attachment = message.attachment.as_ref();
         let picture = match attachment {
-            Some(Attachment { path, kind: AttachmentKind::Image }) if path.is_file() => self.store_picture(path).transpose()?,
+            Some(Attachment { path, kind: AttachmentKind::Image }) if path.is_file() => Some(self.store_picture(path)?),
             _ => None,
         };
         let (media, stored) = match (picture, attachment) {
@@ -239,8 +254,10 @@ impl Messaging for CoreGateway {
         // changed, so pictures, link previews and mentions survive the edit.
         let stored = self.send_raw(&commands::get_chat_item_info(target, message.0))?;
         let stored: serde_json::Value =
-            serde_json::from_str(&stored).map_err(|error| AppError::Core(format!("unreadable answer from the chat core: {error}")))?;
-        let Some(edited) = responses::edited_message(&stored, text) else {
+            sx_wire::parse(&stored).map_err(|error| AppError::Core(format!("unreadable answer from the chat core: {error}")))?;
+        let markdown = self.runtime()?.parse_markdown(text).map_err(|error| errors::ffi_error(&error))?;
+        let markdown = serde_json::from_str(&markdown).unwrap_or_default();
+        let Some(edited) = responses::edited_message(&stored, text, &markdown) else {
             // Not a message, or an error: let the core say which.
             self.request(&commands::get_chat_item_info(target, message.0))?;
             return Err(AppError::NotAllowed("This message cannot be edited.".to_owned()));
@@ -275,7 +292,14 @@ impl Messaging for CoreGateway {
     }
 
     fn forward(&self, from: ChatRef, messages: &[MessageId], to: ChatRef) -> Result<Vec<Message>> {
-        self.new_items(&commands::forward_chat_items(conversation(to)?, conversation(from)?, &ids(messages), None))
+        let (to, from, messages) = (conversation(to)?, conversation(from)?, ids(messages));
+        // Asked first: the core leaves a file that is not there out, and a
+        // message of nothing else with it, without a word.
+        let plan = self.value(&commands::plan_forward_chat_items(from, &messages))?;
+        if let Some(problem) = forward_problem(&plan, messages.len()) {
+            return Err(AppError::NotAllowed(problem.to_owned()));
+        }
+        self.new_items(&commands::forward_chat_items(to, from, &messages, None))
     }
 
     fn report(&self, group: GroupId, message: MessageId, reason: &str, text: &str) -> Result<()> {
@@ -316,6 +340,46 @@ mod tests {
         assert_eq!(free_name(&folder, ".hidden"), ".hidden_1");
         assert_eq!(free_name(&folder, ""), "file");
         std::fs::remove_dir_all(&folder).unwrap();
+    }
+
+    // review F12
+    #[test]
+    fn a_picture_that_cannot_be_prepared_is_not_sent_as_it_is() {
+        let folder = std::env::temp_dir().join(format!("sx-gateway-unsent-{}", std::process::id()));
+        let mut config = crate::GatewayConfig::new(folder.join("data"));
+        config.encrypt_local_files = false;
+        let gateway = CoreGateway::new(config);
+        std::fs::create_dir_all(&gateway.folders.files).unwrap();
+        let path = folder.join("IMG at home.jpg");
+        std::fs::write(&path, b"\xff\xd8\xff\xe1 GPS and no picture").unwrap();
+        let attach = |kind| Outgoing { attachment: Some(Attachment { path: path.clone(), kind }), ..Outgoing::default() };
+        let send = |kind| gateway.send(ChatRef::Direct(sx_domain::ContactId(1)), attach(kind)).unwrap_err().to_string();
+        let error = send(AttachmentKind::Image);
+        assert!(error.contains("IMG at home.jpg is not a picture this program can read") && error.contains("Nothing was sent"), "{error}");
+        // The same file attached as a file gets as far as the (closed) core.
+        assert!(send(AttachmentKind::File).contains("not open"));
+        std::fs::remove_dir_all(&folder).unwrap();
+    }
+
+    // review: messaging.rs:277
+    #[test]
+    fn a_message_whose_file_would_be_left_out_is_not_forwarded() {
+        // `CRForwardPlan` of core 7.0.4; not recorded from 7.1.6.
+        let plan = |ids: &[i64], confirmation: serde_json::Value| {
+            serde_json::json!({"type": "forwardPlan", "itemsCount": 1, "chatItemIds": ids, "forwardConfirmation": confirmation})
+        };
+        let because = |kind: &str| serde_json::json!({"type": kind, "filesCount": 1});
+        let refused = |plan: serde_json::Value| forward_problem(&plan, 1);
+        let waiting = serde_json::json!({"type": "filesNotAccepted", "fileIds": [7]});
+        // With or without a text beside the file: it can be downloaded first.
+        assert!(refused(plan(&[], waiting.clone())).unwrap().contains("not downloaded yet"));
+        assert!(refused(plan(&[5], waiting)).unwrap().contains("not downloaded yet"));
+        assert!(refused(plan(&[], because("filesInProgress"))).unwrap().contains("still being downloaded"));
+        // A file that is gone cannot be waited for: its text goes alone.
+        assert!(refused(plan(&[], because("filesMissing"))).unwrap().contains("not on this device"));
+        assert!(refused(plan(&[], because("filesFailed"))).unwrap().contains("not on this device"));
+        assert_eq!(refused(plan(&[5], because("filesMissing"))), None);
+        assert_eq!(refused(serde_json::json!({"type": "forwardPlan", "itemsCount": 1, "chatItemIds": [5]})), None);
     }
 
     #[test]

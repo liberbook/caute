@@ -1029,6 +1029,9 @@ pub struct CallType {
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RcvCallInvitation {
+    /// The profile that is called.
+    #[serde(default)]
+    pub user: Option<User>,
     pub contact: Contact,
     #[serde(default)]
     pub call_type: CallType,

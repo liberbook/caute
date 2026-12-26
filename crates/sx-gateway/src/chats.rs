@@ -63,9 +63,9 @@ impl CoreGateway {
     }
 }
 
-/// The opening page from what the core answers to `initial=`: the items
-/// around the first unread one, the counters with its id, and how many
-/// items come after those returned.
+/// The opening page from the core's answer: the items around the first
+/// unread one, the counters with its id, and how many items come after those
+/// returned.
 fn opening_page(chat: &wire::Chat, nav_info: Option<&serde_json::Value>, count: u32) -> OpeningPage {
     let messages = map::message::messages(&chat.chat_items, &map::chat::peer_name(&chat.chat_info));
     // The counters name the first unread item; when they do not (an older
@@ -93,12 +93,43 @@ fn opening_page(chat: &wire::Chat, nav_info: Option<&serde_json::Value>, count: 
 
 impl ChatOpening for CoreGateway {
     fn opening(&self, chat: ChatRef, count: u32) -> Result<OpeningPage> {
-        let command = commands::get_chat(conversation(chat)?, Pagination::Initial { count }, "");
-        match self.request(&command)? {
-            Response::ApiChat { chat, nav_info } => Ok(opening_page(&chat, nav_info.as_ref(), count)),
-            other => Err(unexpected(&command, &other)),
-        }
+        let target = conversation(chat)?;
+        opening(count, |pagination| {
+            let command = commands::get_chat(target, pagination, "");
+            match self.request(&command)? {
+                Response::ApiChat { chat, nav_info } => Ok((*chat, nav_info)),
+                other => Err(unexpected(&command, &other)),
+            }
+        })
     }
+}
+
+/// A chat with a page of its items and, with some pages, what comes after them.
+type ChatPage = (wire::Chat, Option<serde_json::Value>);
+
+/// The first unread item, when the page the core chose does not show it with
+/// what comes before it. The core opens a chat around the last item the user
+/// has seen or sent, and unread ones can be older than that (the user
+/// forwarded something into the chat without opening it).
+fn first_unread_off_page(chat: &wire::Chat, count: u32) -> Option<i64> {
+    let first = chat.chat_stats.min_unread_item_id;
+    if chat.chat_stats.unread_count == 0 || first == 0 {
+        return None;
+    }
+    let shown = match chat.chat_items.iter().position(|item| item.meta.item_id == first) {
+        Some(at) => at >= count as usize || chat.chat_items[at..].iter().all(|item| item.meta.item_status == wire::CIStatus::RcvNew),
+        None => false,
+    };
+    (!shown).then_some(first)
+}
+
+/// The page a chat opens with; `ask` puts one question to the core.
+fn opening(count: u32, ask: impl Fn(Pagination) -> Result<ChatPage>) -> Result<OpeningPage> {
+    let (mut chat, mut nav_info) = ask(Pagination::Initial { count })?;
+    if let Some(item) = first_unread_off_page(&chat, count) {
+        (chat, nav_info) = ask(Pagination::Around { item, count })?;
+    }
+    Ok(opening_page(&chat, nav_info.as_ref(), count))
 }
 
 impl ChatRepository for CoreGateway {
@@ -246,6 +277,63 @@ mod tests {
         }
         assert_eq!(opening_page(&read, None, 50).first_unread, None);
         assert_eq!(Pagination::Initial { count: 50 }.to_string(), "initial=50");
+    }
+
+    /// The core on a chat with these item states (`v`iewed, `n`ew), ids from
+    /// 1: `getDirectChatInitial_` and `getDirectChatAround'` of core 7.0.4.
+    fn core(states: &str) -> impl Fn(Pagination) -> Result<ChatPage> + '_ {
+        use crate::map::fixtures::{fixture, response};
+        let Response::ApiChat { chat, .. } = response(fixture!("response_get_chat_initial")) else { panic!("not a chat") };
+        move |pagination| {
+            let of = |state: char| states.chars().enumerate().filter(move |(_, s)| *s == state).map(|(at, _)| at);
+            let first_unread = of('n').next();
+            let last = states.len() - 1;
+            let (from, to) = match (pagination, first_unread) {
+                (Pagination::Initial { count }, None) => ((last + 1).saturating_sub(count as usize), last),
+                (Pagination::Initial { count }, Some(first)) => {
+                    let pivot = of('v').last().unwrap_or(first);
+                    (pivot.saturating_sub(count as usize), (pivot + count as usize).min(last))
+                }
+                (Pagination::Around { item, count }, _) => {
+                    let pivot = item as usize - 1;
+                    (pivot.saturating_sub(count as usize), (pivot + count as usize).min(last))
+                }
+                (other, _) => panic!("not an opening page: {other}"),
+            };
+            let mut chat = (*chat).clone();
+            let item = chat.chat_items[0].clone();
+            chat.chat_items = (from..=to)
+                .map(|at| {
+                    let mut item = item.clone();
+                    item.meta.item_id = at as i64 + 1;
+                    item.meta.item_status = if states.as_bytes()[at] == b'n' { wire::CIStatus::RcvNew } else { wire::CIStatus::RcvRead };
+                    item
+                })
+                .collect();
+            chat.chat_stats.unread_count = of('n').count() as i64;
+            chat.chat_stats.min_unread_item_id = first_unread.map_or(0, |at| at as i64 + 1);
+            Ok((chat, Some(serde_json::json!({"afterUnread": 0, "afterTotal": last - to}))))
+        }
+    }
+
+    // review F9
+    #[test]
+    fn unread_messages_before_the_last_viewed_one_are_on_the_opening_page() {
+        let open = |read: usize, unread: usize, after: &str| {
+            let states = format!("{}{}{after}", "v".repeat(read), "n".repeat(unread));
+            let page = opening(50, core(&states)).unwrap();
+            let ids = page.messages.iter().map(|m| m.id.0).collect::<Vec<_>>();
+            (page.first_unread.map(|id| id.0), ids[0], ids[ids.len() - 1], page.newer, page.reached_start)
+        };
+        // 200 read, 80 unread, then one the user forwarded into the chat.
+        assert_eq!(open(200, 80, "v"), (Some(201), 151, 251, 30, false));
+        // The first unread one is on the core's page, but not what is before it.
+        assert_eq!(open(200, 30, "v"), (Some(201), 151, 231, 0, false));
+        assert_eq!(open(10, 30, "v"), (Some(11), 1, 41, 0, true));
+        // Nothing viewed after the first unread one: the core's page is it.
+        assert_eq!(open(200, 80, ""), (Some(201), 150, 250, 30, false));
+        assert_eq!(open(0, 80, ""), (Some(1), 1, 51, 29, true));
+        assert_eq!(open(200, 0, ""), (None, 151, 200, 0, false));
     }
 
     #[test]
