@@ -66,9 +66,14 @@ impl CoreGateway {
     /// it stops (or the profile or chat that showed them is closed); best
     /// effort, as nothing can be done about a copy that cannot be removed.
     pub fn remove_decrypted_copies(&self) {
+        self.remove_copies(|_| true);
+    }
+
+    /// Removes the private folders whose name, after the prefix, is `wanted`.
+    fn remove_copies(&self, wanted: impl Fn(&str) -> bool) {
         let Ok(entries) = std::fs::read_dir(&self.folders.temp) else { return };
         for entry in entries.flatten() {
-            let is_copy = entry.file_name().to_str().is_some_and(|name| name.starts_with(DECRYPTED_PREFIX));
+            let is_copy = entry.file_name().to_str().and_then(|name| name.strip_prefix(DECRYPTED_PREFIX)).is_some_and(&wanted);
             // `file_type` does not follow links: a link is removed, not its target.
             if is_copy && entry.file_type().is_ok_and(|kind| kind.is_dir()) {
                 let _ = std::fs::remove_dir_all(entry.path());
@@ -145,10 +150,9 @@ impl LocalFiles for CoreGateway {
         Ok(path)
     }
 
-    fn forget_copies(&self, files: &[FileId]) {
-        for file in files {
-            let _ = std::fs::remove_dir_all(self.folders.temp.join(format!("{DECRYPTED_PREFIX}{file}")));
-        }
+    fn forget_copies(&self) {
+        // Named by the file's id; a staged picture's folder is not.
+        self.remove_copies(|name| name.parse::<i64>().is_ok());
     }
 
     fn export(&self, file: &FileTransfer, destination: &Path) -> Result<()> {
@@ -244,6 +248,20 @@ mod tests {
         assert_eq!(std::fs::metadata(&folder).unwrap().permissions().mode() & 0o777, 0o700);
         assert!(!folder.join("old").exists());
         let _ = std::fs::remove_dir_all(folder.parent().unwrap().parent().unwrap());
+    }
+
+    // review app-1
+    #[test]
+    fn forgetting_copies_leaves_a_pasted_picture_that_waits_to_be_sent() {
+        let data = data_folder("forget");
+        let gateway = CoreGateway::new(GatewayConfig::new(&data));
+        let pasted = gateway.stage("pasted.png", b"picture").unwrap();
+        let copy = data.join("tmp").join("open-7");
+        std::fs::create_dir_all(&copy).unwrap();
+        std::fs::write(copy.join("secret.txt"), b"plain").unwrap();
+        gateway.forget_copies();
+        assert!(!copy.exists() && pasted.exists());
+        let _ = std::fs::remove_dir_all(&data);
     }
 
     #[test]

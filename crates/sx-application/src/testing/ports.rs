@@ -582,7 +582,11 @@ impl FileTransfers for FakeBackend {
 
 impl LocalFiles for FakeBackend {
     fn readable(&self, file: &FileTransfer) -> Result<PathBuf> {
-        self.world().check()?;
+        let mut world = self.world();
+        world.check()?;
+        if file.encryption.is_some() {
+            world.decrypted.push(file.id);
+        }
         file.local_path.as_ref().map(PathBuf::from).ok_or_else(|| AppError::Io("The file is not on this device.".into()))
     }
 
@@ -603,8 +607,8 @@ impl LocalFiles for FakeBackend {
         Ok(PathBuf::from(path))
     }
 
-    fn forget_copies(&self, files: &[sx_domain::FileId]) {
-        self.world().forgotten.extend_from_slice(files);
+    fn forget_copies(&self) {
+        self.world().decrypted.clear();
     }
 
     fn export(&self, file: &FileTransfer, destination: &Path) -> Result<()> {

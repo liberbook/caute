@@ -337,7 +337,7 @@ impl App {
     }
 
     pub fn remove_chat(&self) -> chats::RemoveChat<'_> {
-        chats::RemoveChat { chats: &*self.ports.chats, store: &self.store }
+        chats::RemoveChat { chats: &*self.ports.chats, local: &*self.ports.local_files, store: &self.store }
     }
 
     pub fn send_message(&self) -> messages::SendMessage<'_> {

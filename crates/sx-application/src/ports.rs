@@ -178,14 +178,13 @@ pub trait LocalFiles: Send + Sync {
     fn readable(&self, file: &FileTransfer) -> Result<PathBuf>;
     /// The file's bytes, decrypted in memory when files are stored encrypted.
     fn read(&self, file: &FileTransfer) -> Result<Vec<u8>>;
-    /// Removes the decrypted copies [`LocalFiles::readable`] made for a chat.
     /// Writes a picture that exists only in memory (pasted from the
     /// clipboard) to a private file in the program's temporary folder, to be
     /// sent as an attachment; returns its path.
     fn stage(&self, name: &str, bytes: &[u8]) -> Result<PathBuf>;
-    /// Removes the decrypted copies [`LocalFiles::readable`] made of these
-    /// files; best effort.
-    fn forget_copies(&self, files: &[FileId]);
+    /// Removes every decrypted copy [`LocalFiles::readable`] made; best
+    /// effort. Staged pictures stay: they may be waiting to be sent.
+    fn forget_copies(&self);
     /// Saves a copy of the file where the user asked.
     fn export(&self, file: &FileTransfer, destination: &Path) -> Result<()>;
     /// A small preview picture of an image file, as a data URI.

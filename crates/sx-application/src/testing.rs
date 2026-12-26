@@ -136,8 +136,8 @@ pub(crate) struct World {
     calls: Vec<String>,
     /// The bytes of seeded pictures, by local path.
     pub(crate) file_bytes: HashMap<String, Vec<u8>>,
-    /// Files whose decrypted copies were asked to be removed.
-    pub(crate) forgotten: Vec<FileId>,
+    /// Files of which a decrypted copy is on disk now.
+    pub(crate) decrypted: Vec<FileId>,
     /// Behind the settings and details ports.
     pub(crate) settings: settings::SettingsData,
     /// Behind the spelling ports.
@@ -199,7 +199,7 @@ impl World {
             exports: Vec::new(),
             calls: Vec::new(),
             file_bytes: HashMap::new(),
-            forgotten: Vec::new(),
+            decrypted: Vec::new(),
             settings: settings::SettingsData::default(),
             reports: reports::ReportData::default(),
             spelling: spelling::SpellingData::default(),
@@ -700,12 +700,12 @@ impl FakeBackend {
         self.world().clipboard.clone()
     }
 
-    /// Names of the contacts that called.
-    /// The files whose decrypted copies were asked to be removed.
-    pub fn forgotten_copies(&self) -> Vec<FileId> {
-        self.world().forgotten.clone()
+    /// The files of which a decrypted copy is on disk now.
+    pub fn decrypted_copies(&self) -> Vec<FileId> {
+        self.world().decrypted.clone()
     }
 
+    /// Names of the contacts that called.
     pub fn calls(&self) -> Vec<String> {
         self.world().calls.clone()
     }

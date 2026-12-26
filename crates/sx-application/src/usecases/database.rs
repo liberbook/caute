@@ -183,7 +183,11 @@ pub struct DeleteFiles<'a> {
 impl DeleteFiles<'_> {
     /// Returns how much was freed.
     pub fn execute(&self) -> Result<StorageUsage> {
-        while_stopped(self.app, || self.app.ports().database.delete_files())
+        while_stopped(self.app, || {
+            let freed = self.app.ports().database.delete_files()?;
+            self.app.ports().local_files.forget_copies();
+            Ok(freed)
+        })
     }
 }
 
