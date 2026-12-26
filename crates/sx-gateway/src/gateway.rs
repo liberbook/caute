@@ -288,7 +288,7 @@ impl CoreGateway {
     pub(crate) fn ask_value(&self, command: &str) -> Result<std::result::Result<serde_json::Value, ChatError>> {
         let answer = self.send_raw(command)?;
         let mut envelope: serde_json::Value =
-            serde_json::from_str(&answer).map_err(|error| AppError::Core(format!("unreadable answer from the chat core: {error}")))?;
+            sx_wire::parse(&answer).map_err(|error| AppError::Core(format!("unreadable answer from the chat core: {error}")))?;
         if let Some(result) = envelope.get_mut("result") {
             return Ok(Ok(result.take()));
         }

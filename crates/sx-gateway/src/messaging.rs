@@ -239,7 +239,7 @@ impl Messaging for CoreGateway {
         // changed, so pictures, link previews and mentions survive the edit.
         let stored = self.send_raw(&commands::get_chat_item_info(target, message.0))?;
         let stored: serde_json::Value =
-            serde_json::from_str(&stored).map_err(|error| AppError::Core(format!("unreadable answer from the chat core: {error}")))?;
+            sx_wire::parse(&stored).map_err(|error| AppError::Core(format!("unreadable answer from the chat core: {error}")))?;
         let Some(edited) = responses::edited_message(&stored, text) else {
             // Not a message, or an error: let the core say which.
             self.request(&commands::get_chat_item_info(target, message.0))?;
