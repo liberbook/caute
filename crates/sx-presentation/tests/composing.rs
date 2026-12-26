@@ -305,3 +305,136 @@ fn a_chat_that_cannot_be_opened_does_not_stay_on_screen() {
     rig.ui.wait_idle();
     assert_eq!((rig.open_chat(), rig.ui.focus()), (Some(ids::BOB), Focus::ChatList), "nothing typed now goes to Bob");
 }
+
+fn refuse(rig: &Rig) {
+    rig.backend.fail_next(AppError::Core("Large msg".into()));
+}
+
+// review F13
+#[test]
+fn a_refused_message_comes_back_whole() {
+    let mut rig = rig(ids::BOB);
+    rig.on("Are you coming", MessageAction::Reply);
+    rig.write("a long answer");
+    let file = std::env::temp_dir().join(format!("sx-moved-{}.odt", std::process::id()));
+    rig.attach(file.to_str().unwrap());
+    rig.act(Intent::SetTimer(Some(300)));
+    let before = rig.composer();
+    refuse(&rig);
+    rig.act(Intent::Activate);
+    assert_eq!(rig.notice(), "Large msg");
+    assert_eq!(rig.composer(), before);
+    // Sent again, it goes out as it was meant.
+    rig.act(Intent::Activate);
+    let sent = rig.backend.messages(ids::BOB).pop().unwrap();
+    assert_eq!((sent.text.to_plain().as_str(), sent.disappears_after), ("a long answer", Some(300)));
+    assert!(sent.quote.is_some() && sent.file.is_some());
+    assert_eq!(rig.text(), "");
+    let _ = std::fs::remove_file(file);
+}
+
+// review F13
+#[test]
+fn a_refused_message_joins_what_was_written_since() {
+    let mut rig = rig(ids::BOB);
+    rig.write("first");
+    refuse(&rig);
+    let busy = rig.busy();
+    rig.quick(Intent::Activate);
+    rig.quick(Intent::Edit(TextEdit::Insert("second".into())));
+    drop(busy);
+    rig.ui.wait_idle();
+    assert_eq!(rig.text(), "first\nsecond");
+    assert_eq!(rig.composer().cursor, rig.text().len(), "typing goes on where it was");
+}
+
+// review F13
+#[test]
+fn a_refused_message_waits_as_the_draft_of_its_chat() {
+    let mut rig = rig(ids::BOB);
+    rig.write("for bob");
+    refuse(&rig);
+    let busy = rig.busy();
+    rig.quick(Intent::Activate);
+    rig.quick(Intent::OpenChat(ids::CAROL));
+    drop(busy);
+    rig.ui.wait_idle();
+    assert_eq!((rig.open_chat(), rig.text().as_str()), (Some(ids::CAROL), ""));
+    assert_eq!(rig.draft(ids::BOB).as_deref(), Some("for bob"));
+    rig.act(Intent::OpenChat(ids::BOB));
+    assert_eq!(rig.text(), "for bob");
+}
+
+// review F13
+#[test]
+fn a_refused_edit_is_still_an_edit() {
+    let mut rig = rig(ids::BOB);
+    rig.write("half a thought");
+    rig.on("Lovely", MessageAction::Edit);
+    rig.write(" (changed)");
+    let before = rig.composer();
+    refuse(&rig);
+    rig.act(Intent::Activate);
+    assert_eq!(rig.notice(), "Large msg");
+    assert_eq!(rig.composer(), before);
+    rig.act(Intent::Activate);
+    assert!(rig.sent(ids::BOB).iter().any(|text| text.ends_with(" (changed)")));
+    assert_eq!(rig.text(), "half a thought", "the message begun before the edit");
+}
+
+// review F13
+#[test]
+fn a_refused_forward_can_be_tried_again() {
+    let mut rig = rig(ids::BOB);
+    forward(&mut rig, "Are you coming", ids::CAROL);
+    rig.write("see this");
+    let before = rig.composer();
+    refuse(&rig);
+    rig.act(Intent::Activate);
+    assert_eq!((rig.open_chat(), rig.notice().as_str()), (Some(ids::BOB), "Large msg"));
+    assert_eq!(rig.composer(), before);
+    rig.act(Intent::Activate);
+    assert_eq!(rig.open_chat(), Some(ids::CAROL));
+    assert!(rig.sent(ids::CAROL).ends_with(&["Are you coming on Friday?".to_owned(), "see this".to_owned()]));
+}
+
+// review F13
+#[test]
+fn a_comment_refused_after_its_forward_is_left_in_the_other_chat() {
+    let mut rig = rig(ids::BOB);
+    // Only a group's mentions are asked for between the two: the forward
+    // itself goes through, the comment does not.
+    forward(&mut rig, "Are you coming", ids::RUST);
+    rig.write("see this");
+    let backend = rig.backend.clone();
+    rig.app.store().subscribe(move |changes| {
+        if changes.chat_list {
+            backend.fail_next(AppError::Core("Large msg".into()));
+        }
+    });
+    rig.act(Intent::Activate);
+    assert_eq!(rig.sent(ids::RUST).last().map(String::as_str), Some("Are you coming on Friday?"));
+    assert_eq!((rig.open_chat(), rig.text().as_str(), rig.composer().action), (Some(ids::RUST), "see this", "Send"));
+}
+
+// review F13
+#[test]
+fn a_refused_message_does_not_mix_with_an_edit_begun_since() {
+    let mut rig = rig(ids::BOB);
+    rig.write("a new message");
+    refuse(&rig);
+    let busy = rig.busy();
+    rig.quick(Intent::Activate);
+    rig.quick(Intent::SelectMessage(rig.message("Lovely")));
+    rig.quick(Intent::Message(MessageAction::Edit));
+    let editing = rig.composer();
+    drop(busy);
+    rig.ui.wait_idle();
+    assert_eq!(rig.composer(), editing);
+    // The edit refused in turn is taken up again before the message.
+    refuse(&rig);
+    rig.act(Intent::Activate);
+    assert_eq!(rig.composer(), editing);
+    rig.act(Intent::Back);
+    assert_eq!((rig.text().as_str(), rig.composer().action), ("a new message", "Send"));
+}

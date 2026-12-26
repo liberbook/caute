@@ -84,6 +84,8 @@ pub(crate) enum Reply {
     Version(String),
     /// The worker is done with opening a chat ([`Presenter::show_chat`]).
     Opened { choice: u64 },
+    /// What was written in this chat could not be sent.
+    NotSent { chat: ChatRef, content: crate::composer::Draft },
     /// Show this chat (it was created, or it already existed for a link).
     Show(ChatRef),
     CloseLayers,
@@ -1144,6 +1146,12 @@ impl Presenter {
                 self.handle_main(Intent::OpenChat(chat));
             }
             Reply::Opened { choice } => self.chat_opened(choice),
+            Reply::NotSent { chat, content } => {
+                // With its chat gone, there is nobody left to send it to.
+                if self.state.chat(chat).is_some() {
+                    self.composer.put_back(self.open_ref(), chat, content);
+                }
+            }
             Reply::CloseLayers => self.close_layers(),
             Reply::NewDatabase => {
                 self.close_layers();

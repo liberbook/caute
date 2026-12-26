@@ -518,6 +518,8 @@ impl Presenter {
         let Some(chat) = self.open_ref() else {
             return;
         };
+        // Sending empties the field at once; what is refused is put back.
+        let content = self.composer.content();
         match self.composer.mode().clone() {
             ComposerMode::New | ComposerMode::Reply { .. } => {
                 if self.composer.is_blank() {
@@ -532,8 +534,8 @@ impl Presenter {
                 // loaded, the conversation goes to its end, where the new
                 // message is.
                 let detached = self.conversation.detached;
-                self.app.run(move |app| {
-                    app.send_message().execute(chat, outgoing)?;
+                self.ask(move |app, inbox| {
+                    app.send_message().execute(chat, outgoing).inspect_err(|_| inbox.post(Reply::NotSent { chat, content }))?;
                     if detached {
                         app.open_latest().execute(chat)?;
                     }
@@ -542,23 +544,29 @@ impl Presenter {
             }
             ComposerMode::Edit { message } => {
                 let text = self.composer.take_outgoing().text;
-                self.composer.set_mode(ComposerMode::New);
+                self.composer.cancel_mode();
                 if text.trim().is_empty() {
                     self.say("An edited message cannot be empty. Delete it instead.");
                     return;
                 }
-                self.app.run(move |app| app.edit_message().execute(chat, message, &text));
+                self.ask(move |app, inbox| {
+                    app.edit_message().execute(chat, message, &text).inspect_err(|_| inbox.post(Reply::NotSent { chat, content }))
+                });
             }
             ComposerMode::Forward { from, ids, to, .. } => {
                 let comment = self.composer.take_outgoing();
-                self.composer.set_mode(ComposerMode::New);
+                self.composer.cancel_mode();
                 // The messages are checked against the conversation they are in,
                 // so they are forwarded before the target chat is shown.
                 self.ask(move |app, inbox| {
-                    app.forward().execute(from, &ids, to)?;
-                    app.send_message().execute(to, comment)?;
+                    if let Err(error) = app.forward().execute(from, &ids, to) {
+                        inbox.post(Reply::NotSent { chat, content });
+                        return Err(error);
+                    }
+                    let sent = app.send_message().execute(to, comment);
                     inbox.post(Reply::Show(to));
-                    Ok(())
+                    // The messages are there: only the comment is left to send.
+                    sent.inspect_err(|_| inbox.post(Reply::NotSent { chat: to, content: content.as_message() }))
                 });
             }
         }

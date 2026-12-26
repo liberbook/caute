@@ -49,12 +49,14 @@ pub const TIMERS: [u32; 7] = [30, 300, 3600, 8 * 3600, 86_400, 7 * 86_400, 30 * 
 /// An unsent message, kept while the user is in another chat or while the
 /// field is used for something else.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
-struct Draft {
+pub(crate) struct Draft {
     text: String,
     mode: ComposerMode,
     attachment: Option<Attachment>,
     timer: Option<u32>,
     mentions: Vec<(String, MemberId)>,
+    /// The message begun before an edit or a forward took the field.
+    aside: Option<Box<Draft>>,
 }
 
 impl Draft {
@@ -62,6 +64,36 @@ impl Draft {
     /// again, is none.)
     fn is_blank(&self) -> bool {
         self.text.trim().is_empty() && self.attachment.is_none() && self.mode == ComposerMode::New
+    }
+
+    /// `refused` could not be sent, and this was written since: a message
+    /// goes before this one, an edit or a forward is taken up again with
+    /// this set aside.
+    fn after(self, refused: Draft) -> Draft {
+        if refused.mode.borrows_field() {
+            return Draft { aside: Some(Box::new(self)), ..refused };
+        }
+        if self.mode.borrows_field() {
+            let below = self.aside.map(|aside| *aside).unwrap_or_default();
+            return Draft { aside: Some(Box::new(below.after(refused))), ..self };
+        }
+        let text = match (refused.text.is_empty(), self.text.is_empty()) {
+            (false, false) => format!("{}\n{}", refused.text, self.text),
+            _ => refused.text + &self.text,
+        };
+        Draft {
+            text,
+            mode: if self.mode == ComposerMode::New { refused.mode } else { self.mode },
+            attachment: self.attachment.or(refused.attachment),
+            timer: refused.timer.or(self.timer),
+            mentions: [refused.mentions, self.mentions].concat(),
+            aside: None,
+        }
+    }
+
+    /// The text as a message to another chat, whatever it was meant as.
+    pub(crate) fn as_message(self) -> Draft {
+        Draft { mode: ComposerMode::New, ..self }
     }
 }
 
@@ -113,8 +145,9 @@ pub struct ComposerVm {
     /// Members picked from the completion: the name used and who it is.
     mentions: Vec<(String, MemberId)>,
     /// The message begun before an edit or a forward took the field.
-    aside: Draft,
-    /// At most one draft (see [`ComposerVm::save_draft`]).
+    aside: Option<Box<Draft>>,
+    /// The draft left last (see [`ComposerVm::save_draft`]), and since then
+    /// the messages refused after their chat was left.
     drafts: HashMap<ChatRef, Draft>,
     /// Members of the open group, for completion.
     members: Option<(GroupId, Vec<Member>)>,
@@ -172,11 +205,11 @@ impl ComposerVm {
     /// Changes what sending will do. An edit and a forward start with an
     /// empty field; the message begun before them comes back when they end.
     pub fn set_mode(&mut self, mode: ComposerMode) {
-        if self.mode.borrows_field() {
+        while self.mode.borrows_field() {
             self.cancel_mode();
         }
         if mode.borrows_field() {
-            self.aside = self.take_draft();
+            self.aside = Some(Box::new(self.take_draft()));
         }
         self.mode = mode;
     }
@@ -193,7 +226,7 @@ impl ComposerVm {
     pub fn cancel_mode(&mut self) {
         let edit = matches!(self.mode, ComposerMode::Edit { .. });
         self.mode = ComposerMode::New;
-        let aside = std::mem::take(&mut self.aside);
+        let aside = self.aside.take().map(|aside| *aside).unwrap_or_default();
         if edit || !aside.is_blank() {
             self.put_draft(aside);
         } else {
@@ -211,7 +244,35 @@ impl ComposerVm {
             attachment: self.attachment.take(),
             timer: self.timer.take(),
             mentions: std::mem::take(&mut self.mentions),
+            aside: self.aside.take(),
         }
+    }
+
+    /// A copy of what sending takes out of the field, for [`Self::put_back`].
+    pub(crate) fn content(&self) -> Draft {
+        Draft {
+            text: self.input.text().to_owned(),
+            mode: self.mode.clone(),
+            attachment: self.attachment.clone(),
+            timer: self.timer,
+            mentions: self.mentions.clone(),
+            aside: None,
+        }
+    }
+
+    /// What was written in `chat` could not be sent: it is in the field
+    /// again, or is that chat's draft when another one is `open` by now.
+    pub(crate) fn put_back(&mut self, open: Option<ChatRef>, chat: ChatRef, refused: Draft) {
+        if open != Some(chat) {
+            let draft = self.drafts.remove(&chat).unwrap_or_default().after(refused);
+            self.drafts.insert(chat, draft);
+            return;
+        }
+        // The caret stays where it was in what is being typed.
+        let behind = if refused.mode.borrows_field() { 0 } else { self.input.text().len() - self.input.cursor() };
+        let draft = self.take_draft().after(refused);
+        self.put_draft(draft);
+        self.input.set_cursor(self.input.text().len() - behind);
     }
 
     fn put_draft(&mut self, draft: Draft) {
@@ -221,6 +282,7 @@ impl ComposerVm {
         self.attachment = draft.attachment;
         self.timer = draft.timer;
         self.mentions = draft.mentions;
+        self.aside = draft.aside;
     }
 
     pub fn attachment(&self) -> Option<&Attachment> {
@@ -360,7 +422,7 @@ impl ComposerVm {
     /// chat is dropped, and none survives a restart.
     pub fn save_draft(&mut self, chat: ChatRef) {
         // An edit or a forward belongs to the moment; only replies survive leaving the chat.
-        if self.mode.borrows_field() {
+        while self.mode.borrows_field() {
             self.cancel_mode();
         }
         let draft = self.take_draft();
