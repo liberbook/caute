@@ -1173,7 +1173,7 @@ mod tests {
             "שלום עולם",
             "ภาษาไทยไม่มีช่องว่าง",
         ];
-        let system = FontSet::new(Fontconfig, FontNames::default());
+        let system = FontSet::new(Fontconfig::default(), FontNames::default());
         let mut pixels = vec![0u32; 200 * 100];
         for text in samples {
             for width in [0.0, 7.0, 40.0, 1000.0, f32::INFINITY] {
