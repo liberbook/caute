@@ -358,6 +358,7 @@ pub struct Checkbox<M> {
     checked: bool,
     style: CheckStyle,
     on_toggle: Option<Toggled<M>>,
+    pressed: bool,
 }
 
 /// A switch: a [`Checkbox`] drawn as a sliding knob.
@@ -371,7 +372,7 @@ impl<M> std::fmt::Debug for Checkbox<M> {
 
 impl<M> Checkbox<M> {
     pub fn new(label: impl Into<String>, checked: bool) -> Self {
-        Self { base: Base::default(), label: label.into(), checked, style: CheckStyle::Box, on_toggle: None }
+        Self { base: Base::default(), label: label.into(), checked, style: CheckStyle::Box, on_toggle: None, pressed: false }
     }
 
     /// The same control drawn as a switch.
@@ -482,11 +483,14 @@ impl<M: 'static> Widget<M> for Checkbox<M> {
                 true
             }
             Event::PointerDown { button: PointerButton::Left, .. } => {
+                self.pressed = true;
                 cx.capture_pointer(id);
                 true
             }
             Event::PointerUp { pos, button: PointerButton::Left, .. } => {
-                if self.base.rect.contains(*pos) {
+                // Without a press of its own it is the end of another click,
+                // such as the one that closed a menu.
+                if std::mem::take(&mut self.pressed) && self.base.rect.contains(*pos) {
                     self.flip(cx);
                 }
                 true
@@ -1216,6 +1220,25 @@ mod tests {
         h.click(60, 14); // The label is part of the control.
         h.click(5, 42);
         assert_eq!(h.messages(), [Msg::Toggled(true), Msg::Toggled(false), Msg::Toggled(false)]);
+    }
+
+    /// review F1: the click that closed a menu also flipped the box under it.
+    #[test]
+    fn a_checkbox_flips_only_when_pressed_and_released_on_it() {
+        let mut h = Harness::new(column().child(Checkbox::new("Check", false).on_toggle(Msg::Toggled)), 400, 300);
+        h.render();
+        h.ui.show_menu(crate::Menu::new().item("Entry", || Msg::Row), Point::new(200, 200));
+        h.render();
+        h.click(5, 14);
+        assert_eq!(h.ui.layer_count(), 0, "the press closed the menu");
+        assert!(h.messages().is_empty(), "and its release does nothing more");
+        h.click(5, 14);
+        assert_eq!(h.messages(), [Msg::Toggled(true)]);
+        // Pressed on it, released elsewhere: nothing, and nothing is left of it.
+        h.press(5, 14);
+        h.release(300, 200);
+        h.release(5, 14);
+        assert!(h.messages().is_empty());
     }
 
     #[test]
