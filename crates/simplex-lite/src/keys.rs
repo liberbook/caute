@@ -47,7 +47,7 @@ pub struct Hints {
     pub conversation: bool,
     /// The composer offers names for a mention.
     pub mention: bool,
-    /// The caret of the composer is on its first line.
+    /// The caret of the composer is on its first line, as wrapped on screen.
     pub first_line: bool,
     /// The focused field of a form takes several lines.
     pub multiline: bool,
@@ -190,7 +190,12 @@ pub fn map_key(key: &KeyEvent, context: Context, hints: Hints) -> KeyAction {
             Key::Down => View(ViewCommand::ScrollHelp(0.15)),
             _ => Do(Intent::Back),
         },
-        Context::Stopped => Do(Intent::Back),
+        // Stopped in the official app: everything but these keys waits.
+        Context::Stopped => match (code, letter) {
+            (Key::Enter, _) => Do(Intent::StartChat),
+            (_, Some('q')) => Do(Intent::Back),
+            _ => Nothing,
+        },
         Context::UpgradeQuestion => match (code, letter) {
             (Key::Enter, _) | (_, Some('y' | 'Y')) => Do(Intent::Activate),
             (_, Some('n' | 'N' | 'q')) => Do(Intent::Back),

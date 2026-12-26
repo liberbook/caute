@@ -1285,3 +1285,7 @@ fn rows_reported_as_shown_are_the_visible_ones_with_the_shorter_rows() {
     let below = open.messages.iter().filter(|m| m.is_unread()).count();
     assert!(below > 0, "messages under the screen stay unread");
 }
+
+/// Findings of a code review, each reproduced here first.
+#[path = "tests_review.rs"]
+mod review;

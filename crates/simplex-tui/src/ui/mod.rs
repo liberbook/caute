@@ -16,6 +16,8 @@ use ratatui::Frame;
 use sx_domain::{ChatRef, MessageId};
 use sx_presentation::{Context, Focus, Intent, Presenter, Screen};
 
+pub use composer::line_beside;
+
 use crate::keys;
 use crate::theme;
 use crate::wrap::{to_line, truncate, width, Seg};
@@ -91,12 +93,20 @@ pub struct ViewState {
     pub want_newer: bool,
     /// The open conversation is not loaded up to its newest message.
     detached: bool,
+    /// Cells of a line of the message being written, from the last draw.
+    composer_room: usize,
     /// Rows a page key should move by, for the presenter.
     pub page: usize,
     cursor: Option<Position>,
 }
 
 impl ViewState {
+    /// Bring the selected message into view at the next draw, also when it
+    /// was selected already.
+    pub fn show_selected(&mut self) {
+        self.conversation.selected = None;
+    }
+
     /// What was drawn at a cell, topmost first.
     pub fn hit(&self, column: u16, row: u16) -> Option<&Hit> {
         let at = Position::new(column, row);

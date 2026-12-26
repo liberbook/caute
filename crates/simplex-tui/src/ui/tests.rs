@@ -669,3 +669,27 @@ fn long_names_are_cut_in_the_middle_and_a_failed_message_offers_sending_again() 
     rig.act(Intent::ShowMessageMenu);
     assert!(rig.text(60, 200).contains("Send again"));
 }
+
+// review shell.rs:1212, the same in this client
+#[test]
+fn a_message_gone_to_again_is_brought_back_into_view() {
+    let mut rig = rig();
+    let mut first = None;
+    for n in 0..60 {
+        let sent = rig.backend.receive_text(ids::CAROL, &format!("Line number {n}")).expect("received");
+        first.get_or_insert(sent.id);
+    }
+    rig.act(Intent::OpenChat(ids::CAROL));
+    rig.screen(100, 30);
+    let target = Intent::JumpTo(first.expect("a message"));
+    rig.act(target.clone());
+    assert!(rig.ui.take_jump());
+    assert!(rig.text(100, 30).contains("Line number 0"));
+    rig.view.conversation.from_bottom = 0;
+    assert!(!rig.text(100, 30).contains("Line number 0"));
+    rig.act(target);
+    if rig.ui.take_jump() {
+        rig.view.show_selected();
+    }
+    assert!(rig.text(100, 30).contains("Line number 0"));
+}

@@ -117,7 +117,8 @@ struct ConversationDrawn {
     /// Whether the search bar is shown, its status line, and how many messages are marked.
     bars: (Option<String>, usize),
     empty: Option<String>,
-    selected: Option<usize>,
+    /// The message, not its row: rows get other numbers when older messages load.
+    selected: Option<MessageId>,
 }
 
 /// What of the composer is on screen.
@@ -178,9 +179,12 @@ pub struct Shell {
     dirty: bool,
     /// Where a menu opens: at the pointer after a click, in the middle after a key.
     menu_at: Option<Point>,
-    /// A message was acted on with the mouse while the composer had the
+    /// This message was acted on with the mouse while the composer had the
     /// focus: give it back once the layers are gone.
-    restore_composer: bool,
+    restore_composer: Option<MessageId>,
+    /// The message is no longer selected, but the user did not ask for the
+    /// end of the conversation: the view stays at the next reconcile.
+    keep_view: bool,
     window_focused: bool,
     effects: Effects,
     loader: Option<Pictures>,
@@ -257,7 +261,8 @@ impl Shell {
             fields: HashMap::new(),
             dirty: true,
             menu_at: None,
-            restore_composer: false,
+            restore_composer: None,
+            keep_view: false,
             window_focused: true,
             effects: Effects::default(),
         }
@@ -275,6 +280,7 @@ impl Shell {
     /// The window's close button while the choice is "ask": the question,
     /// in the middle of the window with its title (not where a menu last was).
     pub fn ask_on_close(&mut self, ui: &mut Ui<Msg>) {
+        self.heal(ui);
         self.menu_at = None;
         self.intent(Intent::Settings(sx_presentation::SettingsIntent::AskOnClose { remember: true }));
         self.settle(ui);
@@ -323,7 +329,9 @@ impl Shell {
     pub fn message(&mut self, message: Msg, ui: &mut Ui<Msg>) {
         // A menu that closed because one of its items was chosen is not a
         // menu the user left: the choice itself closes it in the presenter.
-        if !matches!(message, Msg::Pick(_)) {
+        // Only the top menu's own items: every other message, also from the
+        // sheet below it, comes after the user left the menu.
+        if !matches!(message, Msg::Choose { depth, .. } if depth + 1 == self.layers.len()) {
             self.heal(ui);
         }
         self.push_selection(ui);
@@ -466,15 +474,20 @@ impl Shell {
     /// A menu closes by itself when the user clicks beside it; the
     /// presenter is told here, before anything else is done.
     fn heal(&mut self, ui: &mut Ui<Msg>) {
-        let closed = self.layers.last().is_some_and(|top| matches!(top.modal, Modal::Menu(_)) && !ui.has_layer(top.layer));
-        if closed && self.presenter.context() == Context::Menu && self.presenter.modals().len() == self.layers.len() {
+        while self.layers.last().is_some_and(|top| matches!(top.modal, Modal::Menu(_)) && !ui.has_layer(top.layer))
+            && self.presenter.context() == Context::Menu
+            && self.presenter.modals().len() == self.layers.len()
+        {
+            self.layers.pop();
             self.intent(Intent::Back);
         }
+        // What comes next (a letter) is for the composer again already.
+        self.restore_focus();
     }
 
     fn hints(&self, context: Context, ui: &mut Ui<Msg>) -> Hints {
         let first_line = context == Context::Composer
-            && ui.read::<Field, _>(msg::COMPOSER, |field| !field.text()[..field.buffer().cursor()].contains('\n')).unwrap_or(false);
+            && ui.locate::<Field, _>(msg::COMPOSER, |field, cx| field.caret_on_first_line(cx)).unwrap_or(false);
         let multiline = match self.presenter.modals().last() {
             Some(Modal::Form(form)) => form.fields.get(form.focused).is_some_and(|field| field.multiline),
             _ => false,
@@ -547,7 +560,12 @@ impl Shell {
             Msg::Wake => {}
             Msg::ClockTick => self.clock_tick(ui),
             Msg::Do(intent) => self.intent(intent),
-            Msg::Pick(index) => self.intent(Intent::Pick(index)),
+            // The number means something in the layer it was drawn in only.
+            Msg::Choose { depth, index } | Msg::Pick { depth, index } => {
+                if depth + 1 == self.presenter.modals().len() {
+                    self.intent(Intent::Pick(index));
+                }
+            }
             Msg::ChatClicked(chat) => self.intent(Intent::OpenChat(chat)),
             Msg::ChatMenu(chat, at) => {
                 self.menu_at = Some(at);
@@ -567,7 +585,7 @@ impl Shell {
                 self.intent(Intent::ShowMessageMenu);
             }
             Msg::MessageAction(id, action) => {
-                self.restore_composer |= self.presenter.focus() == Focus::Composer;
+                self.restore_later(id);
                 self.intent(Intent::MessageActionOn { message: id, action });
             }
             Msg::SimplexLink(link) => self.intent(Intent::ConnectVia(link)),
@@ -580,7 +598,7 @@ impl Shell {
                 self.enter_field(field);
             }
             Msg::Scrolled { first, end, at_bottom } => {
-                if self.window_focused {
+                if self.window_focused && self.conversation_in_sight() {
                     self.presenter.rows_shown(first..end);
                 }
                 if first < LOAD_OLDER_WITHIN {
@@ -692,8 +710,15 @@ impl Shell {
     }
 
     fn select_by_mouse(&mut self, id: MessageId) {
-        self.restore_composer |= self.presenter.focus() == Focus::Composer;
+        self.restore_later(id);
         self.intent(Intent::SelectMessage(id));
+    }
+
+    /// Message `id` is acted on with the mouse: from the composer, one goes back to it.
+    fn restore_later(&mut self, id: MessageId) {
+        if self.presenter.focus() == Focus::Composer || self.restore_composer.is_some() {
+            self.restore_composer = Some(id);
+        }
     }
 
     /// Presses the submit button of the form on screen: Enter in its last field.
@@ -904,6 +929,12 @@ impl Shell {
         self.report_shown(ui);
     }
 
+    /// A narrow window shows the chat list or the conversation (which keeps
+    /// its rows meanwhile), as of the last layout.
+    fn conversation_in_sight(&self) -> bool {
+        !self.shared.panes.narrow.get() || self.shared.panes.show_conversation.get()
+    }
+
     /// Tells the presenter which conversation rows are on screen, so they are
     /// marked read. Only while the window has the user's attention: a window
     /// behind others shows nothing to anyone.
@@ -912,6 +943,9 @@ impl Shell {
             return;
         }
         ui.layout_now();
+        if !self.conversation_in_sight() {
+            return;
+        }
         if let Some(rows) = ui.read::<List, _>(msg::MESSAGES, List::visible_rows).filter(|rows| !rows.is_empty()) {
             self.presenter.rows_shown(rows);
         }
@@ -919,13 +953,20 @@ impl Shell {
 
     /// After a message was acted on with the mouse: back to writing.
     fn restore_focus(&mut self) {
-        if !self.restore_composer || !self.presenter.modals().is_empty() {
+        if !self.presenter.modals().is_empty() {
             return;
         }
-        self.restore_composer = false;
+        let Some(acted_on) = self.restore_composer.take() else {
+            return;
+        };
         let idle = self.drawn.conversation.as_ref().is_some_and(|drawn| drawn.bars == (None, 0));
         if self.presenter.context() == Context::Conversation && idle {
-            self.intent(Intent::Back);
+            // Selected only to act on it; one that was gone to (a quote) stays.
+            if self.drawn.conversation.as_ref().is_some_and(|drawn| drawn.selected == Some(acted_on)) {
+                self.intent(Intent::Deselect);
+                self.keep_view = true;
+            }
+            self.intent(Intent::Focus(Focus::Composer));
         }
     }
 
@@ -1172,14 +1213,24 @@ impl Shell {
         }
         let sent = matches!(ops.first(), Some(Op::Append(_))) && matches!(rows.last(), Some(Row::Message(last)) if last.mine);
         let was = self.drawn.conversation.as_ref().and_then(|drawn| drawn.selected);
-        let moved = selected != was;
+        let selected_id = selected.and_then(|row| match rows.get(row) {
+            Some(Row::Message(message)) => Some(message.id),
+            _ => None,
+        });
+        let jumped = self.presenter.take_jump();
+        let moved = selected_id != was;
+        // Deselected by the user on the way back to the end, where one
+        // writes; not because the message was acted on, or is gone.
+        let to_end = !std::mem::take(&mut self.keep_view)
+            && selected.is_none()
+            && was.is_some_and(|was| rows.iter().any(|row| matches!(row, Row::Message(message) if message.id == was)));
         let old_len = self.shared.rows.borrow().len();
         let now_detached = self.detached();
         let was_detached = std::mem::replace(&mut self.drawn.detached, now_detached);
         let want_end = self.drawn.want_end;
         // Asked for until the newest page is there.
         self.drawn.want_end &= self.drawn.detached || loading;
-        let reached_end_pending = self.drawn.want_end;
+        let end_came = want_end && !self.drawn.want_end;
         *self.shared.rows.borrow_mut() = rows;
         if !ops.is_empty() || moved {
             ui.with::<List, _>(msg::MESSAGES, |list| {
@@ -1206,16 +1257,26 @@ impl Shell {
                         Op::Rebuild(row) => list.invalidate(row),
                     }
                 }
-                let end_came = want_end && !reached_end_pending;
-                match selected {
-                    _ if end_came => list.scroll_to_bottom(),
-                    Some(row) if moved && !list.visible_rows().contains(&row) => list.scroll_to(row, RowAlign::Center),
-                    None if (moved && was.is_some()) || sent => list.scroll_to_bottom(),
-                    _ => {}
+                if end_came || (selected.is_none() && (to_end || sent)) {
+                    list.scroll_to_bottom();
                 }
             });
-            if sent || (moved && selected.is_none()) {
+            if sent || to_end {
                 self.show_jump(self.drawn.detached, ui);
+            }
+        }
+        if let Some(row) = selected.filter(|_| (moved || jumped) && !end_came) {
+            // Laid out first: until then the list tells which rows were in
+            // view before the ones above came in.
+            ui.layout_now();
+            // The first and the last row may be cut off: enough for a step
+            // of the selection, not for a message that was gone to.
+            let seen = ui.read::<List, _>(msg::MESSAGES, |list| match list.visible_rows() {
+                rows if jumped => rows.start < row && row + 1 < rows.end,
+                rows => rows.contains(&row),
+            });
+            if seen == Some(false) {
+                ui.with::<List, _>(msg::MESSAGES, |list| list.scroll_to(row, RowAlign::Center));
             }
         }
         if self.drawn.detached {
@@ -1229,7 +1290,7 @@ impl Shell {
             head: (title.clone(), subtitle.clone(), image.clone()),
             bars: (search.as_ref().map(|search| search.status.clone()), marked),
             empty: self.shared.rows.borrow().is_empty().then_some(empty),
-            selected,
+            selected: selected_id,
         };
         let before = self.drawn.conversation.as_ref();
         let head_changed = before.map(|drawn| &drawn.head) != Some(&now.head);
@@ -1421,7 +1482,6 @@ impl Shell {
     }
 
     fn open_layer(&mut self, depth: usize, modal: &Modal, ui: &mut Ui<Msg>) -> LayerId {
-        let ids = LayerIds::at(depth);
         match modal {
             Modal::Menu(menu) => {
                 // About a word being written: under it, however it was asked for.
@@ -1431,10 +1491,10 @@ impl Shell {
                     (None, Some(at)) => Anchor::At(at),
                     (None, None) => Anchor::Center,
                 };
-                let widget = view::layers::menu(menu, self.menu_at.is_none() || menu.about.is_some());
+                let widget = view::layers::menu(menu, depth, self.menu_at.is_none() || menu.about.is_some());
                 ui.open_layer(LayerKind::Menu, anchor, Box::new(widget))
             }
-            Modal::Confirm(confirm) => ui.show_dialog(view::layers::confirm(confirm, ids)),
+            Modal::Confirm(confirm) => ui.show_dialog(view::layers::confirm(confirm, depth)),
             Modal::Form(form) => {
                 for (index, field) in form.fields.iter().enumerate() {
                     self.fields.insert(FieldId::Form { depth, index }, field.input.clone());
@@ -1455,7 +1515,7 @@ impl Shell {
     fn update_layer(&mut self, depth: usize, modal: &Modal, ui: &mut Ui<Msg>) {
         let ids = LayerIds::at(depth);
         match modal {
-            Modal::Confirm(confirm) => set_slot(ui, ids.buttons(), view::layers::confirm_buttons(confirm)),
+            Modal::Confirm(confirm) => set_slot(ui, ids.buttons(), view::layers::confirm_buttons(confirm, depth)),
             Modal::Form(form) => {
                 ui.with::<Label, _>(ids.note(), |label| label.set_text(form.note.as_str()));
                 for (index, field) in form.fields.iter().enumerate() {
@@ -1465,7 +1525,7 @@ impl Shell {
             Modal::Sheet(sheet) => {
                 let moved = !matches!(&self.layers[depth].modal, Modal::Sheet(old) if old.selected == sheet.selected);
                 ui.with::<Label, _>(ids.title(), |label| label.set_text(sheet.title.as_str()));
-                set_slot(ui, ids.body(), view::layers::sheet_lines(sheet, ids, &self.shared.avatars));
+                set_slot(ui, ids.body(), view::layers::sheet_lines(sheet, depth, &self.shared.avatars));
                 if let Some(filter) = &sheet.filter {
                     self.pull_text(FieldId::SheetFilter { depth }, filter.text(), ui);
                 }

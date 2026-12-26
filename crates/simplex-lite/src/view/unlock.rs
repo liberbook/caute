@@ -113,13 +113,13 @@ pub fn first_profile(form: &Form) -> W {
     card(content.child(row::<Msg>().main_align(MainAlign::End).child(create)))
 }
 
-/// After the chat was stopped.
+/// While the chat is stopped (in the official app, on the same data).
 pub fn stopped() -> W {
-    let quit = Button::new("Close").primary().on_click(|| Msg::Do(Intent::Back));
     card(
         column::<Msg>()
             .gap(16.0)
-            .child(heading(Icon::Info, Paint::Muted, "SimpleX Chat was stopped"))
-            .child(row::<Msg>().main_align(MainAlign::Center).child(quit)),
+            .child(heading(Icon::Info, Paint::Muted, "The chat is stopped"))
+            .child(Label::new("No messages are sent or received.").muted().wrap().align(Align::Center))
+            .child(buttons("Quit", "Start chat")),
     )
 }

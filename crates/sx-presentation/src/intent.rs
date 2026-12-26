@@ -374,6 +374,8 @@ pub enum Intent {
 
     // ---- conversation
     SelectMessage(MessageId),
+    /// No message is selected any more; what has the focus keeps it.
+    Deselect,
     /// The menu of the selected message, or of the marked ones.
     ShowMessageMenu,
     /// Acts on the selected message, or on the marked ones.

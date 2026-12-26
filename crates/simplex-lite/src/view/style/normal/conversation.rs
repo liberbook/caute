@@ -50,14 +50,15 @@ pub fn header(view: &ConversationView, panes: &Rc<PaneState>, avatars: &Avatars)
     if !view.subtitle.is_empty() {
         who = who.child(Label::new(&view.subtitle).size(13.0).muted().max_lines(1));
     }
+    let name = Pressable::new(Panel::new(who).padding((6.0, 0.0))).no_highlight().on_click(|| Msg::Do(Intent::ShowChatInfo(None)));
     let chat = view.chat;
     row()
         .gap(4.0)
         .padding([12.0, 4.0, 10.0, 4.0])
         .align(CrossAlign::Center)
         .child(NarrowOnly::new(back, Rc::clone(panes)))
-        .child(Pressable::new(Panel::new(who).padding((6.0, 0.0))).no_highlight().on_click(|| Msg::Do(Intent::ShowChatInfo(None))))
-        .flex(1, spacer::<Msg>())
+        // What the buttons leave is the name's: a long one is cut, not they.
+        .flex(1, row::<Msg>().align(CrossAlign::Center).child(name))
         .child(Button::icon(Icon::Search).on_click(|| Msg::Do(Intent::StartChatSearch)))
         .child(Button::icon(Icon::More).on_click(move || Msg::Do(Intent::ShowChatMenu(Some(chat)))))
         .boxed()
