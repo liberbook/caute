@@ -598,7 +598,7 @@ impl Shell {
                 self.enter_field(field);
             }
             Msg::Scrolled { first, end, at_bottom } => {
-                if self.window_focused {
+                if self.window_focused && self.conversation_in_sight() {
                     self.presenter.rows_shown(first..end);
                 }
                 if first < LOAD_OLDER_WITHIN {
@@ -929,6 +929,12 @@ impl Shell {
         self.report_shown(ui);
     }
 
+    /// A narrow window shows the chat list or the conversation (which keeps
+    /// its rows meanwhile), as of the last layout.
+    fn conversation_in_sight(&self) -> bool {
+        !self.shared.panes.narrow.get() || self.shared.panes.show_conversation.get()
+    }
+
     /// Tells the presenter which conversation rows are on screen, so they are
     /// marked read. Only while the window has the user's attention: a window
     /// behind others shows nothing to anyone.
@@ -937,6 +943,9 @@ impl Shell {
             return;
         }
         ui.layout_now();
+        if !self.conversation_in_sight() {
+            return;
+        }
         if let Some(rows) = ui.read::<List, _>(msg::MESSAGES, List::visible_rows).filter(|rows| !rows.is_empty()) {
             self.presenter.rows_shown(rows);
         }

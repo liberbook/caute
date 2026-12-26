@@ -323,3 +323,30 @@ fn up_in_a_wrapped_message_stays_in_the_field_until_its_first_line() {
         assert_eq!(h.shell.presenter().context(), Context::Conversation);
     }
 }
+
+// ---------------------------------------------------------------- shown is what is on screen
+
+// review shell.rs:911
+#[test]
+fn a_narrow_window_showing_the_chat_list_marks_nothing_of_the_open_chat_read() {
+    for style in [sx_presentation::UiStyle::Normal, sx_presentation::UiStyle::Minimal] {
+        let mut rig = rig();
+        ask(&mut rig.h, Intent::Appearance(sx_presentation::AppearanceIntent::SetStyle(style)));
+        open_chat(&mut rig.h, ids::CAROL);
+        rig.h.harness.resize(420, 700);
+        ask(&mut rig.h, Intent::Focus(Focus::ChatList));
+        assert_eq!(unread(&rig.h, ids::CAROL), 0);
+        rig.backend.receive_text(ids::CAROL, "Are you there?").expect("received");
+        wait_until(&mut rig.h, |h| h.shell.presenter().chat_list().rows.iter().any(|row| row.preview.contains("Are you there?")));
+        let h = &mut rig.h;
+        for _ in 0..5 {
+            h.idle();
+        }
+        // The page keys scroll the conversation, also when it is out of sight.
+        press(h, Key::PageUp, Mods::NONE);
+        press(h, Key::PageDown, Mods::NONE);
+        assert_eq!(unread(h, ids::CAROL), 1, "{style:?}: nobody saw it");
+        ask(h, Intent::Focus(Focus::Conversation));
+        wait_until(h, |h| unread(h, ids::CAROL) == 0);
+    }
+}
