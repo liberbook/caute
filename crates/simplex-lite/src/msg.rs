@@ -42,6 +42,8 @@ pub enum Msg {
     ClockTick,
     /// A button, chip or link that stands for one intent.
     Do(Intent),
+    /// The pointer rests on this reaction of a message.
+    RestOnReaction(MessageId, String),
     /// An entry of the menu in layer `depth` was chosen, which closed that layer.
     Choose { depth: usize, index: usize },
     /// A line of the sheet, or a button of the question, in layer `depth` was clicked.

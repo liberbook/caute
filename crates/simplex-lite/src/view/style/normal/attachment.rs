@@ -147,12 +147,13 @@ pub fn reactions(message: &MessageRow) -> impl Widget<Msg> {
         let fill = if chip.mine { Paint::Band } else { Paint::None };
         let edge = if chip.mine { Paint::Accent } else { Paint::Rule };
         let pill = Panel::new(words).padding((7.0, 1.0)).background(fill).border(edge).radius(radius(6.0));
-        let (id, emoji) = (message.id, chip.emoji.clone());
+        let (id, emoji, rested) = (message.id, chip.emoji.clone(), chip.emoji.clone());
         line = line.child(
             Pressable::new(pill)
                 .no_highlight()
                 .radius(radius(6.0))
-                .on_click(move || Msg::Do(Intent::ReactWith { message: id, emoji: emoji.clone() })),
+                .on_click(move || Msg::Do(Intent::ReactWith { message: id, emoji: emoji.clone() }))
+                .on_rest(move || Msg::RestOnReaction(id, rested.clone())),
         );
     }
     line

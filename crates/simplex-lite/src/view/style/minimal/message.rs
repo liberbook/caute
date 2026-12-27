@@ -146,7 +146,10 @@ fn body(message: &MessageRow, pictures: &Pictures, words: ActionWords) -> W {
             let target = LinkTarget::Do(Msg::Do(Intent::ReactWith { message: id, emoji: chip.emoji.clone() }));
             spans.push(linked(RichSpan::new(words), paint, target, &mut links));
         }
-        lines = lines.child(rich(spans, links, message));
+        // The links are the chips, in their order.
+        let emojis: Vec<String> = message.reactions.iter().map(|chip| chip.emoji.clone()).collect();
+        let rested = move |link: u32| Msg::RestOnReaction(id, emojis[link as usize].clone());
+        lines = lines.child(rich(spans, links, message).on_link_rest(rested));
     }
     lines.boxed()
 }

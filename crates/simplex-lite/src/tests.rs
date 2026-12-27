@@ -1312,3 +1312,6 @@ fn rows_reported_as_shown_are_the_visible_ones_with_the_shorter_rows() {
 /// Findings of a code review, each reproduced here first.
 #[path = "tests_review.rs"]
 mod review;
+
+#[path = "tests_reactions.rs"]
+mod reactions;

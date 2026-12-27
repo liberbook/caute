@@ -552,11 +552,14 @@ impl Shell {
 
     fn on_message(&mut self, message: Msg, ui: &mut Ui<Msg>) {
         // Whatever came from a widget came from the pointer.
-        if !matches!(message, Msg::Wake | Msg::ClockTick) && !matches!(message, Msg::Text(_) | Msg::Scrolled { .. }) {
+        let nobody_acted = matches!(message, Msg::Wake | Msg::ClockTick | Msg::RestOnReaction(..));
+        if !nobody_acted && !matches!(message, Msg::Text(_) | Msg::Scrolled { .. }) {
             self.menu_at = Some(ui.state().pointer);
         }
         match message {
             Msg::Wake => {}
+            // Not `intent`: no widget changes for it.
+            Msg::RestOnReaction(message, emoji) => self.presenter.handle(Intent::HoverReaction(Some((message, emoji)))),
             Msg::ClockTick => self.clock_tick(ui),
             Msg::Do(intent) => self.intent(intent),
             // The number means something in the layer it was drawn in only.
@@ -903,6 +906,9 @@ impl Shell {
 
     fn settle_once(&mut self, ui: &mut Ui<Msg>) {
         self.take_whole_pictures(ui);
+        if !ui.pointer_rests() {
+            self.presenter.handle(Intent::HoverReaction(None));
+        }
         for _ in 0..8 {
             let synced = self.presenter.sync();
             // A scripted step may be waiting for time to pass, not for a change.
@@ -926,6 +932,10 @@ impl Shell {
             self.effects.exit = true;
         }
         self.report_shown(ui);
+        match self.presenter.reaction_tip() {
+            Some(words) => ui.show_tip(&words),
+            None => ui.hide_tip(),
+        }
     }
 
     /// A narrow window shows the chat list or the conversation (which keeps

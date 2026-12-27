@@ -65,6 +65,7 @@ impl Headless {
     /// A key press, routed as the window routes it.
     pub fn key_event(&mut self, key: KeyEvent) {
         let ui = &mut self.harness.ui;
+        ui.dismiss_tip();
         if !self.shell.preview_key(&key, ui) && !ui.handle(&Event::Key(key.clone())) {
             self.shell.unused_key(&key, ui);
         }
