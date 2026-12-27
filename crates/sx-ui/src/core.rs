@@ -390,6 +390,7 @@ pub(crate) struct Outbox<M> {
     pub active: Option<Option<Id>>,
     pub focus: Option<Option<Id>>,
     pub cursor: Option<Cursor>,
+    pub rest: Option<(Id, Rect)>,
     pub timers: Vec<(Id, Duration)>,
     pub ime: Option<Option<Rect>>,
     pub close_layer: bool,
@@ -406,6 +407,7 @@ impl<M> Default for Outbox<M> {
             active: None,
             focus: None,
             cursor: None,
+            rest: None,
             timers: Vec::new(),
             ime: None,
             close_layer: false,
@@ -450,6 +452,14 @@ impl<'a, M> EventCx<'a, M> {
     /// when another widget, or none, takes over.
     pub fn set_hot(&mut self, id: Id) {
         self.out.hot = Some(id);
+    }
+
+    /// Say that the pointer is over `zone` of the widget, a part that has
+    /// something to tell. Call on every pointer move that hits it; the
+    /// widget gets [`Event::PointerRest`] once the pointer has stayed there
+    /// for a moment. See [`crate::Ui::show_tip`].
+    pub fn rest_on(&mut self, id: Id, zone: Rect) {
+        self.out.rest = Some((id, zone));
     }
 
     /// Receive all pointer moves and the button release, wherever the
@@ -610,6 +620,8 @@ pub enum Event {
     },
     /// The pointer is no longer over this widget (see [`EventCx::set_hot`]).
     PointerLeave,
+    /// The pointer has stayed for a moment where [`EventCx::rest_on`] said.
+    PointerRest,
     /// Scrolling, in pixels; positive `dy` moves the content up (towards
     /// its end).
     Wheel {

@@ -340,6 +340,7 @@ pub struct RichText<M> {
     max_lines: usize,
     selectable: bool,
     on_link: Option<LinkCallback<M>>,
+    on_link_rest: Option<LinkCallback<M>>,
     /// Selection as (where it started, where the pointer is).
     selection: Option<(usize, usize)>,
     hovered_link: Option<u32>,
@@ -365,6 +366,7 @@ impl<M> RichText<M> {
             max_lines: usize::MAX,
             selectable: false,
             on_link: None,
+            on_link_rest: None,
             selection: None,
             hovered_link: None,
             pressed_link: None,
@@ -396,6 +398,13 @@ impl<M> RichText<M> {
     /// Called with a link's number when it is clicked.
     pub fn on_link(mut self, f: impl Fn(u32) -> M + 'static) -> Self {
         self.on_link = Some(Box::new(f));
+        self
+    }
+
+    /// Called with a link's number when the pointer rests on it: the
+    /// application may answer with a few words ([`crate::Ui::show_tip`]).
+    pub fn on_link_rest(mut self, f: impl Fn(u32) -> M + 'static) -> Self {
+        self.on_link_rest = Some(Box::new(f));
         self
     }
 
@@ -490,6 +499,23 @@ impl<M> RichText<M> {
         (layout.hit(x, y), link)
     }
 
+    /// Where a link is (its first line), in window pixels.
+    fn link_rect(&self, link: u32) -> Option<Rect> {
+        let (_, _, layout) = self.cache.as_ref()?;
+        let mut end = 0;
+        let mut range: Option<Range<usize>> = None;
+        for run in &self.runs {
+            let start = end;
+            end += run.text.len();
+            if run.link == Some(link) {
+                range = Some(range.map_or(start, |range| range.start)..end);
+            }
+        }
+        let first = *layout.selection_rects(range?).first()?;
+        let rect = self.base.rect;
+        Some(Rect::new(rect.x + first.x, rect.y + first.y, first.w, first.h))
+    }
+
     fn set_hovered_link(&mut self, cx: &mut EventCx<'_, M>, link: Option<u32>) {
         if self.hovered_link != link {
             self.hovered_link = link;
@@ -545,6 +571,11 @@ impl<M: 'static> Widget<M> for RichText<M> {
                     return true;
                 }
                 self.set_hovered_link(cx, link);
+                if self.on_link_rest.is_some() {
+                    if let Some(zone) = link.and_then(|link| self.link_rect(link)) {
+                        cx.rest_on(id, zone);
+                    }
+                }
                 if link.is_some() {
                     cx.set_cursor(Cursor::Pointer);
                 } else if self.selectable {
@@ -558,6 +589,12 @@ impl<M: 'static> Widget<M> for RichText<M> {
             }
             Event::PointerLeave => {
                 self.set_hovered_link(cx, None);
+                true
+            }
+            Event::PointerRest => {
+                if let (Some(link), Some(on_link_rest)) = (self.hovered_link, &self.on_link_rest) {
+                    cx.emit(on_link_rest(link));
+                }
                 true
             }
             Event::PointerDown { pos, button: PointerButton::Left, clicks, mods } => {

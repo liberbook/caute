@@ -760,6 +760,8 @@ impl<M: 'static, A: App<M>> ApplicationHandler<UserEvent<M>> for Host<M, A> {
                 let previewed = match &mut self.ui {
                     Some(ui) => {
                         ui.set_now(Instant::now());
+                        // Also at a key the application keeps from the widgets.
+                        ui.dismiss_tip();
                         self.app.preview_key(&key, ui, &mut self.control)
                     }
                     None => false,

@@ -11,9 +11,10 @@ use sx_draw::{Canvas, FontBackend, ImageCache, Point, Rect, Size, Theme};
 use crate::clipboard::Clipboard;
 use crate::core::{
     collect_focusable, measure, place, visit, visit_path, Anchor, Constraints, Cursor, Event, EventCx, Id, Key,
-    LayerKind, LayoutCx, Outbox, PaintCx, UiState, Widget,
+    LayerKind, LayoutCx, Mods, Outbox, PaintCx, UiState, Widget,
 };
 use crate::icons::IconCache;
+use crate::tip::Tips;
 
 /// Decoded pictures are kept up to this many bytes.
 const IMAGE_CACHE_BYTES: usize = 32 * 1024 * 1024;
@@ -54,6 +55,8 @@ pub struct Ui<M> {
     ime: Option<Rect>,
     messages: Vec<M>,
     hot_request: Option<Id>,
+    rest_request: Option<(Id, Rect)>,
+    tips: Tips<M>,
     next_layer: u64,
 }
 
@@ -93,6 +96,8 @@ impl<M: 'static> Ui<M> {
             ime: None,
             messages: Vec::new(),
             hot_request: None,
+            rest_request: None,
+            tips: Tips::default(),
             next_layer: 1,
         }
     }
@@ -149,6 +154,7 @@ impl<M: 'static> Ui<M> {
         self.root = root;
         self.state.hot = None;
         self.state.active = None;
+        self.rest_nowhere();
         // The focused widget may be gone with the old tree.
         if self.state.focus.is_some_and(|focus| !self.contains(focus)) {
             self.state.focus = None;
@@ -314,6 +320,7 @@ impl<M: 'static> Ui<M> {
         }
         // Whatever was under the pointer is covered now.
         self.set_hot(None);
+        self.rest_nowhere();
         self.request_layout();
         id
     }
@@ -374,6 +381,60 @@ impl<M: 'static> Ui<M> {
         }
     }
 
+    // ----- words beside the pointer -----
+
+    /// Show `text` in a small box beside what the pointer rests on, in the
+    /// place of what is said there now. Does nothing while the pointer rests
+    /// on nothing, so an answer that comes late may simply be passed on.
+    /// The box goes away by itself (see [`crate::EventCx::rest_on`]).
+    pub fn show_tip(&mut self, text: &str) {
+        let mut cx = LayoutCx { fonts: &*self.fonts, theme: &self.theme };
+        let damage = self.tips.show(text, &mut cx, self.size);
+        self.damage = self.damage.union(damage);
+    }
+
+    /// Take the box away; the pointer goes on resting.
+    pub fn hide_tip(&mut self) {
+        let damage = self.tips.hide();
+        self.damage = self.damage.union(damage);
+    }
+
+    /// The user went on to something else: the box goes, and stays away
+    /// until the pointer has been elsewhere. Input that reaches
+    /// [`Ui::handle`] does this by itself.
+    pub fn dismiss_tip(&mut self) {
+        let damage = self.tips.dismiss();
+        self.damage = self.damage.union(damage);
+    }
+
+    /// Whether the pointer rests on something ([`Event::PointerRest`] was
+    /// sent, and nothing has happened since).
+    pub fn pointer_rests(&self) -> bool {
+        self.tips.rests()
+    }
+
+    /// What is shown beside the pointer, and where.
+    pub fn tip(&self) -> Option<(&str, Rect)> {
+        self.tips.shown()
+    }
+
+    fn rest_nowhere(&mut self) {
+        let damage = self.tips.point(None, self.now);
+        self.damage = self.damage.union(damage);
+    }
+
+    /// The pointer has stayed for a moment. What it was on may have changed
+    /// or moved since, so it is looked at again.
+    fn settle_pointer(&mut self) {
+        if self.state.active.is_some() {
+            return self.rest_nowhere();
+        }
+        self.handle(&Event::PointerMove { pos: self.state.pointer, mods: Mods::NONE });
+        if let Some(owner) = self.tips.settle() {
+            self.dispatch_to(owner, &Event::PointerRest);
+        }
+    }
+
     // ----- time -----
 
     /// Tell the toolkit what time it is. Call before handling events;
@@ -398,7 +459,7 @@ impl<M: 'static> Ui<M> {
     pub fn next_deadline(&self) -> Option<Instant> {
         let timers = self.timers.iter().map(|(_, at)| *at);
         let notices = self.layers.iter().filter_map(|layer| layer.expires);
-        timers.chain(notices).min()
+        timers.chain(notices).chain(self.tips.deadline()).min()
     }
 
     /// Run timers that are due at the current time ([`Ui::set_now`]).
@@ -412,6 +473,9 @@ impl<M: 'static> Ui<M> {
         while let Some(index) = self.layers.iter().position(|layer| layer.expires.is_some_and(|at| at <= now)) {
             self.close_layer_at(index);
         }
+        if self.tips.deadline().is_some_and(|at| at <= now) {
+            self.settle_pointer();
+        }
     }
 
     // ----- events -----
@@ -420,6 +484,9 @@ impl<M: 'static> Ui<M> {
     /// the application are collected for [`Ui::take_messages`].
     pub fn handle(&mut self, event: &Event) -> bool {
         self.ensure_layout();
+        if matches!(event, Event::PointerDown { .. } | Event::Wheel { .. } | Event::Key(_) | Event::Ime(_)) {
+            self.dismiss_tip();
+        }
         match event {
             Event::PointerMove { pos, .. } => {
                 self.state.pointer = *pos;
@@ -427,10 +494,14 @@ impl<M: 'static> Ui<M> {
                     return self.dispatch_to(active, event).unwrap_or(false);
                 }
                 self.hot_request = None;
+                self.rest_request = None;
                 self.cursor = Cursor::Default;
                 let handled = self.route_by_position(event);
                 let hot = self.hot_request.take();
                 self.set_hot(hot);
+                let rest = self.rest_request.take();
+                let damage = self.tips.point(rest, self.now);
+                self.damage = self.damage.union(damage);
                 handled
             }
             Event::PointerDown { pos, .. } => {
@@ -454,6 +525,7 @@ impl<M: 'static> Ui<M> {
             }
             Event::PointerLeave => {
                 self.set_hot(None);
+                self.rest_nowhere();
                 true
             }
             Event::Wheel { .. } | Event::FileDrop { .. } => self.route_by_position(event),
@@ -469,6 +541,7 @@ impl<M: 'static> Ui<M> {
                 }
                 if !focused {
                     self.set_hot(None);
+                    self.rest_nowhere();
                 }
                 true
             }
@@ -476,6 +549,8 @@ impl<M: 'static> Ui<M> {
                 self.tick();
                 true
             }
+            // Only ever sent from here, to the widget it is about.
+            Event::PointerRest => false,
         }
     }
 
@@ -662,6 +737,9 @@ impl<M: 'static> Ui<M> {
         if out.hot.is_some() {
             self.hot_request = out.hot;
         }
+        if out.rest.is_some() {
+            self.rest_request = out.rest;
+        }
         if let Some(cursor) = out.cursor {
             self.cursor = cursor;
         }
@@ -701,6 +779,7 @@ impl<M: 'static> Ui<M> {
             return;
         }
         self.needs_layout = false;
+        self.tips.laid_out(self.now);
         let size = self.size;
         let mut cx = LayoutCx { fonts: &*self.fonts, theme: &self.theme };
         measure(&mut *self.root, &mut cx, Constraints::tight(size));
@@ -753,6 +832,7 @@ impl<M: 'static> Ui<M> {
             }
             cx.child(&mut *layer.widget);
         }
+        self.tips.paint(&mut cx);
         canvas.pop_clip();
         damage
     }

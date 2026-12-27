@@ -20,7 +20,8 @@
 //! * Text: [`Label`], [`RichText`], [`TextInput`] (field and area).
 //! * Controls: [`Button`], [`Checkbox`] / [`Toggle`], [`Badge`],
 //!   [`Avatar`], [`ProgressBar`], [`Image`], [`IconView`], [`Pressable`].
-//! * Above the window: [`Menu`], [`Dialog`], notices, [`FileChooser`].
+//! * Above the window: [`Menu`], [`Dialog`], notices, [`FileChooser`], and
+//!   a few words beside what the pointer rests on ([`Ui::show_tip`]).
 //!
 //! Sizes given to widgets are in logical pixels and scaled by the theme;
 //! rectangles in events and layout are physical pixels.
@@ -42,6 +43,7 @@ mod layout;
 mod overlay;
 mod scroll;
 mod text;
+mod tip;
 mod ui;
 mod vlist;
 

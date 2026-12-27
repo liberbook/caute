@@ -921,6 +921,7 @@ pub struct Pressable<M> {
     on_double_click: Option<Action<M>>,
     /// Right click, with the pointer position (for a menu).
     on_context: Option<ContextAction<M>>,
+    on_rest: Option<Action<M>>,
     selected: bool,
     highlight: bool,
     radius: f32,
@@ -941,6 +942,7 @@ impl<M> Pressable<M> {
             on_click: None,
             on_double_click: None,
             on_context: None,
+            on_rest: None,
             selected: false,
             highlight: true,
             radius: 0.0,
@@ -960,6 +962,13 @@ impl<M> Pressable<M> {
 
     pub fn on_context(mut self, f: impl Fn(Point) -> M + 'static) -> Self {
         self.on_context = Some(Box::new(f));
+        self
+    }
+
+    /// Called when the pointer rests on it: the application may answer with
+    /// a few words ([`crate::Ui::show_tip`]).
+    pub fn on_rest(mut self, f: impl Fn() -> M + 'static) -> Self {
+        self.on_rest = Some(Box::new(f));
         self
     }
 
@@ -1027,6 +1036,15 @@ impl<M: 'static> Widget<M> for Pressable<M> {
                 cx.set_hot(id);
                 if self.on_click.is_some() {
                     cx.set_cursor(Cursor::Pointer);
+                }
+                if self.on_rest.is_some() {
+                    cx.rest_on(id, rect);
+                }
+                true
+            }
+            Event::PointerRest => {
+                if let Some(on_rest) = &self.on_rest {
+                    cx.emit(on_rest());
                 }
                 true
             }
