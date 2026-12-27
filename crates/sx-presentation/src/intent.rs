@@ -53,7 +53,7 @@ pub enum MessageAction {
     Reveal,
     /// Report a group member's message to the moderators.
     Report,
-    /// Show who added the reactions of a group message.
+    /// Show who added the reactions of a message.
     WhoReacted,
     /// Send a message that could not be sent once more.
     Retry,
@@ -393,6 +393,9 @@ pub enum Intent {
     ShowDeleteMenu,
     DeleteMessages { ids: Vec<MessageId>, deleting: Deleting },
     ReactWith { message: MessageId, emoji: String },
+    /// The pointer rests on this reaction of a message, or no longer on any
+    /// (`None`). What to show there: [`crate::Presenter::reaction_tip`].
+    HoverReaction(Option<(MessageId, String)>),
     /// Marks or unmarks the selected message (multi-select).
     ToggleMark,
     ClearMarks,

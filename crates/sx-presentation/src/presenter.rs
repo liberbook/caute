@@ -25,6 +25,7 @@ mod messages;
 mod chat_details;
 mod settings;
 mod people;
+mod reactors;
 mod scripts;
 mod sheets;
 mod spelling;
@@ -67,6 +68,8 @@ impl std::fmt::Debug for SheetUpdate {
 pub(crate) enum Reply {
     /// The spelling desk answered.
     Spelling(sx_application::spelling::Answer),
+    /// Who added a reaction the pointer rested on; `None`: it could not be read.
+    Reactors { asked: u64, found: Option<Vec<sx_application::ports::Reactor>> },
     /// A script ended.
     Script { run: u64, result: std::result::Result<String, sx_application::scripts::ScriptFailure> },
     /// Data for the sheets of the settings and of the newer screens.
@@ -401,6 +404,7 @@ pub struct Presenter {
     /// The front end marks misspelled words; `None`: it does not.
     pub(crate) spelling: Option<spelling::Spelling>,
     pub(crate) scripts: scripts::Scripts,
+    reactors: reactors::Reactors,
     /// Changes made here that the front end's own text widget has yet to
     /// make; `None`: it has no such widget.
     pub(crate) corrections: Option<Vec<TextEdit>>,
@@ -474,6 +478,7 @@ impl Presenter {
             appearance: None,
             spelling: None,
             scripts: scripts::Scripts::default(),
+            reactors: reactors::Reactors::default(),
             corrections: None,
             pending_keys: Pending::None,
             opening: None,
@@ -719,6 +724,7 @@ impl Presenter {
         for (asked, reply) in replies {
             match reply {
                 Reply::Spelling(answer) => dirty |= self.spelling_answer(answer),
+                Reply::Reactors { asked, found } => dirty |= self.reactors_answer(asked, found),
                 Reply::Script { run, result } => dirty |= self.script_ended(run, result),
                 reply => {
                     dirty = true;
@@ -763,6 +769,7 @@ impl Presenter {
             }
         }
         self.forget_gone();
+        self.forget_reactors();
         if let (Some(open), Some((chat, unread))) = (&self.state.open, self.opening) {
             if open.chat == chat && !open.loading {
                 self.opening = None;
@@ -994,6 +1001,11 @@ impl Presenter {
 
     /// Does what the user asked for.
     pub fn handle(&mut self, intent: Intent) {
+        // The pointer resting somewhere is not the user doing something: a
+        // notice stays, and an answer still finds them where they were.
+        if let Intent::HoverReaction(at) = intent {
+            return self.hover_reaction(at);
+        }
         let typed = Self::types(&intent);
         self.dispatch(intent);
         self.refresh_spelling(typed);

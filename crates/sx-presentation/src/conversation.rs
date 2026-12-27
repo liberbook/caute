@@ -56,7 +56,7 @@ pub fn message_actions(message: &Message, chat: &Chat) -> Vec<MessageAction> {
         actions.push(MessageAction::Reveal);
     }
     actions.push(MessageAction::Info);
-    if matches!(chat.kind, ChatKind::Group { .. }) && !message.reactions.is_empty() {
+    if matches!(chat.kind, ChatKind::Group { .. } | ChatKind::Direct { .. }) && !message.reactions.is_empty() {
         actions.push(MessageAction::WhoReacted);
     }
     actions.push(MessageAction::Select);

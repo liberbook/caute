@@ -1,5 +1,5 @@
 //! Commands of the detail screens of chats: what a chat allows and how
-//! long it keeps messages, members in detail, who reacted, the group link's
+//! long it keeps messages, members in detail, the group link's
 //! role, tags, and links that show who they lead to.
 //!
 //! Every screen is a sheet whose data is read on the worker thread (through
@@ -10,7 +10,7 @@
 use sx_application::ports::{ChatLifetime, LinkPlan};
 use sx_application::usecases::linking::Prepared;
 use sx_application::{App, Result};
-use sx_domain::{Allow, ChatKind, ChatRef, ContactFeature, ContactId, GroupFeature, GroupId, MemberId, MessageId, Reaction, Role, TagId};
+use sx_domain::{Allow, ChatKind, ChatRef, ContactFeature, ContactId, GroupFeature, GroupId, MemberId, Role, TagId};
 
 use super::sheets::role_name;
 use super::settings::{fill, lifetime_name, long_span, LIFETIMES};
@@ -224,31 +224,6 @@ impl Presenter {
             app.set_chat_lifetime().execute(chat, lifetime)?;
             inbox.notice(format!("Messages of this chat: {}.", lifetime_name(lifetime)));
             load_preferences(app, inbox, chat)
-        });
-    }
-
-    // ---- who reacted
-
-    pub(crate) fn show_reactors(&mut self, message: MessageId) {
-        let (Some(ChatRef::Group(group)), Some(found)) = (self.open_ref(), self.loaded(message)) else {
-            return self.say("Only a group message shows who reacted.");
-        };
-        let emojis: Vec<String> = found.reactions.iter().map(|r| r.reaction.0.clone()).collect();
-        self.push(Modal::Sheet(Sheet::new(SheetKind::Reactors { message, reactions: None })));
-        self.ask(move |app, inbox| {
-            let mut found = Vec::new();
-            for emoji in &emojis {
-                let reactors = app.queries().reactors(group, message, &Reaction(emoji.clone()))?;
-                found.push((emoji.clone(), reactors.into_iter().map(|r| r.name).collect::<Vec<_>>()));
-            }
-            fill(inbox, move |kind| {
-                if let SheetKind::Reactors { message: of, reactions } = kind {
-                    if *of == message {
-                        *reactions = Some(found.clone());
-                    }
-                }
-            });
-            Ok(())
         });
     }
 

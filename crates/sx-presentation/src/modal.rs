@@ -327,7 +327,7 @@ pub enum SheetKind {
     ContactPreferences { contact: ContactId, preferences: Option<ContactPreferences>, lifetime: Option<ChatLifetime> },
     /// What a group allows its members; owners change it.
     GroupPreferences { group: GroupId, preferences: Option<GroupPreferences>, lifetime: Option<ChatLifetime> },
-    /// Who added each reaction of a group message: the emoji and the names.
+    /// Who added each reaction of a message: the emoji and the names.
     Reactors { message: MessageId, reactions: Option<Vec<(String, Vec<String>)>> },
     /// One member of a group, as the user deals with them personally.
     MemberInfo { group: GroupId, member: MemberId, details: Option<MemberDetails>, code: Option<String> },
