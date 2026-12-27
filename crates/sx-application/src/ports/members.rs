@@ -23,6 +23,8 @@ pub struct MemberDetails {
 pub struct Reactor {
     pub member: MemberId,
     pub name: String,
+    /// It is the user.
+    pub me: bool,
     pub at: Timestamp,
 }
 

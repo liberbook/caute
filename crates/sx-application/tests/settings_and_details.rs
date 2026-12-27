@@ -148,19 +148,18 @@ fn a_member_is_blocked_for_me_verified_and_written_to() {
 
 #[test]
 fn who_reacted_is_listed_for_a_group_message() {
+    // R5
     let (backend, app) = loaded();
-    let reacted = backend.messages(ids::RUST).into_iter().find(|m| !m.reactions.is_empty());
-    let Some(message) = reacted else {
-        // The seeded group has no reactions: add one of the user's own.
-        let last = backend.messages(ids::RUST).pop().unwrap();
-        app.ports_for_tests().messaging.react(ids::RUST, last.id, &Reaction("👍".into()), true).unwrap();
-        assert!(app.ports_for_tests().reactions.reactors(RUST, last.id, &Reaction("👍".into())).unwrap().is_empty());
-        return;
-    };
-    let count = &message.reactions[0];
-    let reactors = app.ports_for_tests().reactions.reactors(RUST, message.id, &count.reaction).unwrap();
-    assert_eq!(reactors.len() as u32, count.count - u32::from(count.mine));
-    assert!(app.ports_for_tests().reactions.reactors(RUST, message.id, &Reaction("🦀🦀".into())).unwrap().is_empty());
+    let message = backend.messages(ids::RUST).pop().unwrap().id;
+    backend.set_reaction(ids::RUST, message, "👍", 3, true).unwrap();
+    let ask = |emoji: &str| app.queries().reactors(RUST, message, &Reaction(emoji.into())).unwrap();
+    let listed = ask("👍");
+    let found: Vec<(&str, bool)> = listed.iter().map(|r| (r.name.as_str(), r.me)).collect();
+    assert_eq!(found, [("alice", true), ("carol", false), ("bob", false)]);
+    backend.leave_the_user_out_of_reactors();
+    assert!(ask("👍").iter().all(|r| !r.me));
+    assert!(ask("🦀🦀").is_empty());
+    assert_eq!(backend.reactors_asked(), 3);
 }
 
 #[test]

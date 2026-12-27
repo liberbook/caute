@@ -22,8 +22,8 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use sx_domain::{
     Chat, ChatKind, ChatRef, ChatStats, ConnectionId, ContactId, Content, Delivery, FileId, FileTransfer,
-    FormattedText, GroupId, Member, Message, MessageId, NotificationMode, Profile, ProfileId, Sender, Tag, Timestamp,
-    TransferDirection, TransferState,
+    FormattedText, GroupId, Member, Message, MessageId, NotificationMode, Profile, ProfileId, Reaction, ReactionCount,
+    Sender, Tag, Timestamp, TransferDirection, TransferState,
 };
 
 use crate::events::{DomainEvent, Occurrence};
@@ -704,7 +704,35 @@ impl FakeBackend {
         Ok(message)
     }
 
+    /// A message has this reaction `count` times now (0: not any more), the
+    /// user's own among them when `mine`; reported as an event, as when a
+    /// member reacts.
+    pub fn set_reaction(&self, chat: ChatRef, message: MessageId, emoji: &str, count: u32, mine: bool) -> Result<()> {
+        let changed = {
+            let mut world = self.world();
+            let found = world.message_mut(chat, message)?;
+            let reaction = Reaction(emoji.to_owned());
+            found.reactions.retain(|r| r.reaction != reaction);
+            if count > 0 {
+                found.reactions.push(ReactionCount { reaction, count, mine });
+            }
+            found.clone()
+        };
+        self.push(DomainEvent::MessageChanged { chat, message: changed });
+        Ok(())
+    }
+
+    /// Who reacted is answered without the user from now on, as a core might.
+    pub fn leave_the_user_out_of_reactors(&self) {
+        self.world().settings.reactors_without_user = true;
+    }
+
     // ---- what happened, for assertions
+
+    /// How often it was asked who reacted.
+    pub fn reactors_asked(&self) -> u32 {
+        self.world().settings.reactors_asked
+    }
 
     /// The chat row as the backend has it now.
     pub fn chat(&self, chat: ChatRef) -> Option<Chat> {

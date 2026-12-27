@@ -52,6 +52,10 @@ pub(crate) struct SettingsData {
     recording: bool,
     console: Vec<ConsoleEntry>,
     console_seq: u64,
+    /// How often it was asked who reacted.
+    pub(crate) reactors_asked: u32,
+    /// The answer leaves out the user's own reaction.
+    pub(crate) reactors_without_user: bool,
 }
 
 /// The network settings the classic app starts with.
@@ -128,6 +132,8 @@ impl Default for SettingsData {
             recording: false,
             console: Vec::new(),
             console_seq: 0,
+            reactors_asked: 0,
+            reactors_without_user: false,
         }
     }
 }
@@ -367,6 +373,7 @@ impl GroupMembers for FakeBackend {
 impl ReactionDetails for FakeBackend {
     fn reactors(&self, group: GroupId, message: MessageId, reaction: &Reaction) -> Result<Vec<Reactor>> {
         let mut world = self.world();
+        world.settings.reactors_asked += 1;
         world.check()?;
         let found = world.message_mut(ChatRef::Group(group), message)?.clone();
         let Some(count) = found.reactions.iter().find(|r| &r.reaction == reaction) else {
@@ -375,11 +382,18 @@ impl ReactionDetails for FakeBackend {
         // The fake keeps counts only: the first members stand in for whoever reacted.
         let others = count.count.saturating_sub(u32::from(count.mine)) as usize;
         let members = world.members.get(&group).cloned().unwrap_or_default();
-        Ok(members
+        let mut listed: Vec<Reactor> = members
             .into_iter()
             .take(others)
-            .map(|member| Reactor { member: member.id, name: member.display_name, at: found.sent_at.clone() })
-            .collect())
+            .map(|member| Reactor { member: member.id, name: member.display_name, me: false, at: found.sent_at.clone() })
+            .collect();
+        // As the core does: the user's membership is one of the members, by
+        // the profile's name.
+        if count.mine && !world.settings.reactors_without_user {
+            let name = world.active().map(|profile| profile.display_name.clone()).unwrap_or_default();
+            listed.insert(0, Reactor { member: MemberId(0), name, me: true, at: found.sent_at.clone() });
+        }
+        Ok(listed)
     }
 }
 

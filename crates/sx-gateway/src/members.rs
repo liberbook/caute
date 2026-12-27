@@ -59,15 +59,16 @@ pub(crate) fn member_details(result: &Value) -> Result<MemberDetails> {
     })
 }
 
+/// Everyone in the core's answer, the user's own membership included when
+/// it is there: the core keeps the user's reactions with everyone else's.
 pub(crate) fn reactors(result: &Value) -> Vec<Reactor> {
     let list = result["memberReactions"].as_array().into_iter().flatten();
     list.filter_map(|entry| {
-        let member = &entry["groupMember"];
-        let profile = &member["memberProfile"];
-        let name = profile["displayName"].as_str().filter(|name| !name.is_empty()).or_else(|| member["localDisplayName"].as_str())?;
+        let member: wire::GroupMember = serde_json::from_value(entry["groupMember"].clone()).ok()?;
         Some(Reactor {
-            member: MemberId(member["groupMemberId"].as_i64()?),
-            name: name.to_owned(),
+            member: MemberId(member.group_member_id),
+            name: map::group::member_name(&member),
+            me: member.member_category == "user",
             at: Timestamp(entry["reactionTs"].as_str().unwrap_or_default().to_owned()),
         })
     })
@@ -192,7 +193,26 @@ mod tests {
         assert_eq!(listed.len(), 1);
         assert_eq!((listed[0].member, listed[0].name.as_str()), (MemberId(2), "bob"));
         assert_eq!(listed[0].at.date(), "2026-12-21");
+        assert!(!listed[0].me);
         assert!(reactors(&serde_json::json!({})).is_empty());
+    }
+
+    // R5
+    #[test]
+    fn the_users_own_reaction_is_known_and_names_are_cleaned() {
+        // The recorded answer with the user's membership as the core writes it
+        // (`memberCategory`, as in every recorded group), and with an alias.
+        let mut answer = result(fixture!("response_reaction_members"));
+        let list = answer["memberReactions"].as_array_mut().unwrap();
+        let mut own = list[0].clone();
+        own["groupMember"]["groupMemberId"] = 1.into();
+        own["groupMember"]["memberCategory"] = "user".into();
+        own["groupMember"]["memberProfile"]["displayName"] = "ali\u{202E}ce".into();
+        list.push(own);
+        list[0]["groupMember"]["memberProfile"]["localAlias"] = "Bobby".into();
+        let listed = reactors(&answer);
+        let found: Vec<_> = listed.iter().map(|r| (r.member.0, r.name.as_str(), r.me)).collect();
+        assert_eq!(found, [(2, "Bobby", false), (1, "alice", true)]);
     }
 
     #[test]
