@@ -195,6 +195,7 @@ pub fn map_key(key: KeyEvent, context: Context) -> KeyAction {
         },
         Context::Conversation => match code {
             KeyCode::Char('r') => message(MessageAction::Reply),
+            KeyCode::Char('R') => message(MessageAction::WhoReacted),
             KeyCode::Char('e') => message(MessageAction::Edit),
             KeyCode::Char('c') => message(MessageAction::Copy),
             KeyCode::Char('f') => message(MessageAction::Forward),
@@ -267,7 +268,7 @@ pub const HELP: &[(&str, &[(&str, &str)])] = &[
             ("Home  End", "oldest loaded message / back to the newest"),
             ("Enter  m", "menu of the message (or of the marked ones); join a group you are invited to"),
             ("r  e  c", "reply / edit / copy text"),
-            ("f  +", "forward / react"),
+            ("f  +  R", "forward / react / who reacted"),
             ("d  Del", "delete: for me, for everyone, moderate - always asks"),
             ("Space", "mark for multi-select, then f, c or d"),
             ("o  s  x", "file: receive or open / save as / stop the transfer"),

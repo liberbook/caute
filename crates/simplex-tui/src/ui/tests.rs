@@ -118,6 +118,31 @@ impl Rig {
     }
 }
 
+// R5
+#[test]
+fn a_key_on_a_message_shows_who_reacted() {
+    use crate::keys::{map_key, KeyAction, HELP};
+    use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+    let mut rig = rig();
+    for (chat, name, asked) in [(ids::RUST, "carol", 1), (ids::BOB, "Bob", 1)] {
+        let message = rig.backend.messages(chat).last().unwrap().id;
+        rig.backend.set_reaction(chat, message, "🎉", 2, true).unwrap();
+        rig.act(Intent::OpenChat(chat));
+        rig.act(Intent::Focus(Focus::Conversation));
+        rig.act(Intent::SelectMessage(message));
+        let key = KeyEvent::new(KeyCode::Char('R'), KeyModifiers::SHIFT);
+        let KeyAction::Do(intent) = map_key(key, rig.ui.context()) else { panic!("R does nothing") };
+        rig.act(intent);
+        let screen = rig.text(100, 30);
+        for words in ["Reactions", name, "You"] {
+            assert!(screen.contains(words), "{words}: {screen}");
+        }
+        assert_eq!(rig.backend.reactors_asked(), asked, "a direct chat asks nothing");
+        rig.act(Intent::Back);
+    }
+    assert!(HELP.iter().flat_map(|(_, keys)| *keys).any(|(keys, words)| keys.contains('R') && words.contains("who reacted")));
+}
+
 #[test]
 fn the_passphrase_is_drawn_as_dots() {
     let mut rig = rig_with(FakeBackend::seeded().with_passphrase("right"));

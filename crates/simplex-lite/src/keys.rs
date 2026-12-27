@@ -246,6 +246,7 @@ pub fn map_key(key: &KeyEvent, context: Context, hints: Hints) -> KeyAction {
         Context::Conversation => match (code, letter) {
             _ if key.is_ctrl('c') => message(MessageAction::Copy),
             (_, Some('r')) => message(MessageAction::Reply),
+            (_, Some('R')) => message(MessageAction::WhoReacted),
             (_, Some('e')) => message(MessageAction::Edit),
             (_, Some('c' | 'y')) => message(MessageAction::Copy),
             (_, Some('f')) => message(MessageAction::Forward),
@@ -332,6 +333,7 @@ pub const HELP: &[(&str, &[(&str, &str)])] = &[
         "Mouse",
         &[
             ("Click", "open a chat, follow a link, press a button"),
+            ("Rest on a reaction", "who added it"),
             ("Right click", "menu of the chat, message, misspelled word or message field"),
             ("Drag  double click", "select text of a message; Ctrl+C copies it"),
             ("Wheel", "scroll; older messages load near the top"),
@@ -356,7 +358,7 @@ pub const HELP: &[(&str, &[(&str, &str)])] = &[
             ("↑ ↓  Home End", "select a message; older messages load as you go"),
             ("Enter  m", "menu of the message (or of the marked ones)"),
             ("r  e  c", "reply / edit / copy text"),
-            ("f  +", "forward / react"),
+            ("f  +  R", "forward / react / who reacted"),
             ("d  Del", "delete: for me, for everyone, moderate"),
             ("Space", "mark for multi-select, then f, c or d"),
             ("o  s  x", "file: receive or open / save as / cancel transfer"),
@@ -426,6 +428,8 @@ mod tests {
     fn letters_are_commands_only_where_nothing_is_typed() {
         assert_eq!(press(Key::Char('r'), Mods::NONE, Context::Conversation), message(MessageAction::Reply));
         assert_eq!(press(Key::Char('i'), Mods::SHIFT, Context::Conversation), Do(Intent::ShowChatInfo(None)));
+        // R5
+        assert_eq!(press(Key::Char('r'), Mods::SHIFT, Context::Conversation), message(MessageAction::WhoReacted));
         assert_eq!(press(Key::Char('n'), Mods::NONE, Context::ChatList), Do(Intent::ShowNewChat));
         assert_eq!(press(Key::Char('n'), Mods::CTRL, Context::Composer), Do(Intent::ShowNewChat));
         assert_eq!(press(Key::Char('f'), Mods::CTRL, Context::Composer), Do(Intent::StartChatSearch));

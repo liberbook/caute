@@ -159,6 +159,7 @@ pub const NORMAL_KEYS: &[Binding] = &[
     sequence("gt", "next chat"),
     sequence("gT", "previous chat"),
     bind('r', "r", "reply", Act::Message(MessageAction::Reply), true),
+    bind('R', "R", "who reacted", Act::Message(MessageAction::WhoReacted), true),
     bind('o', "o", "open file", Act::Message(MessageAction::OpenFile), true),
     bind('s', "s", "save file", Act::Message(MessageAction::SaveFile), true),
     bind('x', "x", "stop transfer", Act::Message(MessageAction::CancelFile), true),
@@ -487,6 +488,9 @@ mod tests {
         assert_eq!(run(&chars("gg"), Place::Thread), (Pending::None, vec![Outcome::Wait, does(&[Intent::Top])]));
         // Reply: r.
         assert_eq!(last(&chars("r"), Place::Thread), does(&[Intent::Message(MessageAction::Reply)]));
+        // Who reacted: R (R5).
+        assert_eq!(last(&chars("R"), Place::Thread), does(&[Intent::Message(MessageAction::WhoReacted)]));
+        assert_eq!(last(&chars("R"), Place::List), Outcome::Pass);
         // Open / save / get a file: o / s / g.
         assert_eq!(last(&chars("o"), Place::Thread), does(&[Intent::Message(MessageAction::OpenFile)]));
         assert_eq!(last(&chars("s"), Place::Thread), does(&[Intent::Message(MessageAction::SaveFile)]));
