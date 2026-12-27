@@ -37,7 +37,7 @@ Counts are `#[test]` functions on `master` (unit tests in `src/` and integration
 |---|---|---|---|---|
 | `sx-domain` | domain | 34 | unit, functional | next to each type |
 | `sx-application` | application | 159 | unit (worker, notifications, network address parsing) and integration against `FakeBackend` | `tests/usecases.rs`, `reducer.rs`, `isolation.rs`, `links.rs`, `reports_and_reading.rs`, `scripts.rs`, `settings_and_details.rs`, `spelling.rs` |
-| `sx-presentation` | presentation | 177 | integration: intents in, view models out | `tests/presenter.rs`, `tests/reports_and_reading.rs`, `tests/scripts.rs`, `tests/spelling.rs`, unit tests in `src/` |
+| `sx-presentation` | presentation | 177 | integration: intents in, view models out | `tests/presenter.rs`, `tests/reports_and_reading.rs`, `tests/scripts.rs`, `tests/spelling.rs`, `tests/who_reacted.rs`, unit tests in `src/` |
 | `sx-wire` | infrastructure | 37 | unit: decoding of fixtures, exact command strings (checked against the official `SimpleXAPI.kt`) | `src/commands.rs`, `src/responses.rs` |
 | `sx-gateway` | infrastructure | 137 | unit: mapping of recorded fixtures (`map/`, `session.rs`). End to end: 4 tests | `src/**`, `tests/e2e.rs` |
 | `sx-ffi` | infrastructure | 15 | unit (RTS options, record lock, output capture, inotify, process groups) | `src/` |

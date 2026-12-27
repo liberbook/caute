@@ -30,7 +30,7 @@ against what `master` implements. The ids are used in [11-traceability.md](11-tr
 | R2 | The program refuses to open data that the classic app (or another copy) is using. It holds the classic app's lock while running, so a classic app started later sees the data in use. |
 | R3 | The chat list shows every kind of chat (contact, group, notes, request, pending connection) with unread counts. It can be searched, filtered (favourites, contacts, groups, businesses, notes, tags) and changed (favourite, notifications, marked unread, tags, clear, delete). |
 | R4 | Opening a chat shows it where the user left off. Older and newer pages load on demand. Messages become read when they are shown. |
-| R5 | The user sends, replies to, edits, deletes (for me / for everyone / as moderator), reacts to, forwards, reports and copies messages. Mentions and a disappearing timer are supported. |
+| R5 | The user sends, replies to, edits, deletes (for me / for everyone / as moderator), reacts to, forwards, reports and copies messages. Mentions and a disappearing timer are supported. Who added a reaction can be seen: the names beside it while the pointer rests there (window client), and all of them on a key. |
 | R6 | The user sends any file, picture, voice or video message and receives, cancels, opens and saves files. Progress is shown. |
 | R7 | The user connects by a one-time link or an address, previews a link before using it, manages their own address, and accepts or rejects contact requests. Incognito is available. Contact details, alias and security code verification are supported. |
 | R8 | Groups: create, invite members, change roles, remove or block members, link, join, leave, group profile and preferences, member details, reports for moderators. |
@@ -76,6 +76,7 @@ carries it.
 | Message (chat item) | One item of a conversation, including event lines | `sx_domain::Message`, `Content` |
 | Delivery | How far a message has got | `Delivery` |
 | Reaction | An emoji added to a message | `Reaction`, `ReactionCount` |
+| Reactor | Someone who added a reaction: a member of the group, or the user | `Reactor` |
 | File transfer | A file attached to a message and the state of its transfer | `FileTransfer`, `TransferState` |
 | Link / invitation / address | One-time invitation link; long-lived contact address; group link | `Connections`, `LinkKind`, `Address` |
 | Contact request | Someone asked to connect through the user's address | `ChatRef::Request`, `ChatKind::Request` |
@@ -268,9 +269,9 @@ test situations, each of which can be written as a test case in terms of the dom
 | Attori | User; Chat core |
 | Precondizioni | Phase `Running`. The chat is in the chat list. |
 | Scenario principale | 1. The user picks a chat. 2. The conversation is opened around the first unread message. 3. The front end reports which messages it has shown. 4. Those messages are marked read in the core and in the state. 5. Moving up loads older pages; moving down past the loaded part loads newer ones. |
-| Scenari alternativi | 2a. Not a conversation (request, pending connection): its card is shown, with a request's first message. 4a. The user marked the chat unread: shown messages are not marked read until another chat is opened. 5a. The user jumps to a quoted or found message: its surroundings are loaded and the conversation is "detached" from its end. |
+| Scenari alternativi | 2a. Not a conversation (request, pending connection): its card is shown, with a request's first message. 4a. The user marked the chat unread: shown messages are not marked read until another chat is opened. 5a. The user jumps to a quoted or found message: its surroundings are loaded and the conversation is "detached" from its end. 5b. The user asks who added a reaction (R5): in a group the core is asked, once until the reaction changes; in a direct chat the two people are known. The user is named once, as "You". |
 | Postcondizioni | `AppState::open` holds the chat. Shown messages are read. |
-| Tests | `usecases.rs`: `opening_a_chat_loads_the_page_at_the_first_unread_message_and_reads_it_once_shown`, `older_pages_load_until_the_start`, `jumping_to_a_message_loads_its_surroundings`; `reports_and_reading.rs` (application and presentation) |
+| Tests | `usecases.rs`: `opening_a_chat_loads_the_page_at_the_first_unread_message_and_reads_it_once_shown`, `older_pages_load_until_the_start`, `jumping_to_a_message_loads_its_surroundings`; `reports_and_reading.rs` (application and presentation); `who_reacted.rs` (presentation) |
 
 ### UC3 Send a message
 

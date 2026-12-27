@@ -236,7 +236,7 @@ Use the steps above as a template:
    (`CorePorts`) and pass it through in `sx_wiring::build`.
 7. **Presentation.** An `Intent` variant (`sx-presentation/src/intent.rs`), handling in the
    presenter (`presenter/*.rs`, by concept: `chats`, `messages`, `people`, `groups`,
-   `chat_details`, `settings`, `reports`, `layers`, `main_screen`; sheet lines in `sheets`
+   `chat_details`, `reactors`, `settings`, `reports`, `layers`, `main_screen`; sheet lines in `sheets`
    and `detail_sheets`), what it shows in a view model, a menu item or a sheet, and
    tests in `sx-presentation/tests/`.
 8. **Front ends.** A key in both `keys.rs` maps and in both `HELP` tables if it needs a key.
@@ -298,8 +298,12 @@ Text fields are kept in step with the presenter's text inputs by `src/text_sync.
 
 `sx-ui` is a retained widget tree (`Widget<M>`, messages of the application's type `M`).
 `Ui` routes input, focus and hover, and tracks damage, so that typing repaints only the
-field. `sx_ui::run` hosts it in a winit window with softbuffer. `Harness` runs the same tree
-without a window for tests and `--render`. The window icon is set from `art::window_icon()`;
+field. When the pointer stays on a zone a widget named (`EventCx::rest_on`), the widget gets
+`Event::PointerRest` and the application may answer with `Ui::show_tip`: a painted box, not a
+layer, that takes no events and goes at the next input. The names of who reacted use it
+(`Intent::HoverReaction`, `Presenter::reaction_tip`). `sx_ui::run` hosts the tree in a winit
+window with softbuffer. `Harness` runs the same tree without a window for tests and
+`--render`. The window icon is set from `art::window_icon()`;
 `art.rs` draws the one icon design (`assets/icon-source.svg`) in code: on a light plate for
 the window and launcher, transparent for the tray, with a light grey ramp when the tray's
 panel is dark (`sx_tray::IconLook`).

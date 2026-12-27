@@ -18,7 +18,7 @@ core reports.
 
 What works: text chat and file exchange for contacts, groups and private notes. That
 includes the chat list with search, filters and tags; replies, edits, deletions (for me, for
-everyone, as moderator), reactions, forwarding and selecting several messages;
+everyone, as moderator), reactions and who added them, forwarding and selecting several messages;
 disappearing messages; mentions; message info and delivery; search in a chat; sending and
 receiving files and pictures, with progress; one-time links, addresses, contact requests,
 incognito; groups with members, roles, links and preferences; reports for moderators;
@@ -268,7 +268,7 @@ client always asks before an upgrade.
 | Home End, g G | oldest loaded message / newest |
 | Enter, m | menu of the message (or of the marked messages) |
 | r, e, c | reply / edit / copy text |
-| f, + | forward / react |
+| f, +, R | forward / react / who reacted |
 | d, Del | delete (for me, for everyone, moderate). Always asks |
 | Space | mark for multi-select, then f, c or d |
 | o, s, x | file: receive or open / save as / cancel the transfer |
@@ -349,7 +349,7 @@ the file chooser.
 | Enter, m | menu of the message (or of the marked messages) |
 | r, e | reply / edit |
 | c, y, Ctrl+C | copy text (Ctrl+C copies the mouse selection if there is one) |
-| f, + or a | forward / react |
+| f, + or a, R | forward / react / who reacted |
 | d, Del | delete (for me, for everyone, moderate) |
 | Space | mark for multi-select |
 | o, s, x | file: receive or open / save as / cancel the transfer |
@@ -386,6 +386,7 @@ Mouse:
 |---|---|
 | Click | open a chat, follow a link, press a button |
 | Right-click | menu of the chat or of the message |
+| Rest on a reaction | the names of who added it (the first ones, when there are many; `R` lists them all) |
 | Drag, double-click | select text within one message. Ctrl+C copies it |
 | Wheel | scroll. Older messages load near the top |
 | Drop a file on the window | attach it to the message being written |
@@ -435,6 +436,7 @@ the key that does it (`[n]ew`, `[a]ttach`, `[o]pen`).
 | Move between messages | ↑ ↓ in the thread (↑ in an empty field selects the newest; Esc goes back to the field) | `j` / `k` |
 | Newest / oldest | End / Home in the thread (Ctrl+End / Ctrl+Home anywhere) | `G` / `gg` (they make the newest / oldest message the current one) |
 | Reply to the current message | Ctrl+R (or `r` in the thread) | `r` |
+| Who reacted to the current message | `R` in the thread, or rest the pointer on a reaction | `R` |
 | Open / save / get a file | click the action (`o` `s` in the thread) | `o` / `s` / `g` |
 | Search | Ctrl+K (chat list), Ctrl+F (this chat) | `/` |
 | Suggestions for a misspelled word | F7 / Shift+F7 (next / previous), or right click on it | `z=` (F7 works too) |

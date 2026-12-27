@@ -534,7 +534,7 @@ Output types for the front ends: `ChatListView`/`ChatRow` (`chat_list.rs`),
 
 The `Presenter`'s handling is split by concept over `presenter/*.rs`: `main_screen`
 (`handle_main`), `layers` (`handle_layer`), `chats`, `messages`, `people`, `groups`,
-`chat_details`, `settings`, `reports`, `sheets`, `detail_sheets`.
+`chat_details`, `reactors`, `settings`, `reports`, `sheets`, `detail_sheets`.
 
 *Patterns:* **MVVM / Presentation Model**: `Presenter` and the `*Vm` types hold screen logic
 and ready-to-draw state, and two views draw them (the book offers MVC and PAC for this problem,
