@@ -320,7 +320,9 @@ pub enum SheetKind {
     ForwardPicker { from: ChatRef, ids: Vec<MessageId> },
     /// The tags (chat lists) of one chat.
     Tags { chat: ChatRef },
-    MessageInfo { message: MessageId, details: Option<MessageDetails> },
+    /// The facts of one message and, with the details, who added each of
+    /// its reactions.
+    MessageInfo { message: MessageId, details: Option<MessageDetails>, reactions: Vec<(String, Vec<String>)> },
     Settings { version: Option<String> },
     /// What a contact and the user allow each other, the disappearing timer
     /// and how long messages are kept here.

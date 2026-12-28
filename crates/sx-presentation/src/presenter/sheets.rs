@@ -454,7 +454,7 @@ fn lines(sheet: &Sheet, state: &AppState, clock: &ClockInfo) -> (String, Vec<She
             }
             "Tags (chat lists)".to_owned()
         }
-        SheetKind::MessageInfo { message, details } => {
+        SheetKind::MessageInfo { message, details, reactions } => {
             let open = state.open.as_ref();
             if let Some(found) = open.and_then(|open| open.messages.iter().find(|m| m.id == *message)) {
                 message_facts(found, open.and_then(|open| state.chat(open.chat)), &mut lines);
@@ -476,6 +476,12 @@ fn lines(sheet: &Sheet, state: &AppState, clock: &ClockInfo) -> (String, Vec<She
                         lines.push(SheetLine::Header(format!("Delivery ({reached} of {} delivered)", details.deliveries.len())));
                         for (name, status) in &details.deliveries {
                             lines.push(SheetLine::fact(name, status.clone()));
+                        }
+                    }
+                    if reactions.iter().any(|(_, names)| !names.is_empty()) {
+                        lines.push(SheetLine::Header("Reactions".to_owned()));
+                        for (emoji, names) in reactions.iter().filter(|(_, names)| !names.is_empty()) {
+                            lines.push(SheetLine::fact(emoji, names.join(", ")));
                         }
                     }
                 }
@@ -589,10 +595,11 @@ impl Presenter {
                 (SheetKind::GroupInfo { group, members, .. }, Reply::Members { group: of, members: m }) if group == of => {
                     *members = Some(m.clone());
                 }
-                (SheetKind::MessageInfo { message, details }, Reply::MessageInfo { message: of, details: d })
+                (SheetKind::MessageInfo { message, details, reactions }, Reply::MessageInfo { message: of, details: d, reactions: r })
                     if message == of =>
                 {
                     *details = Some(d.clone());
+                    reactions.clone_from(r);
                 }
                 (SheetKind::Settings { version }, Reply::Version(found)) => *version = Some(found.clone()),
                 _ => {}

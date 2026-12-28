@@ -197,10 +197,13 @@ impl Presenter {
             MessageAction::DeleteForEveryone => self.confirm_delete(ids, Deleting::Own(DeleteMode::ForEveryone)),
             MessageAction::Moderate => self.confirm_delete(ids, Deleting::Moderate),
             MessageAction::Info => {
-                self.push(Modal::Sheet(Sheet::new(SheetKind::MessageInfo { message: id, details: None })));
+                self.push(Modal::Sheet(Sheet::new(SheetKind::MessageInfo { message: id, details: None, reactions: Vec::new() })));
+                let who_reacted = self.who_reacted(id);
                 self.ask(move |app, inbox| {
                     let details = app.queries().message_details(chat, id)?;
-                    inbox.post(Reply::MessageInfo { message: id, details });
+                    // The rest of the sheet is worth showing without them.
+                    let reactions = who_reacted(app).unwrap_or_default();
+                    inbox.post(Reply::MessageInfo { message: id, details, reactions });
                     Ok(())
                 });
             }

@@ -83,7 +83,7 @@ pub(crate) enum Reply {
     Contact { contact: ContactId, details: ContactDetails, code: String },
     Group { group: GroupId, details: GroupDetails, members: Vec<Member> },
     Members { group: GroupId, members: Vec<Member> },
-    MessageInfo { message: MessageId, details: MessageDetails },
+    MessageInfo { message: MessageId, details: MessageDetails, reactions: Vec<(String, Vec<String>)> },
     Found { chat: ChatRef, messages: Vec<Message> },
     Version(String),
     /// The worker is done with opening a chat ([`Presenter::show_chat`]).

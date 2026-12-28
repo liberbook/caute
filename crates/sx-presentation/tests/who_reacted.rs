@@ -76,6 +76,20 @@ impl Rig {
         };
         sheet.lines.iter().map(words).collect()
     }
+
+    /// The lines of the open "Message info" from its "Reactions" header on.
+    fn reactions_in_info(&self) -> Vec<String> {
+        let Some(Modal::Sheet(sheet)) = self.ui.modals().last() else { panic!("no sheet") };
+        assert_eq!(sheet.title, "Message info");
+        let words = |line: &SheetLine| match line {
+            SheetLine::Header(text) | SheetLine::Text(text) => text.clone(),
+            SheetLine::Fact { label, value } => format!("{label}: {value}"),
+            other => panic!("unexpected {other:?}"),
+        };
+        let lines: Vec<String> = sheet.lines.iter().map(words).collect();
+        let from = lines.iter().position(|line| line == "Reactions").unwrap_or(lines.len());
+        lines[from..].to_vec()
+    }
 }
 
 fn hover(message: MessageId, emoji: &str) -> Intent {
@@ -283,4 +297,29 @@ fn resting_on_a_reaction_is_not_the_user_doing_something() {
     rig.rest(message, "👍");
     assert_eq!(rig.ui.status().notice, notice, "a notice is still there to be read");
     assert!(rig.tip().is_some());
+}
+
+// R5
+#[test]
+fn message_info_also_says_who_reacted() {
+    for listed in [true, false] {
+        let (mut rig, message) = Rig::new(ids::RUST, 3, true);
+        if !listed {
+            rig.backend.leave_the_user_out_of_reactors();
+        }
+        rig.react(ids::RUST, message, "🎉", 1, false);
+        rig.act(Intent::SelectMessage(message));
+        rig.act(Intent::Message(MessageAction::Info));
+        assert_eq!(rig.reactions_in_info(), ["Reactions", "👍: carol, bob, You", "🎉: carol"]);
+    }
+    // Two people: nothing is asked.
+    let (mut rig, message) = Rig::new(ids::BOB, 2, true);
+    rig.act(Intent::SelectMessage(message));
+    rig.act(Intent::Message(MessageAction::Info));
+    assert_eq!((rig.reactions_in_info(), rig.backend.reactors_asked()), (vec!["Reactions".to_owned(), "👍: Bob, You".to_owned()], 0));
+    // No reactions: no header.
+    let (mut rig, message) = Rig::new(ids::RUST, 0, false);
+    rig.act(Intent::SelectMessage(message));
+    rig.act(Intent::Message(MessageAction::Info));
+    assert!(rig.reactions_in_info().is_empty());
 }

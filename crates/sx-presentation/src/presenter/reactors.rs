@@ -8,6 +8,7 @@
 use std::collections::VecDeque;
 
 use sx_application::ports::Reactor;
+use sx_application::{App, Result};
 use sx_domain::{ChatKind, ChatRef, MessageId, ProfileId, Reaction, ReactionCount};
 
 use super::settings::fill;
@@ -157,22 +158,44 @@ impl Presenter {
         other.into_iter().chain(reaction.mine.then(|| "You".to_owned())).collect()
     }
 
+    /// A job for the worker that finds who added each reaction of a
+    /// message: asked from the core in a group, known already elsewhere.
+    pub(crate) fn who_reacted(&self, message: MessageId) -> impl FnOnce(&App) -> Result<Vec<(String, Vec<String>)>> + Send + 'static {
+        let reactions = self.loaded(message).map(|found| found.reactions.clone()).unwrap_or_default();
+        let group = match self.open_ref() {
+            Some(ChatRef::Group(group)) => Some(group),
+            _ => None,
+        };
+        // Outside a group the two people are known here; in one they are asked.
+        let two = |reaction: &ReactionCount| if group.is_none() { self.two_people(reaction) } else { Vec::new() };
+        let known: Vec<(Vec<String>, ReactionCount)> = reactions.into_iter().map(|reaction| (two(&reaction), reaction)).collect();
+        move |app| {
+            let mut found = Vec::new();
+            for (two, ReactionCount { reaction, mine, .. }) in known {
+                let who = match group {
+                    Some(group) => names(app.queries().reactors(group, message, &reaction)?, mine),
+                    None => two,
+                };
+                found.push((reaction.0, who));
+            }
+            Ok(found)
+        }
+    }
+
     /// The sheet with everyone, by reaction.
     pub(crate) fn show_reactors(&mut self, message: MessageId) {
-        let Some(reactions) = self.loaded(message).map(|found| found.reactions.clone()) else {
+        if self.loaded(message).is_none() {
             return;
-        };
-        let Some(ChatRef::Group(group)) = self.open_ref() else {
-            let found = reactions.iter().map(|r| (r.reaction.0.clone(), self.two_people(r))).collect();
-            return self.push(Modal::Sheet(Sheet::new(SheetKind::Reactors { message, reactions: Some(found) })));
-        };
+        }
+        let job = self.who_reacted(message);
+        if !matches!(self.open_ref(), Some(ChatRef::Group(_))) {
+            // Nothing is asked, so the sheet is whole at once.
+            let reactions = self.loaded(message).map(|found| found.reactions.iter().map(|r| (r.reaction.0.clone(), self.two_people(r))).collect());
+            return self.push(Modal::Sheet(Sheet::new(SheetKind::Reactors { message, reactions })));
+        }
         self.push(Modal::Sheet(Sheet::new(SheetKind::Reactors { message, reactions: None })));
         self.ask(move |app, inbox| {
-            let mut found = Vec::new();
-            for ReactionCount { reaction, mine, .. } in reactions {
-                let reactors = app.queries().reactors(group, message, &reaction)?;
-                found.push((reaction.0, names(reactors, mine)));
-            }
+            let found = job(app)?;
             fill(inbox, move |kind| {
                 if let SheetKind::Reactors { message: of, reactions } = kind {
                     if *of == message {

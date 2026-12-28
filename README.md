@@ -436,7 +436,7 @@ the key that does it (`[n]ew`, `[a]ttach`, `[o]pen`).
 | Move between messages | ↑ ↓ in the thread (↑ in an empty field selects the newest; Esc goes back to the field) | `j` / `k` |
 | Newest / oldest | End / Home in the thread (Ctrl+End / Ctrl+Home anywhere) | `G` / `gg` (they make the newest / oldest message the current one) |
 | Reply to the current message | Ctrl+R (or `r` in the thread) | `r` |
-| Who reacted to the current message | `R` in the thread, or rest the pointer on a reaction | `R` |
+| Who reacted to the current message | `R` in the thread, rest the pointer on a reaction, or open the message info | `R` |
 | Open / save / get a file | click the action (`o` `s` in the thread) | `o` / `s` / `g` |
 | Search | Ctrl+K (chat list), Ctrl+F (this chat) | `/` |
 | Suggestions for a misspelled word | F7 / Shift+F7 (next / previous), or right click on it | `z=` (F7 works too) |
