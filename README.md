@@ -968,6 +968,19 @@ that do not draw SVG icons) under
 Running it again replaces the files. As root it refuses to run unless `PREFIX` is given.
 Uninstalling leaves settings, logs and all chat data alone.
 
+### AppImage
+
+`packaging/appimage/build.sh` builds one file that holds both programs:
+
+```
+packaging/appimage/build.sh                # small; needs the installed official SimpleX app
+packaging/appimage/build.sh --with-core    # with the official chat core inside
+packaging/appimage/build.sh --container    # compiled on an old system, to run on older distributions
+```
+
+It prefers the library of an installed official app over its own copy, because both programs
+use the same database. See [packaging/appimage/README.md](packaging/appimage/README.md).
+
 ## Not implemented yet
 
 Known gaps, from the code:

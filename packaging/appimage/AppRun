@@ -1,0 +1,69 @@
+#!/bin/sh
+# Start file of the AppImage: runs caute, or caute-tui when the first argument is --tui.
+#
+# It also chooses the chat core (libsimplex.so), in this order:
+#   1. the one the user names with --core-lib or $SIMPLEX_LIB
+#   2. the one of the installed official SimpleX app
+#   3. the one inside this AppImage, if it was built with one
+# The official app comes before the AppImage's own copy because both programs use the same
+# database: a newer core upgrades it, and an older one can then no longer open it.
+#
+# CAUTE_APPRUN_DEBUG=1 prints the choice and starts nothing. Only then,
+# CAUTE_APPRUN_OFFICIAL names another place to look for the official app's library.
+set -eu
+
+here=$(dirname "$(readlink -f "$0")")
+official=/opt/simplex/lib/app/resources/libsimplex.so
+bundled=$here/usr/lib/simplex/libsimplex.so
+if [ -n "${CAUTE_APPRUN_DEBUG:-}" ]; then
+    official=${CAUTE_APPRUN_OFFICIAL:-$official}
+fi
+
+program=caute
+if [ "${1:-}" = --tui ]; then
+    program=caute-tui
+    shift
+fi
+
+# The programs read --core-lib themselves; here it only matters that it was given.
+option=
+previous=
+for arg in "$@"; do
+    case "$arg" in
+        --core-lib=*) option=${arg#--core-lib=} ;;
+        *) if [ "$previous" = --core-lib ]; then option=$arg; fi ;;
+    esac
+    previous=$arg
+done
+
+if [ -n "$option" ]; then
+    source=--core-lib
+    core=$option
+elif [ -n "${SIMPLEX_LIB:-}" ]; then
+    source=SIMPLEX_LIB
+    core=$SIMPLEX_LIB
+elif [ -e "$official" ]; then
+    source=official
+    core=$official
+    export SIMPLEX_LIB="$core"
+elif [ -e "$bundled" ]; then
+    source=bundled
+    core=$bundled
+    export SIMPLEX_LIB="$core"
+else
+    # The program explains what is missing.
+    source=none
+    core=
+    unset SIMPLEX_LIB
+fi
+
+if [ -n "${CAUTE_APPRUN_DEBUG:-}" ]; then
+    echo "program: $program"
+    echo "core: $source${core:+ $core}"
+    exit 0
+fi
+
+# Set by the AppImage runtime; some shells would pass it on as the name of every program
+# started from here.
+unset ARGV0
+exec "$here/usr/bin/$program" "$@"
