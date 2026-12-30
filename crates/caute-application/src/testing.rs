@@ -727,6 +727,11 @@ impl FakeBackend {
         self.world().settings.reactors_without_user = true;
     }
 
+    /// The core is of this version from now on.
+    pub fn set_core_version(&self, version: &str) {
+        self.world().settings.core_version = version.to_owned();
+    }
+
     // ---- what happened, for assertions
 
     /// How often it was asked who reacted.

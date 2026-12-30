@@ -56,6 +56,8 @@ pub(crate) struct SettingsData {
     pub(crate) reactors_asked: u32,
     /// The answer leaves out the user's own reaction.
     pub(crate) reactors_without_user: bool,
+    /// What the core says its version is.
+    pub(crate) core_version: String,
 }
 
 /// The network settings the classic app starts with.
@@ -134,6 +136,7 @@ impl Default for SettingsData {
             console_seq: 0,
             reactors_asked: 0,
             reactors_without_user: false,
+            core_version: "fake core 7.1.6".to_owned(),
         }
     }
 }

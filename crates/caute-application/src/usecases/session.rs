@@ -117,6 +117,10 @@ impl Unlock<'_> {
             return Ok(());
         }
         app.start_event_pump();
+        // Said once, and nothing is refused: most of a newer core works.
+        if let Some(notice) = app.ports().session.version().ok().as_deref().and_then(untested_core) {
+            app.store().dispatch(&DomainEvent::Notice(notice));
+        }
         // The user stopped the chat in the classic app on this data: open,
         // but do not connect until asked ("start chat" of the Stopped phase).
         let stopped_there = app
@@ -145,5 +149,38 @@ impl Unlock<'_> {
         let _ = ports.session.stop();
         ports.guard.release();
         self.app.store().dispatch(&DomainEvent::PhaseChanged(Phase::Failed(error.to_string())));
+    }
+}
+
+/// The chat core series this program was tested with: major and minor.
+pub const TESTED_CORE: (u32, u32) = (7, 1);
+
+/// What to tell the user about a core of another series than the tested
+/// one; `None` for the tested series and for a version that cannot be read.
+pub fn untested_core(version: &str) -> Option<String> {
+    let mut numbers = version.split(|c: char| !c.is_ascii_digit()).filter(|part| !part.is_empty()).map(str::parse::<u32>);
+    let (Some(Ok(major)), Some(Ok(minor))) = (numbers.next(), numbers.next()) else {
+        return None;
+    };
+    let (tested_major, tested_minor) = TESTED_CORE;
+    ((major, minor) != TESTED_CORE).then(|| {
+        format!("Chat core {version} was not tested with this program (tested: {tested_major}.{tested_minor}). Something may not be shown.")
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::untested_core;
+
+    #[test]
+    fn only_another_series_of_the_core_is_remarked_on() {
+        assert_eq!(untested_core("7.1.6.0"), None);
+        assert_eq!(untested_core("7.1.10.2"), None);
+        assert_eq!(untested_core("fake core 7.1.6"), None);
+        assert!(untested_core("7.2.0.1").unwrap().contains("7.2.0.1"));
+        assert!(untested_core("7.0.0.12").is_some());
+        assert!(untested_core("8.0").is_some());
+        assert_eq!(untested_core(""), None);
+        assert_eq!(untested_core("unknown"), None);
     }
 }

@@ -629,3 +629,18 @@ fn no_archive_is_made_while_nobody_knows_the_passphrase() {
     app.unlock().execute(Some("my-own"), false).unwrap();
     app.export_archive().execute(archive).unwrap();
 }
+
+#[test]
+fn a_core_of_an_untested_series_is_remarked_on_and_runs() {
+    let backend = FakeBackend::seeded();
+    let app = running(&backend);
+    assert_eq!(app.store().read(|state| state.notice.clone()), None, "the tested series says nothing");
+    app.shutdown();
+
+    let backend = FakeBackend::seeded();
+    backend.set_core_version("7.2.0.1");
+    let app = running(&backend);
+    let notice = app.store().read(|state| state.notice.clone()).expect("a notice");
+    assert!(notice.contains("7.2.0.1") && notice.contains("7.1"), "{notice}");
+    app.shutdown();
+}

@@ -79,7 +79,7 @@ impl Session for FakeBackend {
     }
 
     fn version(&self) -> Result<String> {
-        Ok("fake core 7.1.6".to_owned())
+        Ok(self.world().settings.core_version.clone())
     }
 }
 
