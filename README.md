@@ -9,6 +9,12 @@
 A small, unofficial client for the [SimpleX](https://simplex.chat) network on Linux, written
 in Rust: one program for the terminal and one that opens a window.
 
+| Normal style, light | Minimal style, dark, vim keys |
+|---|---|
+| [![The window client in the normal style with the light theme](docs/screenshots/normal-light.png)](docs/screenshots/normal-light.png) | [![The window client in the minimal style with the dark theme](docs/screenshots/minimal-dark.png)](docs/screenshots/minimal-dark.png) |
+
+Both pictures show the built-in demo data.
+
 ## The name
 
 *Caute* is Latin for "with caution". Spinoza sealed his letters with a signet ring that showed
