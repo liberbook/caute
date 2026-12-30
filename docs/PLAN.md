@@ -1,6 +1,6 @@
 # Lightweight SimpleX Chat client for Linux (Rust: TUI + custom-drawn GUI)
 
-> Written before the code. For the architecture as built, see `docs/ARCHITECTURE.md` and the README.
+> Written before the code. For the architecture as built, see `docs/ARCHITECTURE.md` and `docs/MANUAL.md`.
 
 ## Context
 

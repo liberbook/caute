@@ -1,8 +1,8 @@
 # First run on real data: checklist
 
 This is for the first time you run this client on the official SimpleX desktop app's data in
-`~/.local/share/simplex`. Background is in the README, section "Using the same data as the
-official app".
+`~/.local/share/simplex`. Background is in the [manual](MANUAL.md#using-the-same-data-as-the-official-app),
+section "Using the same data as the official app".
 
 ## 1. Before
 

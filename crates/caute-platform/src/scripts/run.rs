@@ -455,12 +455,12 @@ mod tests {
         }
     }
 
-    /// The examples of the README, with the tools of this system.
+    /// The examples of the manual, with the tools of this system.
     #[test]
     fn the_examples_do_what_they_say() {
         let _scripts = scripts();
         let examples = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/examples/scripts");
-        // Copied as the README says: a checkout may be open to a group.
+        // Copied as the manual says: a checkout may be open to a group.
         let dir = folder("examples");
         for (name, text, expected) in [
             ("fix-typos", "teh  wrold , caffè", "the world, caffè\n"),

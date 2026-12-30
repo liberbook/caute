@@ -20,8 +20,8 @@ The first of these that is there:
 3. the library inside the AppImage, if it was built with `--with-core`
 
 The official app's library comes first because both programs use the same database. A newer core
-upgrades it, and an older core cannot open it afterwards (see "Database upgrades" in the main
-README). An official app that is itself an AppImage or a Flatpak is not found in step 2. If you
+upgrades it, and an older core cannot open it afterwards (see "Database upgrades" in the
+[manual](../../docs/MANUAL.md#database-upgrades)). An official app that is itself an AppImage or a Flatpak is not found in step 2. If you
 use one of those with the same data, do not use an AppImage of Caute with a core of another
 version.
 
@@ -70,5 +70,5 @@ window client loads the X11 or Wayland libraries of the system when it starts: `
 or `libX11`, `libX11-xcb`, `libXcursor` and `libXi`, and `libxkbcommon` (with `libxkbcommon-x11`
 on X11). They have to match the desktop, and most desktops have them all. The chat core uses the
 system's `libcrypto`, `libgmp` and `libz`, as in the official app. Fonts and small tools such as
-`fc-match`, `xdg-open` and `notify-send` also come from the system (see "Requirements" in the main
-README).
+`fc-match`, `xdg-open` and `notify-send` also come from the system (see "Requirements" in the
+[manual](../../docs/MANUAL.md#requirements)).

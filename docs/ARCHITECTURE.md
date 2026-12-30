@@ -1,7 +1,7 @@
 # Architecture
 
 This is for developers. The short version, with the crate table and the extension points,
-is in the [README](../README.md#architecture). `docs/PLAN.md` is the plan written before the
+is in the [manual](MANUAL.md#architecture). `docs/PLAN.md` is the plan written before the
 code. Where the two differ, this file describes the code.
 
 ## Layers
