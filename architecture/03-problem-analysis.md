@@ -12,7 +12,7 @@ domain, *without any reference to the implementing technologies*" (p. 111). It i
 independent as possible of any assumption about the implementation environment" (p. 112). It is
 the reference for risk analysis, the work plan, the test plan and the choice of technology.
 
-This page gives that logical architecture for SimpleX Lite in the book's three views. It names
+This page gives that logical architecture for Caute in the book's three views. It names
 **logical subsystems, not crates**. The crates appear only in [05-design-layers.md](05-design-layers.md),
 which maps one onto the other.
 
@@ -220,14 +220,14 @@ abstraction gap" (p. 95). Here the gap is large on both sides:
 
 | Side | What the problem speaks of | What the technology offers | Gap filled by (design) |
 |---|---|---|---|
-| Chat engine | chats, messages, files, profiles, events | a C ABI (`chat_migrate_init`, `chat_send_cmd`, `chat_recv_msg_wait`, ...) over a Haskell runtime. Commands are strings such as `/_send ...`, answers are JSON `{"result"}`/`{"error"}`, every returned string must be `free()`d, and field names change between core versions | three adaptation crates: `sx-ffi` (safe handle over `dlopen` and the GHC runtime), `sx-wire` (JSON types and command strings, tolerant of unknown tags), `sx-gateway` (ports implemented, JSON mapped to domain types) |
-| Window | lists, bubbles, text fields, menus, a tray | a pixel buffer (`softbuffer`), window events (`winit`), font files, X11 and D-Bus protocols. There is no toolkit, by requirement N1 | `sx-font` (reads fonts, fills glyphs), `sx-draw` (canvas, choice of fonts, images), `sx-ui` (retained widget tree, text editing, virtual list, file chooser), `sx-tray` (StatusNotifierItem and XEmbed), `sx-dbus` (a D-Bus client written by hand) |
-| Terminal | the same screens | a character grid (`ratatui`, `crossterm`) | small: `simplex-tui/src/ui` |
-| Desktop | "notify", "open", "the classic app is running" | D-Bus `org.freedesktop.Notifications`, `xdg-open`, `fcntl` record locks, `/proc` scans, inotify | `sx-platform`, `sx-ffi::record_lock`, `sx-wiring::guard` |
-| Spelling | "this word is misspelled", "did you mean" | Hunspell `.aff`/`.dic` files in one of many encodings, the `spellbook` engine, `_XKB_RULES_NAMES` on the X11 root window | `sx-spell`; `SpellingDesk` for threads and time limits |
-| Scripts | "rewrite this text with my program" | processes, pipes that block, process groups, file permissions | `sx-platform::scripts`, two calls in `sx-ffi::process`; `ScriptDesk` for the rules |
+| Chat engine | chats, messages, files, profiles, events | a C ABI (`chat_migrate_init`, `chat_send_cmd`, `chat_recv_msg_wait`, ...) over a Haskell runtime. Commands are strings such as `/_send ...`, answers are JSON `{"result"}`/`{"error"}`, every returned string must be `free()`d, and field names change between core versions | three adaptation crates: `caute-ffi` (safe handle over `dlopen` and the GHC runtime), `caute-wire` (JSON types and command strings, tolerant of unknown tags), `caute-gateway` (ports implemented, JSON mapped to domain types) |
+| Window | lists, bubbles, text fields, menus, a tray | a pixel buffer (`softbuffer`), window events (`winit`), font files, X11 and D-Bus protocols. There is no toolkit, by requirement N1 | `caute-font` (reads fonts, fills glyphs), `caute-draw` (canvas, choice of fonts, images), `caute-ui` (retained widget tree, text editing, virtual list, file chooser), `caute-tray` (StatusNotifierItem and XEmbed), `caute-dbus` (a D-Bus client written by hand) |
+| Terminal | the same screens | a character grid (`ratatui`, `crossterm`) | small: `caute-tui/src/ui` |
+| Desktop | "notify", "open", "the classic app is running" | D-Bus `org.freedesktop.Notifications`, `xdg-open`, `fcntl` record locks, `/proc` scans, inotify | `caute-platform`, `caute-ffi::record_lock`, `caute-wiring::guard` |
+| Spelling | "this word is misspelled", "did you mean" | Hunspell `.aff`/`.dic` files in one of many encodings, the `spellbook` engine, `_XKB_RULES_NAMES` on the X11 root window | `caute-spell`; `SpellingDesk` for threads and time limits |
+| Scripts | "rewrite this text with my program" | processes, pipes that block, process groups, file permissions | `caute-platform::scripts`, two calls in `caute-ffi::process`; `ScriptDesk` for the rules |
 
-Filling the window gap required about 21,000 lines (`sx-font`, `sx-draw`, `sx-ui`, `sx-tray`, `sx-dbus`).
+Filling the window gap required about 21,000 lines (`caute-font`, `caute-draw`, `caute-ui`, `caute-tray`, `caute-dbus`).
 This is the price of requirement N1, and the largest single risk (below).
 
 ## 3.6 *Analisi dei rischi* (risk analysis)
@@ -237,10 +237,10 @@ and technologies" (p. 114), and for the product, through dependability (p. 115).
 
 | Risk | Kind | Mitigation in the architecture |
 |---|---|---|
-| The core cannot be hosted from Rust (runtime, threads, memory) | technology | Phase 0 spike, `sx-probe`. `sx-ffi` is the only `unsafe` crate |
-| The core's JSON changes between versions (7.0 → 7.1) | interoperability | `sx-wire` decodes unknown tags to `Unknown`. Fixtures recorded from core 7.1.6 |
+| The core cannot be hosted from Rust (runtime, threads, memory) | technology | Phase 0 spike, `caute-probe`. `caute-ffi` is the only `unsafe` crate |
+| The core's JSON changes between versions (7.0 → 7.1) | interoperability | `caute-wire` decodes unknown tags to `Unknown`. Fixtures recorded from core 7.1.6 |
 | Two programs on one database corrupt it | data safety (critical) | `DataLock` + `ClassicProbes` + `SharedDataGuard` holding the classic app's `fcntl` lock |
-| Wrong settings, e.g. running without the user's proxy | security | Classic settings are read at start and pushed before `/_start`. The chat is not started if the core refuses them (`Session::start` in `sx-gateway/src/session.rs`) |
+| Wrong settings, e.g. running without the user's proxy | security | Classic settings are read at start and pushed before `/_start`. The chat is not started if the core refuses them (`Session::start` in `caute-gateway/src/session.rs`) |
 | Events applied before the command that caused them | correctness | the `turn` mutex in `App` |
 | Hand-drawn UI: text shaping, accessibility, IME | technology, usability | Stated as known limits in `docs/PLAN.md`. Font traits leave room for a shaper. The terminal client is unaffected |
 | Passphrase leakage | security | `Secret` wiped on drop. Never stored. `notify-send` used without content |

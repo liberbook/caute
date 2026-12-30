@@ -6,8 +6,8 @@ official app".
 
 ## 1. Before
 
-- [ ] Build: `cargo build --release -p simplex-tui -p simplex-lite`.
-- [ ] Try it on demo data first: `target/release/simplex-tui --demo` (passphrase `demo`).
+- [ ] Build: `cargo build --release -p caute-tui -p caute`.
+- [ ] Try it on demo data first: `target/release/caute-tui --demo` (passphrase `demo`).
 - [ ] Check the core version: the official app's "About" shows it. This client was developed
       against core 7.1.6. A different version may work, but has not been tested.
 - [ ] Know your database passphrase, unless the official app stores it (Settings → Database
@@ -36,7 +36,7 @@ official app".
 - [ ] Start the terminal client first. Its messages are easiest to read there:
 
       ```
-      target/release/simplex-tui
+      target/release/caute-tui
       ```
 
 - [ ] If it says the official app is running, the app is not fully closed (step 1).
@@ -46,7 +46,7 @@ official app".
       default `--core-lib`, the core is the official app's own, so no upgrade should be
       needed.
 - [ ] If it stops with an error, the text says why. The core's own output is in
-      `~/.local/state/simplex-lite/core.log`.
+      `~/.local/state/caute/core.log`.
 
 ## 3. What to check
 
@@ -61,7 +61,7 @@ official app".
 - [ ] Receive a message, and open a received file (`o`).
 - [ ] Quit with `Ctrl+Q`. Wait until the program has ended. Closing the database can take a
       moment.
-- [ ] Optional: start the window client, `target/release/simplex-lite`, and repeat a few of
+- [ ] Optional: start the window client, `target/release/caute`, and repeat a few of
       these checks.
 - [ ] Optional: while this client runs, start the official app. It should close by itself,
       and this client shows a notification that the data is in use.
@@ -72,7 +72,7 @@ official app".
       the window does not quit it if "Keep running in tray when closed" is on.
 - [ ] Start the official app. Messages sent and received in this client are there.
 - [ ] Settings you changed in this client (network, privacy) were saved in
-      `~/.config/simplex-lite/preferences.properties` only. The official app keeps its own.
+      `~/.config/caute/preferences.properties` only. The official app keeps its own.
 
 ## 5. If something went wrong
 

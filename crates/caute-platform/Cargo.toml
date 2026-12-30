@@ -1,0 +1,20 @@
+[package]
+name = "caute-platform"
+description = "Linux adapters: paths, classic settings, own preferences, instance lock, notifications, opener, clipboard"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+caute-domain.workspace = true
+caute-application.workspace = true
+# Notifications over the session bus.
+caute-dbus.workspace = true
+
+[dev-dependencies]
+caute-dbus = { workspace = true, features = ["testing"] }
+# The system calls caute-wiring hands to `ScriptProcesses`.
+caute-ffi.workspace = true
+
+[lints]
+workspace = true

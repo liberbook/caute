@@ -11,36 +11,36 @@ functions on `master`.
 Every flow below crosses the layers in the same order:
 
 > input → `Intent` → `Presenter` → `App::run` (worker thread) → use case → port → `CoreGateway`
-> → `sx_ffi::Core` → core
+> → `caute_ffi::Core` → core
 
 and back:
 
-> core → receiver thread → `map/` → pending queue → `sx-events` pump → `App::handle` →
+> core → receiver thread → `map/` → pending queue → `caute-events` pump → `App::handle` →
 > `Store::dispatch` → `AppState::apply` → observer → wake → `Presenter::sync` → redraw
 
 ## 7.1 Threads and the `turn` ordering (concurrency view)
 
 | Thread | Created by | Runs | Calls the core? |
 |---|---|---|---|
-| UI thread | binary: `run::run` (terminal), `sx_ui::run` (window) | input → `Presenter::handle`, `Presenter::sync`, drawing | never |
-| `tui-input` | `simplex-tui/src/run.rs` `spawn_input` | blocks in crossterm `read`, sends `UiEvent::Input` to the UI channel | no |
-| `sx-worker` | `App::new` → `Worker::spawn` (`sx-application/src/worker.rs`) | every job given to `App::run`, one at a time, in order: all use cases and queries | **yes** (commands) |
-| `sx-events` | `App::start_event_pump` (from `Unlock::resume`) | `EventStream::next(5 s)` → `App::handle` | no (reads the gateway's queue) |
-| `sx-core-events` | `CoreGateway::start_receiver` (`sx-gateway/src/gateway.rs`), when the database opens | `Core::receive` (`chat_recv_msg_wait`, 1 s), `take_in` → `absorb` → queue. Reads chat rows when an event changes one | **yes** (receive, and row reads) |
+| UI thread | binary: `run::run` (terminal), `caute_ui::run` (window) | input → `Presenter::handle`, `Presenter::sync`, drawing | never |
+| `tui-input` | `caute-tui/src/run.rs` `spawn_input` | blocks in crossterm `read`, sends `UiEvent::Input` to the UI channel | no |
+| `caute-worker` | `App::new` → `Worker::spawn` (`caute-application/src/worker.rs`) | every job given to `App::run`, one at a time, in order: all use cases and queries | **yes** (commands) |
+| `caute-events` | `App::start_event_pump` (from `Unlock::resume`) | `EventStream::next(5 s)` → `App::handle` | no (reads the gateway's queue) |
+| `caute-core-events` | `CoreGateway::start_receiver` (`caute-gateway/src/gateway.rs`), when the database opens | `Core::receive` (`chat_recv_msg_wait`, 1 s), `take_in` → `absorb` → queue. Reads chat rows when an event changes one | **yes** (receive, and row reads) |
 | GHC runtime threads | `libsimplex.so` | the core itself | |
-| guard watcher | `SharedDataGuard` (`sx-wiring/src/guard.rs`) | watches `<data>/simplex.show` | no |
-| `sx-notify`, `sx-notify-read` | `DesktopNotifier` (`sx-platform`) | D-Bus `Notify` from a bounded queue (16), and replies and click signals | no |
-| tray threads | `sx_tray::Tray::start` | StatusNotifierItem (D-Bus) and XEmbed (X11) backends, reporting `TrayEvent` through the window's `Waker` | no |
-| clipboard | `simplex-lite/src/clipboard.rs` `SessionClipboard` | owns the window clipboard for copies made on the worker | no |
-| picture loader | `simplex-lite/src/pictures.rs` | decrypts and scales pictures off the UI thread | no (reads files through `FileReader`) |
-| single-instance listener | `simplex-lite/src/instance.rs` | accepts `show` from a second start | no |
-| helpers, core-log trimmer | `sx-platform`, `sx-wiring/src/output.rs` | wait for `xdg-open`/`notify-send`; trim `core.log` every 60 s | no |
+| guard watcher | `SharedDataGuard` (`caute-wiring/src/guard.rs`) | watches `<data>/simplex.show` | no |
+| `caute-notify`, `caute-notify-read` | `DesktopNotifier` (`caute-platform`) | D-Bus `Notify` from a bounded queue (16), and replies and click signals | no |
+| tray threads | `caute_tray::Tray::start` | StatusNotifierItem (D-Bus) and XEmbed (X11) backends, reporting `TrayEvent` through the window's `Waker` | no |
+| clipboard | `caute/src/clipboard.rs` `SessionClipboard` | owns the window clipboard for copies made on the worker | no |
+| picture loader | `caute/src/pictures.rs` | decrypts and scales pictures off the UI thread | no (reads files through `FileReader`) |
+| single-instance listener | `caute/src/instance.rs` | accepts `show` from a second start | no |
+| helpers, core-log trimmer | `caute-platform`, `caute-wiring/src/output.rs` | wait for `xdg-open`/`notify-send`; trim `core.log` every 60 s | no |
 
-`docs/ARCHITECTURE.md`'s thread table omits `sx-core-events`, the gateway's own receiving
-thread. The `sx-events` pump does not call the core. It waits on the gateway's condition
-variable (`CoreGateway::wait_pending`), which `sx-core-events` fills.
+`docs/ARCHITECTURE.md`'s thread table omits `caute-core-events`, the gateway's own receiving
+thread. The `caute-events` pump does not call the core. It waits on the gateway's condition
+variable (`CoreGateway::wait_pending`), which `caute-core-events` fills.
 
-**The `turn` mutex** (`App::turn`, `sx-application/src/app.rs`): a job holds it for its whole
+**The `turn` mutex** (`App::turn`, `caute-application/src/app.rs`): a job holds it for its whole
 run (`App::run`), and the pump takes it before applying an event (`App::handle`). The core can
 report a follow-up to a command (delivery, file progress) before the command's own result is in
 the state. Because of `turn`, such an event waits until the job that sent the command has
@@ -49,14 +49,14 @@ dispatched its result.
 ```mermaid
 sequenceDiagram
     autonumber
-    participant W as sx-worker (job)
+    participant W as caute-worker (job)
     participant T as App.turn (Mutex)
     participant S as Store
-    participant P as sx-events (pump)
+    participant P as caute-events (pump)
     participant G as CoreGateway queue
     W->>T: lock (App::run)
     W->>G: Messaging::send via core
-    Note over G: sx-core-events queues a delivery event for the new message
+    Note over G: caute-core-events queues a delivery event for the new message
     P->>G: EventStream::next(5 s)
     G-->>P: MessageChanged (delivery)
     P->>T: lock (App::handle) blocks
@@ -74,19 +74,19 @@ sequenceDiagram
     autonumber
     actor U as User
     participant M as main.rs (UI thread)
-    participant Wr as sx_wiring
+    participant Wr as caute_wiring
     participant Pr as Presenter
     participant A as App
-    participant Wk as sx-worker
+    participant Wk as caute-worker
     participant Ul as Unlock
     participant Gd as SharedDataGuard
     participant GW as CoreGateway
-    participant C as sx_ffi Runtime/Core
+    participant C as caute_ffi Runtime/Core
     M->>Wr: capture_core_output()
     M->>Wr: build_with(options, clipboard, hooks)
     Wr-->>M: Ports
     M->>A: App::new(ports)
-    Note over A: spawns sx-worker
+    Note over A: spawns caute-worker
     M->>Pr: Presenter::new(app, clock, wake)
     Pr->>A: store().subscribe(observer)
     M->>Pr: start()
@@ -105,7 +105,7 @@ sequenceDiagram
     Ul->>Ul: resume()
     Ul->>A: load_chat_list().execute() then dispatch ChatList
     Ul->>A: start_event_pump()
-    Note over A: spawns sx-events
+    Note over A: spawns caute-events
     Ul->>GW: Session::start() sends /_network then /_start
     Ul->>A: dispatch PhaseChanged(Running)
     A--)Pr: observer sets changed, calls wake
@@ -133,7 +133,7 @@ sequenceDiagram
     participant K as keys::map_key (UI)
     participant Pr as Presenter (UI)
     participant A as App
-    participant Wk as sx-worker
+    participant Wk as caute-worker
     participant UC as ChangeChat
     participant GW as CoreGateway
     participant C as Core
@@ -161,7 +161,7 @@ sequenceDiagram
 ```
 
 If any step returns `Err`, `App::run` dispatches `DomainEvent::Notice(error)` and the status
-line shows it. In the window client, input arrives as `Msg` on the `sx_ui` loop.
+line shows it. In the window client, input arrives as `Msg` on the `caute_ui` loop.
 `Shell::preview_key` → `keys::map_key` → `Intent`, and a click goes through
 `Shell::on_message`. The redraw happens in `Shell::settle` → `Presenter::sync` →
 `Shell::reconcile`.
@@ -172,10 +172,10 @@ line shows it. In the window client, input arrives as `Msg` on the `sx_ui` loop.
 sequenceDiagram
     autonumber
     participant C as Core
-    participant R as sx-core-events
+    participant R as caute-core-events
     participant GW as CoreGateway
     participant Mp as map event::translate
-    participant P as sx-events pump
+    participant P as caute-events pump
     participant A as App::handle
     participant N as Notifier
     participant S as Store
@@ -183,7 +183,7 @@ sequenceDiagram
     R->>C: receive(1 s) via chat_recv_msg_wait
     C-->>R: JSON newChatItems
     R->>GW: take_in(core, event)
-    GW->>Mp: absorb: sx_wire::decode, translate(response)
+    GW->>Mp: absorb: caute_wire::decode, translate(response)
     Mp-->>GW: Outcome::Messages, ChatRow
     loop up to BURST = 256 waiting events
         GW->>C: receive(1 ms)
@@ -215,11 +215,11 @@ sequenceDiagram
     autonumber
     actor U as User
     participant Pr as Presenter (UI)
-    participant Wk as sx-worker
+    participant Wk as caute-worker
     participant SM as SendMessage
     participant GW as CoreGateway
     participant C as Core
-    participant P as sx-events pump
+    participant P as caute-events pump
     participant S as Store
     U->>Pr: choose file in FileBrowser, Intent attaches it
     U->>Pr: send (Activate in composer)
@@ -252,11 +252,11 @@ and `rcvFileComplete`.
 sequenceDiagram
     autonumber
     participant Pr as Presenter (UI)
-    participant Wk as sx-worker
+    participant Wk as caute-worker
     participant SP as SwitchProfile
     participant GW as CoreGateway
     participant S as Store
-    participant P as sx-events pump
+    participant P as caute-events pump
     Pr-)Wk: App::run(switch_profile().execute(target, password))
     Note over Wk: job holds App.turn
     Wk->>SP: execute
@@ -272,7 +272,7 @@ sequenceDiagram
     P->>P: handle: active profile differs from taken_for, event dropped
 ```
 
-Test: `crates/sx-application/tests/isolation.rs`,
+Test: `crates/caute-application/tests/isolation.rs`,
 `an_event_of_the_previous_profile_is_not_applied_after_a_switch`.
 
 ## 7.7 Shutdown
@@ -283,19 +283,19 @@ sequenceDiagram
     actor U as User
     participant M as main.rs (UI thread)
     participant A as App
-    participant Wk as sx-worker
+    participant Wk as caute-worker
     participant GW as CoreGateway
     participant C as Core
-    participant P as sx-events pump
+    participant P as caute-events pump
     participant Gd as SharedDataGuard
     U->>M: Quit (Intent::Quit, tray Quit, or CloseDecision::Quit)
-    M->>M: front-end loop ends (should_quit, or sx_ui::run returns)
+    M->>M: front-end loop ends (should_quit, or caute_ui::run returns)
     M->>A: shutdown()
     A->>A: stopping = true
     A->>Wk: Worker::finish() drains queued jobs and joins
     A->>GW: Session::stop()
     GW->>C: /_stop
-    GW->>GW: set_core(None) stops sx-core-events
+    GW->>GW: set_core(None) stops caute-core-events
     GW->>C: close_store()
     A->>P: join (pump sees stopping)
     A->>Gd: InstanceGuard::release()
@@ -303,4 +303,4 @@ sequenceDiagram
 ```
 
 The window client also drops its single-instance socket before `app.shutdown()`
-(`simplex-lite/src/main.rs`).
+(`caute/src/main.rs`).

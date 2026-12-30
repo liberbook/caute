@@ -7,7 +7,7 @@ statement and `docs/PLAN.md` ("Context").
 ## Vision
 
 SimpleX Chat's classic desktop client is a JVM/Compose application. Its UI alone is about
-62,000 lines, and it takes hundreds of MB of memory. SimpleX Lite should be a Linux client that
+62,000 lines, and it takes hundreds of MB of memory. Caute should be a Linux client that
 is *as light as possible*, has the same functionality as the classic client and works on the
 same data. It comes in two front ends: one in the terminal, and one in a window drawn by the
 program itself, with no toolkit and no web engine.

@@ -11,7 +11,7 @@ pattern and its role (catalogue: [10-patterns.md](10-patterns.md)). The legend i
 
 ## 6.1 Control: the ports (contracts) and their implementers
 
-`sx-application` declares **40 port traits**, in `ports.rs` and `ports/*.rs`. All are
+`caute-application` declares **40 port traits**, in `ports.rs` and `ports/*.rs`. All are
 `Send + Sync` and are held as `Arc<dyn Trait>` in the struct `Ports` (`app.rs`). Three kinds of
 implementer exist: `CoreGateway` (one object implementing 29 ports on the chat core), platform
 adapters, and `FakeBackend` (all 36).
@@ -64,13 +64,13 @@ classDiagram
     }
     class CoreGateway {
         <<adapter>>
-        sx-gateway gateway.rs
+        caute-gateway gateway.rs
         +new(config) Arc~CoreGateway~
         +ports() CorePorts
     }
     class FakeBackend {
         <<fake>>
-        sx-application testing
+        caute-application testing
         +seeded()$ FakeBackend
         +demo()$ FakeBackend
         +push(event)
@@ -166,13 +166,13 @@ classDiagram
     CallHandler <|.. NoCalls
 ```
 
-Locations: `FilePreferences`, `RoutedPreferences` (`sx-platform/src/preferences.rs`);
+Locations: `FilePreferences`, `RoutedPreferences` (`caute-platform/src/preferences.rs`);
 `ClassicSettings` (`classic_settings.rs`); `DataLock` (`lock.rs`); `DesktopNotifier`
 (`notifier.rs`, falling back to `NotifySend` in `notifier/notify_send.rs`); `SystemOpener`
 (`opener.rs`); `CommandClipboard`, `Osc52Clipboard` (`clipboard.rs`); `LayeredPreferences`,
-`SavedNetwork` (`sx-wiring/src/settings.rs`); `SharedDataGuard` (`sx-wiring/src/guard.rs`);
-`NoClipboard` (`sx-wiring/src/lib.rs`, not drawn); `SessionClipboard`
-(`simplex-lite/src/clipboard.rs`); `SilentNotifier`, `NoCalls` (`sx-application/src/ports.rs`).
+`SavedNetwork` (`caute-wiring/src/settings.rs`); `SharedDataGuard` (`caute-wiring/src/guard.rs`);
+`NoClipboard` (`caute-wiring/src/lib.rs`, not drawn); `SessionClipboard`
+(`caute/src/clipboard.rs`); `SilentNotifier`, `NoCalls` (`caute-application/src/ports.rs`).
 `DataLock` asks a second interface, `ClassicAppProbe` (implemented by `ClassicProbes`,
 `ProcessScan` and `LockTableProbe` in `classic_probe.rs`), whether the classic app runs.
 
@@ -190,8 +190,8 @@ root.
 | `Session`, `EventStream`, `Profiles`, `ChatRepository`, `Messaging`, `FileTransfers`, `LocalFiles`, `Markdown`, `Connections`, `Contacts`, `Groups` | `ports.rs` | `CoreGateway` |
 | `Preferences`, `PassphraseSource`, `InstanceGuard`, `Notifier`, `Opener`, `Clipboard`, `CallHandler` | `ports.rs` | platform adapters (above) |
 | `Console` | `ports/console.rs` | `CoreGateway` |
-| `DictionarySource`, `Dictionary`, `SystemLanguages`, `PersonalWords` | `ports/spelling.rs` | `HunspellFolders`, its dictionaries and `SessionLanguages` (`sx-spell`), `WordFile` (`sx-platform`); `NoSpelling` |
-| `ScriptFolder`, `ScriptRunner`, `RunningScript` | `ports/scripts.rs` | `ScriptDir`, `ScriptProcesses` (`sx-platform`); `NoScripts` |
+| `DictionarySource`, `Dictionary`, `SystemLanguages`, `PersonalWords` | `ports/spelling.rs` | `HunspellFolders`, its dictionaries and `SessionLanguages` (`caute-spell`), `WordFile` (`caute-platform`); `NoSpelling` |
+| `ScriptFolder`, `ScriptRunner`, `RunningScript` | `ports/scripts.rs` | `ScriptDir`, `ScriptProcesses` (`caute-platform`); `NoScripts` |
 | `Database`, `CoreControl`, `Privacy`, `ProfileEditor` | `ports/database.rs` | `CoreGateway` |
 | `PreparedConnections` | `ports/linking.rs` | `CoreGateway` |
 | `GroupMembers`, `ReactionDetails`, `GroupLinks`, `TagEditor` | `ports/members.rs` | `CoreGateway` |
@@ -209,7 +209,7 @@ exist: the clock is a value of the presentation layer (`ClockInfo`), and the ope
 
 ## 6.2 Control: the application façade and the use cases
 
-The boundary of `sx-application` is `App` (`app.rs`). A front end gets an `Arc<App>` and calls
+The boundary of `caute-application` is `App` (`app.rs`). A front end gets an `Arc<App>` and calls
 `App::run(job)` with a closure that executes **use cases**. `App::ports()` is `pub(crate)`, so
 nothing outside the crate can call a port. `App::queries()` gives read-only questions
 (`Queries`, `queries.rs`).
@@ -315,7 +315,7 @@ Segregation**: a use case borrows only the ports it uses (`SendMessage` gets `me
 `DeleteAllData`) also take the whole `App`, because they stop and restart the chat around their
 work (`while_stopped` in `usecases/database.rs`).
 
-### All use cases, by module (`sx-application/src/usecases/`)
+### All use cases, by module (`caute-application/src/usecases/`)
 
 | Module | Use cases |
 |---|---|
@@ -510,11 +510,11 @@ classDiagram
     }
     class Folders {
         <<port>>
-        sx-application ports/folders.rs
+        caute-application ports/folders.rs
     }
     class LocalFolders {
         <<adapter>>
-        sx-platform folders.rs
+        caute-platform folders.rs
     }
     Presenter *-- ChatListVm
     Presenter *-- ConversationVm
@@ -550,7 +550,7 @@ classDiagram
     direction LR
     class Presenter { <<view model>> }
     class Shell {
-        simplex-lite shell.rs
+        caute shell.rs
         +new(app, options, wake)$ Shell
         +preview_key(key, ui) bool
         +file_dropped(path, ui)
@@ -560,8 +560,8 @@ classDiagram
         -reconcile_chat_list(ui)
     }
     class Gui {
-        simplex-lite main.rs
-        implements sx_ui App
+        caute main.rs
+        implements caute_ui App
     }
     class Msg {
         <<message>>
@@ -570,20 +570,20 @@ classDiagram
         Window ...
     }
     class Ui~M~ {
-        sx-ui ui.rs
+        caute-ui ui.rs
     }
     class Widget~M~ {
         <<interface>>
-        sx-ui core.rs
+        caute-ui core.rs
     }
-    class Harness { sx-ui harness.rs }
-    class Tray { sx-tray lib.rs }
+    class Harness { caute-ui harness.rs }
+    class Tray { caute-tray lib.rs }
     class TuiLoop {
-        simplex-tui run.rs
+        caute-tui run.rs
         run(app, time_zone, mouse, screen)
     }
     class TuiKeys {
-        simplex-tui keys.rs
+        caute-tui keys.rs
         map_key(key, context) KeyAction
     }
     Gui *-- Shell
@@ -598,7 +598,7 @@ classDiagram
 ```
 
 `TuiLoop` and `TuiKeys` are not types. They stand for the free functions `run::run` and
-`keys::map_key` of the terminal client. *Patterns:* **Composite** (`Widget<M>` tree in `sx-ui`),
+`keys::map_key` of the terminal client. *Patterns:* **Composite** (`Widget<M>` tree in `caute-ui`),
 **Retained mode with reconciliation** (`Shell::reconcile` compares new view models with the last
 drawn ones, `Drawn`, and rebuilds only what changed, `rows.rs`).
 
@@ -632,7 +632,7 @@ classDiagram
         shown: HashSet~ChatRef~
     }
     class Receiver {
-        thread sx-core-events
+        thread caute-core-events
     }
     class CorePorts {
         29 Arc dyn port fields
@@ -651,14 +651,14 @@ classDiagram
     }
     class Wire {
         <<module>>
-        sx-wire
+        caute-wire
         commands send_messages, receive_file
         decode(json) Reply
         Response, ChatError
     }
     class Core {
         <<facade>>
-        sx-ffi
+        caute-ffi
     }
     CoreGateway *-- Memory
     CoreGateway *-- "0..1" Receiver
@@ -669,9 +669,9 @@ classDiagram
     CoreGateway --> Core
 ```
 
-`EventMapper` and `Wire` stand for modules, not types: `sx-gateway/src/map/` (`event.rs`,
+`EventMapper` and `Wire` stand for modules, not types: `caute-gateway/src/map/` (`event.rs`,
 `chat.rs`, `message.rs`, `file.rs`, `group.rs`, `people.rs`, `profile.rs`, `text.rs`, `time.rs`,
-`event_text.rs`), and `sx-wire` (`commands.rs`, `responses.rs`, `model.rs`, `envelope.rs`).
+`event_text.rs`), and `caute-wire` (`commands.rs`, `responses.rs`, `model.rs`, `envelope.rs`).
 The ports are implemented in one file per concept: `chats.rs`, `messaging.rs`, `files.rs`,
 `people.rs`, `groups.rs`, `members.rs`, `linking.rs`, `profiles.rs`, `settings.rs`,
 `preferences.rs`, `database.rs`, `console.rs`, `reports.rs`, `session.rs`.
@@ -689,7 +689,7 @@ classDiagram
     direction LR
     class SxWiring {
         <<composition root>>
-        sx-wiring lib.rs
+        caute-wiring lib.rs
         +build(options, clipboard)$ Result~Ports~
         +build_with(options, clipboard, hooks)$ Result~Ports~
         +capture_core_output()$ CoreOutput
@@ -706,7 +706,7 @@ classDiagram
     class Ports
     class CoreGateway { <<adapter>> }
     class GatewayConfig
-    class DataPaths { sx-platform }
+    class DataPaths { caute-platform }
     class ClassicSettings { <<adapter>> }
     class SharedDataGuard { <<decorator>> }
     class DataLock { <<adapter>> }
@@ -716,7 +716,7 @@ classDiagram
     class NoCalls { <<null object>> }
     class MainRs {
         <<composition root>>
-        simplex-tui and simplex-lite main.rs
+        caute-tui and caute main.rs
     }
     MainRs ..> SxWiring : real core
     MainRs ..> Ports : FakeBackend with --demo
@@ -735,7 +735,7 @@ classDiagram
     SxWiring ..> Ports : returns
 ```
 
-`build_with` (`sx-wiring/src/lib.rs:75`) proceeds as follows:
+`build_with` (`caute-wiring/src/lib.rs:75`) proceeds as follows:
 
 1. Resolve paths (`DataPaths::from_process_env`).
 2. Read the classic settings.
@@ -806,7 +806,7 @@ classDiagram
     Runtime ..> FfiError
 ```
 
-`sx-ffi` (`lib.rs`, `runtime.rs`, `symbols.rs`, `record_lock.rs`, `output.rs`, `inotify.rs`,
+`caute-ffi` (`lib.rs`, `runtime.rs`, `symbols.rs`, `record_lock.rs`, `output.rs`, `inotify.rs`,
 `peer.rs`) is the only crate allowed `unsafe`. `Runtime::load` `dlopen`s `libsimplex.so` and
 starts the GHC runtime once per process (`FfiError::AlreadyLoaded` otherwise). The runtime is
 `'static`, and `Core` is `Send + Sync` because the core accepts calls from any thread. Every
@@ -820,21 +820,21 @@ extension"): pointers, `free` and the runtime start are hidden behind a safe han
 (Added on the `ui-styles` branch; the diagrams above describe `master`.)
 
 The window client draws its main screen in one of three **interface styles**. `Style`
-(`simplex-lite/src/view/style/mod.rs`) is one trait whose methods build every part of the
+(`caute/src/view/style/mod.rs`) is one trait whose methods build every part of the
 main screen (panes, chat-list rows, filters, conversation rows, header, bars, composer,
 status line). `for_setting` picks the implementation once, from the setting `UiStyle`, and
 `Shell` holds it as `Rc<dyn Style>`; the theme follows the style's `Look`. When the
 presenter's `Appearance` changes (style, key mode, colours), the shell builds the screen again
-with the new style (`simplex-lite/src/appearance.rs`). A style draws view models and emits
+with the new style (`caute/src/appearance.rs`). A style draws view models and emits
 `Msg`s only: words, widths in cells, colour slots, button labels per key mode and which
-actions exist come from `sx-presentation` (`grid.rs`, `keymode::ActionWords`,
+actions exist come from `caute-presentation` (`grid.rs`, `keymode::ActionWords`,
 `StatusLine`, `ChatListView::filters`, `MessageRow::{grid_name, name_cells, colour}`).
 
 ```mermaid
 classDiagram
     direction LR
     class Shell {
-        simplex-lite shell.rs
+        caute shell.rs
         -style: Rc~dyn Style~
         -reconcile_appearance(ui)
     }
@@ -867,14 +867,14 @@ classDiagram
     }
     class ActionWords {
         <<value object>>
-        sx-presentation keymode.rs
+        caute-presentation keymode.rs
         +new_chat() String
         +attach() String
         +submit(action) String
         +file(action) String
     }
     class grid {
-        sx-presentation grid.rs
+        caute-presentation grid.rs
         +name_cells(names) usize
         +middle_cut(name, max) String
         +sender_colour(name) u8
@@ -882,7 +882,7 @@ classDiagram
     }
     class Look {
         <<enumeration>>
-        sx-draw theme.rs
+        caute-draw theme.rs
         Classic
         Soft
         Terminal
@@ -916,7 +916,7 @@ classDiagram
     direction LR
     class Folders {
         <<port>>
-        sx-application ports/folders.rs
+        caute-application ports/folders.rs
         +list(path) Result~Vec~FolderEntry~~
         +home() PathBuf
         +is_dir(path) bool
@@ -930,11 +930,11 @@ classDiagram
     }
     class LocalFolders {
         <<adapter>>
-        sx-platform folders.rs
+        caute-platform folders.rs
     }
     class FakeBackend {
         <<fake>>
-        sx-application testing/folders.rs
+        caute-application testing/folders.rs
     }
     class Ports {
         +folders: Arc~dyn Folders~
@@ -949,11 +949,11 @@ classDiagram
     }
     class FileBrowser {
         <<view model>>
-        sx-presentation files.rs
+        caute-presentation files.rs
     }
     class build {
         <<composition root>>
-        sx_wiring::build
+        caute_wiring::build
     }
     Folders <|.. LocalFolders
     Folders <|.. FakeBackend

@@ -8,20 +8,20 @@ edition = "2021"
 license = "AGPL-3.0-only"
 
 [workspace.dependencies]
-sx-domain = { path = "crates/sx-domain" }
-sx-application = { path = "crates/sx-application" }
-sx-presentation = { path = "crates/sx-presentation" }
-sx-wire = { path = "crates/sx-wire" }
-sx-gateway = { path = "crates/sx-gateway" }
-sx-platform = { path = "crates/sx-platform" }
-sx-wiring = { path = "crates/sx-wiring" }
-sx-font = { path = "crates/sx-font" }
-sx-draw = { path = "crates/sx-draw" }
-sx-ui = { path = "crates/sx-ui" }
-sx-ffi = { path = "crates/sx-ffi" }
-sx-tray = { path = "crates/sx-tray" }
-sx-dbus = { path = "crates/sx-dbus" }
-sx-spell = { path = "crates/sx-spell" }
+caute-domain = { path = "crates/caute-domain" }
+caute-application = { path = "crates/caute-application" }
+caute-presentation = { path = "crates/caute-presentation" }
+caute-wire = { path = "crates/caute-wire" }
+caute-gateway = { path = "crates/caute-gateway" }
+caute-platform = { path = "crates/caute-platform" }
+caute-wiring = { path = "crates/caute-wiring" }
+caute-font = { path = "crates/caute-font" }
+caute-draw = { path = "crates/caute-draw" }
+caute-ui = { path = "crates/caute-ui" }
+caute-ffi = { path = "crates/caute-ffi" }
+caute-tray = { path = "crates/caute-tray" }
+caute-dbus = { path = "crates/caute-dbus" }
+caute-spell = { path = "crates/caute-spell" }
 
 libloading = "0.8"
 libc = "0.2"
@@ -37,12 +37,12 @@ winit = { version = "0.30", default-features = false, features = ["rwh_06", "x11
 softbuffer = "0.4"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "gif", "webp"] }
 arboard = { version = "3", default-features = false }
-# Grapheme clusters for caret movement and text layout (sx-draw); no dependencies of its own.
+# Grapheme clusters for caret movement and text layout (caute-draw); no dependencies of its own.
 unicode-segmentation = "1"
-# Hunspell dictionaries in plain Rust (sx-spell only). MPL-2.0, which goes with the AGPL.
+# Hunspell dictionaries in plain Rust (caute-spell only). MPL-2.0, which goes with the AGPL.
 spellbook = "0.4.2"
 
-# `unsafe` is allowed in sx-ffi only, which has its own lint table.
+# `unsafe` is allowed in caute-ffi only, which has its own lint table.
 [workspace.lints.rust]
 unsafe_code = "forbid"
 missing_debug_implementations = "warn"

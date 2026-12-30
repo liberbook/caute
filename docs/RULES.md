@@ -1,19 +1,19 @@
 # Working rules
 
 Read `docs/ARCHITECTURE.md` first (layers, ports, how a feature is added), then the public
-API of `crates/sx-domain` and `crates/sx-application` (ports in `ports.rs`, events in
+API of `crates/caute-domain` and `crates/caute-application` (ports in `ports.rs`, events in
 `events.rs`, state in `state.rs`, use cases in `usecases/`, wiring in `app.rs`). They are the
 contract between all crates.
 
 ## Layering (enforced by crate dependencies)
 
-- `sx-domain` depends on nothing. `sx-application` depends on `sx-domain` only.
-- `sx-presentation` depends on `sx-application` and `sx-domain` only: no terminal, no pixels,
+- `caute-domain` depends on nothing. `caute-application` depends on `caute-domain` only.
+- `caute-presentation` depends on `caute-application` and `caute-domain` only: no terminal, no pixels,
   no JSON, no infrastructure crate.
-- `sx-wire`, `sx-ffi`, `sx-gateway`, `sx-platform` are infrastructure. Nothing in the inner
+- `caute-wire`, `caute-ffi`, `caute-gateway`, `caute-platform` are infrastructure. Nothing in the inner
   layers may depend on them. Wire (JSON) types never appear in a public signature that an
   inner layer sees: the gateway maps them to domain types.
-- Front ends (`simplex-tui`, `simplex-lite`) only draw view models and turn input into intents.
+- Front ends (`caute-tui`, `caute`) only draw view models and turn input into intents.
   Only a binary's `main.rs` names concrete infrastructure types (composition root).
 
 ## Ports and use cases
@@ -24,7 +24,7 @@ frozen; see `docs/PLAN.md`, "Corrections to the original plan".)
 
 ## Code
 
-- Rust 2021, `unsafe` forbidden (workspace lint) everywhere except `sx-ffi`.
+- Rust 2021, `unsafe` forbidden (workspace lint) everywhere except `caute-ffi`.
 - Small types with one job; depend on traits; no global state; errors are values.
 - Patterns only where they solve a problem named in `docs/PLAN.md`.
 - Comments say what the code cannot: intent, constraints, why. Plain wording.
@@ -47,4 +47,4 @@ frozen; see `docs/PLAN.md`, "Corrections to the original plan".)
   the specs in `apps/multiplatform/spec/`, the API documents in `bots/api/`). The types here
   were written against 7.0.4 and are decoded tolerantly, since the installed core is newer.
 - Recorded real responses of core 7.1.6: `fixtures/core-7.1.6/*.json`.
-- `crates/sx-probe` shows how the core is started; `crates/sx-ffi` is the binding.
+- `crates/caute-probe` shows how the core is started; `crates/caute-ffi` is the binding.

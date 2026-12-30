@@ -8,8 +8,8 @@ getter, predicate, selector, modifier, converter and so on, and calls an element
 modifiers *puramente funzionale* ("purely functional", p. 77-78). The worked example keeps
 domain entities immutable, with no `setXXX` (p. 140-145).
 
-The domain model is the crate `sx-domain` (1,743 lines, 33 unit tests). It has **no
-dependencies at all**, not even `serde` (verified: `cargo tree -p sx-domain` lists nothing). Its
+The domain model is the crate `caute-domain` (1,743 lines, 33 unit tests). It has **no
+dependencies at all**, not even `serde` (verified: `cargo tree -p caute-domain` lists nothing). Its
 types are plain data with their rules as methods, and it does no IO. In the book's terms the
 domain is *puramente funzionale*. The only state-changing operations are the transformers
 `FileTransfer::progressed`, `Message::with_my_reaction` and `GroupPreferences::with`, which
@@ -17,7 +17,7 @@ consume a value and return the changed copy.
 
 Stereotypes: an `<<entity>>` has an identity (an id) that stays as its state changes, and a
 `<<value object>>` is defined by its value. Only the members needed to read the model are shown.
-All fields are on `master` (`crates/sx-domain/src/*.rs`).
+All fields are on `master` (`crates/caute-domain/src/*.rs`).
 
 ## 2.1 Structure: chats, profiles, connections
 
@@ -346,7 +346,7 @@ Following the book, each part gets all three dimensions.
 
 | Planned | On `master` |
 |---|---|
-| `Contact`, `Group` entities | No such types. A contact or group is a `Chat` with `ChatKind::Direct` / `ChatKind::Group` and a `ChatRef`. Details are application-layer data (`ContactDetails`, `GroupDetails` in `sx-application/src/ports.rs`). |
+| `Contact`, `Group` entities | No such types. A contact or group is a `Chat` with `ChatKind::Direct` / `ChatKind::Group` and a `ChatRef`. Details are application-layer data (`ContactDetails`, `GroupDetails` in `caute-application/src/ports.rs`). |
 | `Connection` | `PendingConnection` |
 | `MessageContent` | `Content` |
 | `DeliveryStatus` | `Delivery` |

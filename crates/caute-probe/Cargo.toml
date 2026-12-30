@@ -1,0 +1,12 @@
+[package]
+name = "caute-probe"
+description = "Loads the chat core on a scratch data folder and reports timings and memory"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+caute-ffi.workspace = true
+
+[lints]
+workspace = true

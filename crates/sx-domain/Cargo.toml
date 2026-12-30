@@ -1,9 +1,0 @@
-[package]
-name = "sx-domain"
-description = "Chat domain: entities, value objects and rules. No IO, no JSON, no dependencies"
-version.workspace = true
-edition.workspace = true
-license.workspace = true
-
-[lints]
-workspace = true

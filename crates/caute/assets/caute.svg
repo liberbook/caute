@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <title>Caute</title>
+  <!-- The owner's design (icon-source.svg) on a light rounded plate, so the
+       black and dark grey bars read on dark desktops too. The same picture
+       as art::app_icon (plate corner 22% of the side, design 72% of it). -->
+  <rect width="1024" height="1024" rx="225" fill="#f4f4f4"/>
+  <g transform="translate(512 512) scale(0.7664) translate(-512 -512) rotate(45 512 512)" shape-rendering="geometricPrecision">
+    <rect x="292" y="52" width="140" height="920" fill="#000000"/>
+    <rect x="592" y="52" width="140" height="920" fill="#8a8a8a"/>
+    <rect x="52" y="292" width="920" height="140" fill="#c4c4c4"/>
+    <rect x="52" y="592" width="920" height="140" fill="#505050"/>
+    <rect x="292" y="292" width="140" height="140" fill="#000000"/>
+    <rect x="592" y="592" width="140" height="140" fill="#8a8a8a"/>
+  </g>
+</svg>

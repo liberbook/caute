@@ -261,6 +261,152 @@ dependencies = [
 ]
 
 [[package]]
+name = "caute"
+version = "0.1.0"
+dependencies = [
+ "caute-application",
+ "caute-domain",
+ "caute-presentation",
+ "caute-tray",
+ "caute-ui",
+ "caute-wiring",
+]
+
+[[package]]
+name = "caute-application"
+version = "0.1.0"
+dependencies = [
+ "caute-domain",
+]
+
+[[package]]
+name = "caute-dbus"
+version = "0.1.0"
+
+[[package]]
+name = "caute-domain"
+version = "0.1.0"
+
+[[package]]
+name = "caute-draw"
+version = "0.1.0"
+dependencies = [
+ "caute-font",
+ "image",
+ "unicode-segmentation",
+]
+
+[[package]]
+name = "caute-ffi"
+version = "0.1.0"
+dependencies = [
+ "libc",
+ "libloading",
+]
+
+[[package]]
+name = "caute-font"
+version = "0.1.0"
+
+[[package]]
+name = "caute-gateway"
+version = "0.1.0"
+dependencies = [
+ "caute-application",
+ "caute-domain",
+ "caute-ffi",
+ "caute-wire",
+ "image",
+ "serde_json",
+]
+
+[[package]]
+name = "caute-platform"
+version = "0.1.0"
+dependencies = [
+ "caute-application",
+ "caute-dbus",
+ "caute-domain",
+ "caute-ffi",
+]
+
+[[package]]
+name = "caute-presentation"
+version = "0.1.0"
+dependencies = [
+ "caute-application",
+ "caute-domain",
+]
+
+[[package]]
+name = "caute-probe"
+version = "0.1.0"
+dependencies = [
+ "caute-ffi",
+]
+
+[[package]]
+name = "caute-spell"
+version = "0.1.0"
+dependencies = [
+ "caute-application",
+ "spellbook",
+ "x11rb",
+]
+
+[[package]]
+name = "caute-tray"
+version = "0.1.0"
+dependencies = [
+ "caute-dbus",
+ "caute-draw",
+ "x11rb",
+]
+
+[[package]]
+name = "caute-tui"
+version = "0.1.0"
+dependencies = [
+ "caute-application",
+ "caute-domain",
+ "caute-presentation",
+ "caute-wiring",
+ "crossterm",
+ "ratatui",
+ "unicode-width",
+]
+
+[[package]]
+name = "caute-ui"
+version = "0.1.0"
+dependencies = [
+ "arboard",
+ "caute-draw",
+ "softbuffer",
+ "winit",
+]
+
+[[package]]
+name = "caute-wire"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "caute-wiring"
+version = "0.1.0"
+dependencies = [
+ "caute-application",
+ "caute-domain",
+ "caute-ffi",
+ "caute-gateway",
+ "caute-platform",
+ "caute-spell",
+]
+
+[[package]]
 name = "cc"
 version = "1.15.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2344,31 +2490,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e3a9fe34e3e7a50316060351f37187a3f546bce95496156754b601a5fa71b76e"
 
 [[package]]
-name = "simplex-lite"
-version = "0.1.0"
-dependencies = [
- "sx-application",
- "sx-domain",
- "sx-presentation",
- "sx-tray",
- "sx-ui",
- "sx-wiring",
-]
-
-[[package]]
-name = "simplex-tui"
-version = "0.1.0"
-dependencies = [
- "crossterm",
- "ratatui",
- "sx-application",
- "sx-domain",
- "sx-presentation",
- "sx-wiring",
- "unicode-width",
-]
-
-[[package]]
 name = "siphasher"
 version = "1.0.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2512,127 +2633,6 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 2.0.119",
-]
-
-[[package]]
-name = "sx-application"
-version = "0.1.0"
-dependencies = [
- "sx-domain",
-]
-
-[[package]]
-name = "sx-dbus"
-version = "0.1.0"
-
-[[package]]
-name = "sx-domain"
-version = "0.1.0"
-
-[[package]]
-name = "sx-draw"
-version = "0.1.0"
-dependencies = [
- "image",
- "sx-font",
- "unicode-segmentation",
-]
-
-[[package]]
-name = "sx-ffi"
-version = "0.1.0"
-dependencies = [
- "libc",
- "libloading",
-]
-
-[[package]]
-name = "sx-font"
-version = "0.1.0"
-
-[[package]]
-name = "sx-gateway"
-version = "0.1.0"
-dependencies = [
- "image",
- "serde_json",
- "sx-application",
- "sx-domain",
- "sx-ffi",
- "sx-wire",
-]
-
-[[package]]
-name = "sx-platform"
-version = "0.1.0"
-dependencies = [
- "sx-application",
- "sx-dbus",
- "sx-domain",
- "sx-ffi",
-]
-
-[[package]]
-name = "sx-presentation"
-version = "0.1.0"
-dependencies = [
- "sx-application",
- "sx-domain",
-]
-
-[[package]]
-name = "sx-probe"
-version = "0.1.0"
-dependencies = [
- "sx-ffi",
-]
-
-[[package]]
-name = "sx-spell"
-version = "0.1.0"
-dependencies = [
- "spellbook",
- "sx-application",
- "x11rb",
-]
-
-[[package]]
-name = "sx-tray"
-version = "0.1.0"
-dependencies = [
- "sx-dbus",
- "sx-draw",
- "x11rb",
-]
-
-[[package]]
-name = "sx-ui"
-version = "0.1.0"
-dependencies = [
- "arboard",
- "softbuffer",
- "sx-draw",
- "winit",
-]
-
-[[package]]
-name = "sx-wire"
-version = "0.1.0"
-dependencies = [
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "sx-wiring"
-version = "0.1.0"
-dependencies = [
- "sx-application",
- "sx-domain",
- "sx-ffi",
- "sx-gateway",
- "sx-platform",
- "sx-spell",
 ]
 
 [[package]]

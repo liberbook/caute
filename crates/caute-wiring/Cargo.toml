@@ -1,0 +1,19 @@
+[package]
+name = "caute-wiring"
+description = "The composition root shared by the front ends: chooses the adapters behind the application's ports"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+caute-application.workspace = true
+caute-gateway.workspace = true
+caute-platform.workspace = true
+caute-spell.workspace = true
+caute-domain.workspace = true
+# The classic app's instance lock (`RecordLock`) and the capture of the core's
+# own printing (`OutputCapture`).
+caute-ffi.workspace = true
+
+[lints]
+workspace = true

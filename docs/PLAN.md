@@ -58,25 +58,25 @@ a crate may depend only on layers further in. Crate boundaries make the rule enf
 the compiler rejects a wrong dependency.
 
 ```
- PRESENTATION      simplex-tui (bin)              simplex-lite (bin, GUI)
+ PRESENTATION      caute-tui (bin)              caute (bin, GUI)
  views, input         |                              |        \
-                      |                              |       sx-ui   widgets (composite tree)
-                      |                              |       sx-draw canvas, fonts, images
+                      |                              |       caute-ui   widgets (composite tree)
+                      |                              |       caute-draw canvas, fonts, images
                       \_________  ___________________/
-                             sx-presentation      view models + intents, no drawing
+                             caute-presentation      view models + intents, no drawing
                                     |
- APPLICATION                   sx-application     use cases, ports (traits), app state
+ APPLICATION                   caute-application     use cases, ports (traits), app state
                                     |
- DOMAIN                         sx-domain         entities, value objects, rules; no IO,
+ DOMAIN                         caute-domain         entities, value objects, rules; no IO,
                                                   no JSON, depends on nothing
 
- INFRASTRUCTURE    sx-gateway   implements the application's ports on the chat core
- (adapters)           |- sx-wire   JSON DTOs + command strings of the core API
-                      '- sx-ffi    libsimplex.so binding (the only crate with `unsafe`)
-                   sx-platform  preferences, notifications, file opener, clipboard, locks
+ INFRASTRUCTURE    caute-gateway   implements the application's ports on the chat core
+ (adapters)           |- caute-wire   JSON DTOs + command strings of the core API
+                      '- caute-ffi    libsimplex.so binding (the only crate with `unsafe`)
+                   caute-platform  preferences, notifications, file opener, clipboard, locks
 ```
 
-Infrastructure depends on `sx-application` (to implement its traits) and `sx-domain`; nothing
+Infrastructure depends on `caute-application` (to implement its traits) and `caute-domain`; nothing
 inside depends on infrastructure. The two binaries are the **composition roots**: the only
 places where concrete types are chosen and wired together.
 
@@ -84,14 +84,14 @@ places where concrete types are chosen and wired together.
 
 | Layer / crate | Contents |
 |---|---|
-| **Domain** `sx-domain` | Entities: `Profile`, `Chat`, `Contact`, `Group`, `Member`, `Message`, `FileTransfer`, `Connection`, `Tag`. Value objects: `ChatRef`, `MessageId`, `MessageContent`, `FormattedText`, `DeliveryStatus`, `Role`, `Reaction`, `TimedTtl`. Rules as methods: may this message be edited / deleted for everyone / moderated by this member, what a role allows, how a file transfer moves between states. Plain Rust types, no serde. |
-| **Application** `sx-application` | One use case per type with a single `execute` (`SendMessage`, `EditMessage`, `DeleteMessages`, `React`, `Forward`, `LoadChatPage`, `SearchChat`, `SendFile`, `ReceiveFile`, `CancelFile`, `ConnectByLink`, `CreateInvitation`, `AcceptRequest`, `CreateGroup`, `SwitchProfile`, `StartSession`, ...). The **ports** it needs, as traits (below). `AppState` (chat list, open chat, transfers) changed only by a reducer over domain events, and observable. |
-| **Presentation** `sx-presentation` | View models shared by both front ends: `ChatListVm`, `ConversationVm`, `ComposerVm`, `ChatInfoVm`, `NewChatVm`, `SettingsVm`, `UnlockVm`. They take `Intent` values in and expose ready-to-draw state (rows, labels, progress). No terminal, no pixels. |
-| `simplex-tui`, `simplex-lite` | Views only: draw a view model, turn keys / mouse into `Intent`s. `sx-ui` is the GUI's widget set (virtualised list, text field with selection / clipboard / IME, scrollbars, menu, dialog, file chooser); `sx-draw` starts from that program's `fonts` and `render/canvas` code, copied so the project builds on its own. |
-| **Infrastructure** `sx-ffi` | `dlopen` libsimplex, `hs_init_with_rtsopts` once (`-A.. -H.. -xn --install-signal-handlers=no`), frees every result. Library path: `--core-lib`, `$SIMPLEX_LIB`, default `/opt/simplex/lib/app/resources/libsimplex.so`. |
-| `sx-wire` | serde DTOs for responses / events, command-string builders. Unknown tags decode to `Unknown` with the raw JSON kept. Never leaves the infrastructure layer. |
-| `sx-gateway` | Implements the ports on the core; maps DTO <-> domain; receiver thread and command worker thread, so no front end ever blocks. |
-| `sx-platform` | `ClassicSettings` (reads `settings.properties`, never writes it), own preferences in `~/.config/simplex-lite/`, desktop notifications, opening files, clipboard, instance lock. |
+| **Domain** `caute-domain` | Entities: `Profile`, `Chat`, `Contact`, `Group`, `Member`, `Message`, `FileTransfer`, `Connection`, `Tag`. Value objects: `ChatRef`, `MessageId`, `MessageContent`, `FormattedText`, `DeliveryStatus`, `Role`, `Reaction`, `TimedTtl`. Rules as methods: may this message be edited / deleted for everyone / moderated by this member, what a role allows, how a file transfer moves between states. Plain Rust types, no serde. |
+| **Application** `caute-application` | One use case per type with a single `execute` (`SendMessage`, `EditMessage`, `DeleteMessages`, `React`, `Forward`, `LoadChatPage`, `SearchChat`, `SendFile`, `ReceiveFile`, `CancelFile`, `ConnectByLink`, `CreateInvitation`, `AcceptRequest`, `CreateGroup`, `SwitchProfile`, `StartSession`, ...). The **ports** it needs, as traits (below). `AppState` (chat list, open chat, transfers) changed only by a reducer over domain events, and observable. |
+| **Presentation** `caute-presentation` | View models shared by both front ends: `ChatListVm`, `ConversationVm`, `ComposerVm`, `ChatInfoVm`, `NewChatVm`, `SettingsVm`, `UnlockVm`. They take `Intent` values in and expose ready-to-draw state (rows, labels, progress). No terminal, no pixels. |
+| `caute-tui`, `caute` | Views only: draw a view model, turn keys / mouse into `Intent`s. `caute-ui` is the GUI's widget set (virtualised list, text field with selection / clipboard / IME, scrollbars, menu, dialog, file chooser); `caute-draw` starts from that program's `fonts` and `render/canvas` code, copied so the project builds on its own. |
+| **Infrastructure** `caute-ffi` | `dlopen` libsimplex, `hs_init_with_rtsopts` once (`-A.. -H.. -xn --install-signal-handlers=no`), frees every result. Library path: `--core-lib`, `$SIMPLEX_LIB`, default `/opt/simplex/lib/app/resources/libsimplex.so`. |
+| `caute-wire` | serde DTOs for responses / events, command-string builders. Unknown tags decode to `Unknown` with the raw JSON kept. Never leaves the infrastructure layer. |
+| `caute-gateway` | Implements the ports on the core; maps DTO <-> domain; receiver thread and command worker thread, so no front end ever blocks. |
+| `caute-platform` | `ClassicSettings` (reads `settings.properties`, never writes it), own preferences in `~/.config/caute/`, desktop notifications, opening files, clipboard, instance lock. |
 
 ### Ports (interfaces owned by the application layer)
 
@@ -107,8 +107,8 @@ Small and separate, so a use case depends only on what it calls and tests use te
 
 | Pattern | Where | Why |
 |---|---|---|
-| Adapter / anti-corruption layer | `sx-gateway` mappers, `ClassicSettings` | The core's JSON changes between versions (7.0 -> 7.1); only the mappers know it. |
-| Facade | `sx-ffi::Core` | Hides pointers, `free`, runtime start behind a safe handle. |
+| Adapter / anti-corruption layer | `caute-gateway` mappers, `ClassicSettings` | The core's JSON changes between versions (7.0 -> 7.1); only the mappers know it. |
+| Facade | `caute-ffi::Core` | Hides pointers, `free`, runtime start behind a safe handle. |
 | Repository | `ChatRepository` | Chat list and message paging look like a collection; the source is the core's database. |
 | Command | `Intent` values from keys / mouse; use-case objects | One set of actions for two front ends, rebindable keys, testable without a UI. |
 | Observer | `AppState` subscriptions, `EventStream` | View models redraw only when their part of the state changes. |
@@ -116,8 +116,8 @@ Small and separate, so a use case depends only on what it calls and tests use te
 | Strategy | `Notifier`, `FileOpener`, `PassphraseSource`, message-content renderers per front end | Behaviour chosen at the composition root or per content kind. |
 | Factory | DTO tag -> domain variant; `ContentView` per `MessageContent` | One place to add a new message kind. |
 | Null object | `NoCalls` (`CallHandler`), `SilentNotifier` | Calls and notifications are optional without `if` checks everywhere. |
-| Composite | `sx-ui` widget tree | Layout, hit testing and painting walk one structure. |
-| MVVM | `sx-presentation` + views | The TUI and the GUI share all screen logic; each adds only drawing. |
+| Composite | `caute-ui` widget tree | Layout, hit testing and painting walk one structure. |
+| MVVM | `caute-presentation` + views | The TUI and the GUI share all screen logic; each adds only drawing. |
 
 ### SOLID in practice
 
@@ -129,19 +129,19 @@ Small and separate, so a use case depends only on what it calls and tests use te
 - **D**: application and presentation define the traits; infrastructure implements them;
   only `main.rs` of each binary names concrete types.
 
-**Calls later:** `sx-wire` already carries the call events and `/_call` commands; the gateway
+**Calls later:** `caute-wire` already carries the call events and `/_call` commands; the gateway
 passes them to `CallHandler`. The first implementation is `NoCalls` (shows "call not
 supported"); the later one serves the existing `www/call.html` + `call.js` on localhost and
 bridges its JSON, as `CallView.desktop.kt` does. No other crate changes.
 
 ## Phases
 
-**0. Spike and measurements.** `sx-ffi` + a `sx-probe` binary: load the core, create a profile
+**0. Spike and measurements.** `caute-ffi` + a `caute-probe` binary: load the core, create a profile
 in a temporary folder, run `/version`, print timings and memory, try smaller heap options.
 Save real JSON responses as test fixtures. Stop and report if the core cannot be hosted.
 
-**1. Domain, application, gateway.** `sx-domain`, `sx-application`, `sx-wire`, `sx-gateway`,
-`sx-platform`. Start-up sequence as above; passphrase asked (or taken from the stored
+**1. Domain, application, gateway.** `caute-domain`, `caute-application`, `caute-wire`, `caute-gateway`,
+`caute-platform`. Start-up sequence as above; passphrase asked (or taken from the stored
 setting); migration confirmation `"error"` first, an upgrade only after the user agrees;
 refusal to start when the classic app holds the data (its single-instance lock and a process
 check) and an own lock file.
@@ -161,7 +161,7 @@ check) and an own lock file.
   welcome message, member info.
 - Profiles: list, switch, create, hidden profiles.
 
-**3. GUI.** `sx-draw`, `sx-ui`, then views over the same view models, plus inline pictures,
+**3. GUI.** `caute-draw`, `caute-ui`, then views over the same view models, plus inline pictures,
 drag and drop, paste of files and images, light / dark themes, desktop notifications.
 `--render out.png` draws a view without a window (as that program does), used for tests.
 
@@ -177,11 +177,11 @@ channels / relays / member admission / support chats / reports.
 
 - **Settings shared with the classic app.** The classic app keeps network and privacy settings
   in its `settings.properties`; this program reads that file and never writes it. What the user
-  changes here is saved in this program's own preferences (`~/.config/simplex-lite/`): network
+  changes here is saved in this program's own preferences (`~/.config/caute/`): network
   settings under `network.<classic key name>`, "encrypt local files" under
   `privacy.encryptLocalFiles`, "auto-accept images" under `privacy.acceptImages`, the console
   log under `developer.recordConsole`. At start the order is, key by key: own value if present,
-  else the classic app's, else the classic default (`sx-wiring/src/settings.rs`). A setting
+  else the classic app's, else the classic default (`caute-wiring/src/settings.rs`). A setting
   changed here therefore does not change the classic app, and a setting changed in the classic
   app is followed here until the same setting is changed here.
 - **The classic app's instance lock.** Besides its own lock file, this program takes the
@@ -190,7 +190,7 @@ channels / relays / member admission / support chats / reports.
   creates `<data>/simplex.show` to ask "the running copy" for its window and, if nobody removes
   the file within a second, offers to start anyway. This program removes the file at once and
   tells the user through a notification, so the classic app exits quietly
-  (`sx-wiring/src/guard.rs`, `sx-ffi/src/record_lock.rs`).
+  (`caute-wiring/src/guard.rs`, `caute-ffi/src/record_lock.rs`).
 - **Order of messages.** The core keeps a direct chat (and the notes) in the order in which
   items were created on this device and a group in the order of the items' own time; a message
   carries both (`Message::sent_at` to show, `Message::ordered_at` to order by).
@@ -199,11 +199,11 @@ channels / relays / member admission / support chats / reports.
   passphrase is stored nowhere.
 
 - **The core's own printing.** The core sometimes writes to standard output and standard
-  error. A front end calls `sx_wiring::capture_core_output()` first thing in `main`, before the
-  core is loaded: descriptors 1 and 2 then go to `$XDG_STATE_HOME/simplex-lite/core.log`
+  error. A front end calls `caute_wiring::capture_core_output()` first thing in `main`, before the
+  core is loaded: descriptors 1 and 2 then go to `$XDG_STATE_HOME/caute/core.log`
   (cut back when over 512 KB; nothing but the core's output is ever in it) and the program
-  writes to the terminal through the `CoreOutput` it got (`sx-ffi/src/output.rs`,
-  `sx-wiring/src/output.rs`). `println!`/`eprintln!` after that call end up in the log.
+  writes to the terminal through the `CoreOutput` it got (`caute-ffi/src/output.rs`,
+  `caute-wiring/src/output.rs`). `println!`/`eprintln!` after that call end up in the log.
 - **Reports.** The core keeps reports apart from the conversation (`/_get chat #g
   content=report`), for the reporter too. They are listed by the `Reports` port and shown in
   their own sheet: all of them to moderators, a member's own to that member. A chat counts the
@@ -226,9 +226,9 @@ channels / relays / member admission / support chats / reports.
   without it, a file). Lengths are read from the MP4 movie header.
 - **Settings per data folder.** Settings that belong to the data (`network.*`, `privacy.*`,
   `developer.*`, anything that changes how the core starts or what it stores) are kept in
-  `~/.config/simplex-lite/data/<FNV-1a hash of the canonical data path>.properties`; only how
+  `~/.config/caute/data/<FNV-1a hash of the canonical data path>.properties`; only how
   the program looks and where its dialogs start (`gui.*`, `files.*`, `window.*`) stays in the
-  global `preferences.properties` (`sx_platform::RoutedPreferences`). Nothing is written into
+  global `preferences.properties` (`caute_platform::RoutedPreferences`). Nothing is written into
   the data folder, which the classic app shares. Nothing was migrated.
 - **The classic app's "chat stopped".** On the classic app's data with its `ChatStopped` set,
   the database is opened but the chat is not started: the application lands in `Stopped`
@@ -254,9 +254,9 @@ channels / relays / member admission / support chats / reports.
 - `cargo test --workspace` and `cargo clippy --workspace --all-targets`:
   domain rules; use cases and view models against fake ports (no core, no UI); mapper tests on
   recorded JSON fixtures; command-string tests against the strings in `SimpleXAPI.kt`.
-- Layering check: `cargo tree` shows `sx-domain` with no dependencies and no inner crate
-  depending on `sx-wire`, `sx-ffi`, `sx-gateway` or `sx-platform`; `unsafe` forbidden by lint
-  everywhere except `sx-ffi`.
+- Layering check: `cargo tree` shows `caute-domain` with no dependencies and no inner crate
+  depending on `caute-wire`, `caute-ffi`, `caute-gateway` or `caute-platform`; `unsafe` forbidden by lint
+  everywhere except `caute-ffi`.
 - End to end, **only on temporary data folders** (`--data-dir`): two fresh profiles in two
   processes connect by link, exchange messages, reactions, an edit, a delete, a small file and
   a file over 1 MB (XFTP), a group with both. Needs network access to the SimpleX servers.
@@ -283,7 +283,7 @@ Written after the build; the sections above are left as they were.
 - **The application boundary.** The plan's "views call use cases" was kept loosely: the
   presenter made about 60 calls through `App::ports()`, a third of them changing state. Now
   every state-changing action is a use case, read-only questions go through
-  `App::queries()`, and `App::ports()` is private to `sx-application` (`ports_for_tests()`
+  `App::queries()`, and `App::ports()` is private to `caute-application` (`ports_for_tests()`
   for tests). See `docs/ARCHITECTURE.md`, "The application boundary".
 - **"State is changed only by the reducer"** was not true: use cases also wrote with
   `Store::update`. Phase changes, the notice, opening and closing a conversation, paging,

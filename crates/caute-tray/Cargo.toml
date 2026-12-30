@@ -1,0 +1,18 @@
+[package]
+name = "caute-tray"
+description = "A system tray icon for a window program: StatusNotifierItem over D-Bus, or the legacy XEmbed tray"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+# Already in the tree through winit, softbuffer and arboard; its pure-Rust
+# connection is used, so no `unsafe` and no libxcb.
+x11rb = { version = "0.13", default-features = false }
+# The XEmbed tray has no menus of its own: the popup's words are drawn here.
+caute-draw.workspace = true
+# The hand-written D-Bus client the StatusNotifierItem speaks through.
+caute-dbus.workspace = true
+
+[lints]
+workspace = true

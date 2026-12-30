@@ -12,7 +12,7 @@ or an event, usually in a `match` on the current state. Each diagram below is dr
 
 ## 8.1 Session phase
 
-`sx_application::state::Phase` (`state.rs`). It changes only through
+`caute_application::state::Phase` (`state.rs`). It changes only through
 `DomainEvent::PhaseChanged` or `DomainEvent::DataClosed`, and those are dispatched by the use
 cases named on the arrows. Each phase also selects the `Screen` of the presenter
 (`Presenter::screen`): `Locked`, `Unlocking`, `WrongPassphrase`, `UpgradeNeeded` and `Failed` →
@@ -50,7 +50,7 @@ passphrase typed twice.
 
 ## 8.2 Composer modes
 
-`sx_presentation::composer::ComposerMode`. The transitions are made by the presenter
+`caute_presentation::composer::ComposerMode`. The transitions are made by the presenter
 (`presenter/messages.rs`) through `ComposerVm::set_mode`, `start_edit` and `cancel_mode`. The
 mode is kept in the draft when another chat is opened.
 
@@ -89,7 +89,7 @@ This is the *State* pattern in its *Methods for States* form: one `match` per op
 
 ## 8.3 File transfer
 
-`sx_domain::TransferState` (`file.rs`). The states come from the core. `sx-gateway/src/map/file.rs`
+`caute_domain::TransferState` (`file.rs`). The states come from the core. `caute-gateway/src/map/file.rs`
 `state()` maps each `CIFileStatus` onto one of them: `RcvInvitation` → `Offered`;
 `SndStored`, `RcvAccepted` → `Waiting`; `SndTransfer`, `RcvTransfer` → `Running`; `*Complete` →
 `Complete`; `*Cancelled` → `Cancelled`; `*Error`, `Invalid`, `Unknown` → `Failed{temporary:
@@ -123,8 +123,8 @@ sent that is still `Offered`.
 
 ## 8.4 Connection stages
 
-`sx_domain::ConnectionStage` (`chat.rs`), mapped from the core's connection status in
-`sx-gateway/src/map/chat.rs:139-142`:
+`caute_domain::ConnectionStage` (`chat.rs`), mapped from the core's connection status in
+`caute-gateway/src/map/chat.rs:139-142`:
 
 - `New` initiated by the user → `LinkCreated`.
 - `New` (not initiated), `Prepared`, `Joined`, `Requested`, `Accepted`, `SndReady` →
@@ -154,9 +154,9 @@ Group members follow a similar life cycle in `MemberStatus` (`group.rs`): `Invit
 
 ## 8.5 Window close and the tray
 
-`sx_presentation::close_decision(tray_shown, CloseBehavior) -> CloseDecision`
+`caute_presentation::close_decision(tray_shown, CloseBehavior) -> CloseDecision`
 (`presenter.rs:252`) is a pure decision table. The window client applies it in
-`Gui::close_requested` (`simplex-lite/src/main.rs:291`):
+`Gui::close_requested` (`caute/src/main.rs:291`):
 
 | tray shown | `CloseBehavior` (preference `window.close_to_tray`) | `CloseDecision` | effect |
 |---|---|---|---|

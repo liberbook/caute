@@ -1,0 +1,31 @@
+[package]
+name = "caute-tui"
+description = "Terminal front end of the lightweight SimpleX Chat client"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "caute-tui"
+path = "src/main.rs"
+
+[dependencies]
+caute-domain.workspace = true
+caute-application.workspace = true
+caute-presentation.workspace = true
+caute-wiring.workspace = true
+ratatui.workspace = true
+crossterm.workspace = true
+unicode-width.workspace = true
+
+[dev-dependencies]
+# The tests drive the interface on the in-memory backend.
+caute-application = { workspace = true, features = ["testing"] }
+
+[features]
+# `--demo`: the in-memory backend and its seed data. Off by default so
+# release builds do not carry them.
+demo = ["caute-application/testing"]
+
+[lints]
+workspace = true

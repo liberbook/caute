@@ -53,7 +53,7 @@ These use the book's categories (p. 110).
 | N2 | *Interoperabilità* (interoperability) | Same data and core as the classic app. The classic app's `settings.properties` is read and never written. Decoding tolerates unknown fields and tags of newer cores. |
 | N3 | *Supportabilità*, *generalità* (supportability, generality) | Layers separated by interfaces, SOLID, a domain model, and the dependency rule enforced by crate boundaries. Calls can be added later without changing other crates. |
 | N4 | *Gestione degli errori*, *affidabilità* (error handling, reliability) | An error of an action becomes a notice line. Events are applied in order with the commands that caused them. |
-| N5 | Security (the book lists it under dependability, p. 115) | The passphrase is never stored and is wiped from memory after use. Notifications through `notify-send` carry no content. The single-instance socket is private to the user. `unsafe` is allowed only in `sx-ffi`. |
+| N5 | Security (the book lists it under dependability, p. 115) | The passphrase is never stored and is wiped from memory after use. Notifications through `notify-send` carry no content. The single-instance socket is private to the user. `unsafe` is allowed only in `caute-ffi`. |
 | N6 | *Portabilità* (portability) | Linux. The window runs on X11 and Wayland (winit). The tray works through StatusNotifierItem (D-Bus) or XEmbed (X11). |
 | N7 | *Requisiti inversi* (inverse requirements: what it must not do) | It never writes into the classic app's settings. It never opens a database another program holds. It does not implement calls, linked mobile or device migration yet. |
 
@@ -64,16 +64,16 @@ carries it.
 
 | Term | Meaning | In the code |
 |---|---|---|
-| Chat core | The official SimpleX library (`libsimplex.so`, Haskell). It holds the database and the network protocol. | `sx_ffi::Core`, `sx_ffi::Runtime` |
-| Classic app | The official SimpleX desktop client, whose data and settings are shared | `sx_platform::ClassicSettings`, `ClassicProbes` |
-| Data folder | Folder with the databases `simplex_v1_chat.db`, `simplex_v1_agent.db` and the files folder | `sx_platform::DataPaths` |
-| Passphrase | Key of the encrypted database | `sx_domain::Secret`, `passphrase_problem` |
+| Chat core | The official SimpleX library (`libsimplex.so`, Haskell). It holds the database and the network protocol. | `caute_ffi::Core`, `caute_ffi::Runtime` |
+| Classic app | The official SimpleX desktop client, whose data and settings are shared | `caute_platform::ClassicSettings`, `ClassicProbes` |
+| Data folder | Folder with the databases `simplex_v1_chat.db`, `simplex_v1_agent.db` and the files folder | `caute_platform::DataPaths` |
+| Passphrase | Key of the encrypted database | `caute_domain::Secret`, `passphrase_problem` |
 | Session | One opening of the database and running of the chat | `Session` port, `Phase` |
-| Profile | One of the user's identities on this device. One is active. Hidden ones need a password. | `sx_domain::Profile` |
-| Chat | One row of the chat list: contact, group, notes, request or pending connection | `sx_domain::Chat`, `ChatKind`, `ChatRef` |
+| Profile | One of the user's identities on this device. One is active. Hidden ones need a password. | `caute_domain::Profile` |
+| Chat | One row of the chat list: contact, group, notes, request or pending connection | `caute_domain::Chat`, `ChatKind`, `ChatRef` |
 | Contact | The other side of a direct chat | `ChatRef::Direct(ContactId)` |
 | Group / member / role | A group chat, its members, and their rank, in order of authority: relay < observer < author < member < moderator < admin < owner (`Role`) | `ChatKind::Group`, `Member`, `Role` |
-| Message (chat item) | One item of a conversation, including event lines | `sx_domain::Message`, `Content` |
+| Message (chat item) | One item of a conversation, including event lines | `caute_domain::Message`, `Content` |
 | Delivery | How far a message has got | `Delivery` |
 | Reaction | An emoji added to a message | `Reaction`, `ReactionCount` |
 | Reactor | Someone who added a reaction: a member of the group, or the user | `Reactor` |
@@ -85,9 +85,9 @@ carries it.
 | Notice | One line of feedback to the user, mostly an error of an action | `AppState::notice`, `DomainEvent::Notice` |
 | Notification | A desktop notification | `Notifier` port, `Notification` |
 | Report | A member's report of a message to the group's moderators | `Content::Report`, `Reports` port |
-| Front end | One of the two user interfaces: `simplex-tui` or `simplex-lite` | binaries |
-| Intent | A user action, independent of keys or mouse | `sx_presentation::Intent` |
-| Tray | The system-tray icon of the window client | `sx_tray::Tray` |
+| Front end | One of the two user interfaces: `caute-tui` or `caute` | binaries |
+| Intent | A user action, independent of keys or mouse | `caute_presentation::Intent` |
+| Tray | The system-tray icon of the window client | `caute_tray::Tray` |
 
 ## 1.5 Use-case diagrams
 
@@ -104,7 +104,7 @@ flowchart LR
     user["actor<br/>User"]
     core["actor<br/>Chat core"]
     desk["actor<br/>Desktop"]
-    subgraph sys["SimpleX Lite"]
+    subgraph sys["Caute"]
         uc1(["UC1 Unlock and start"])
         uc2(["UC2 Open a chat and read"])
         uc3(["UC3 Send a message"])
@@ -140,7 +140,7 @@ left to right direction
 actor User
 actor "Chat core" as Core
 actor Desktop
-rectangle "SimpleX Lite" {
+rectangle "Caute" {
   usecase "UC1 Unlock and start" as UC1
   usecase "UC2 Open a chat and read" as UC2
   usecase "UC3 Send a message" as UC3
@@ -176,7 +176,7 @@ UC11 -- Desktop
 flowchart LR
     user["actor<br/>User"]
     classic["actor<br/>Classic app"]
-    subgraph sys["SimpleX Lite"]
+    subgraph sys["Caute"]
         uc6(["UC6 Connect by link"])
         uc7(["UC7 Answer a contact request"])
         ucInv(["Create invitation link"])
@@ -208,7 +208,7 @@ flowchart LR
 left to right direction
 actor User
 actor "Classic app" as Classic
-rectangle "SimpleX Lite" {
+rectangle "Caute" {
   usecase "UC6 Connect by link" as UC6
   usecase "UC7 Answer a contact request" as UC7
   usecase "Create invitation link" as INV
@@ -236,7 +236,7 @@ Classic -- SET
 </details>
 
 The Classic app is tied to "Change settings" because its `settings.properties` gives the
-starting values of network and privacy settings (`sx-wiring/src/settings.rs`).
+starting values of network and privacy settings (`caute-wiring/src/settings.rs`).
 
 ## 1.6 Scenarios (book template, p. 109-110)
 
@@ -388,7 +388,7 @@ test situations, each of which can be written as a test case in terms of the dom
 | Scenario principale | 1. The core reports new messages. 2. For each unread message whose chat notifies (`Chat::notifies`, mentions-only and muted respected), a notification is composed according to the preview setting (message text / contact name / hidden). 3. The desktop shows it. 4. A click on it brings the window up. |
 | Scenari alternativi | 1a. The user is looking: no notification. 3a. No session bus: `notify-send` with content-free text. 2a. Another profile: see UC9 5a. |
 | Postcondizioni | A notification was shown, and the message is in the state. |
-| Tests | `usecases.rs`: `errors_of_a_job_become_the_notice_and_unattended_messages_notify`; `isolation.rs`: `other_profiles_notify_by_the_preview_setting_and_hidden_ones_never`; `sx-platform` notifier unit tests on `FakeBus` |
+| Tests | `usecases.rs`: `errors_of_a_job_become_the_notice_and_unattended_messages_notify`; `isolation.rs`: `other_profiles_notify_by_the_preview_setting_and_hidden_ones_never`; `caute-platform` notifier unit tests on `FakeBus` |
 
 ### UC12 Quit
 
@@ -401,7 +401,7 @@ test situations, each of which can be written as a test case in terms of the dom
 | Scenario principale | 1. The user quits (a key, a menu, the tray's Quit, or closing the window when it does not go to the tray). 2. The front end leaves its loop. 3. The worker finishes queued jobs. 4. The chat stops and the database is closed. 5. The event pump ends. 6. The data locks are released. |
 | Scenari alternativi | 1a. Quitting with a plain key, or while a transfer runs: the user is asked first. |
 | Postcondizioni | No thread left, the database closed, no lock held. |
-| Tests | `presenter.rs`: `quitting_by_a_plain_key_asks_first_and_stopping_a_transfer_too`; `sx-application` worker unit test `jobs_run_in_order_and_finish_waits_for_them` |
+| Tests | `presenter.rs`: `quitting_by_a_plain_key_asks_first_and_stopping_a_transfer_too`; `caute-application` worker unit test `jobs_run_in_order_and_finish_waits_for_them` |
 
 ### UC13 Close the window to the tray
 
@@ -427,7 +427,7 @@ test situations, each of which can be written as a test case in terms of the dom
 | Scenario principale | 1. The user finishes a word. 2. The word is looked up in the languages that are on. 3. No language accepts it: it is marked. 4. The user asks for suggestions (right click, F7, `z=`). 5. The user picks one, and it replaces the word as one undo step. |
 | Scenari alternativi | 2a. A link, a name, code, a word with digits, in capitals or too long: not looked up. 2b. No language that is on has the word's alphabet: not marked. 2c. A dictionary is too slow: it is no longer used, and the settings say so. 4a. The text changes before the suggestions arrive: they are dropped. 5a. "Add to dictionary": the word is kept in the user's own list. 5b. "Ignore": it is accepted until the program ends. |
 | Postcondizioni | The message holds the correction. Nothing of the text was stored or sent. |
-| Tests | `sx-application/tests/spelling.rs`, `sx-presentation/tests/spelling.rs`, `simplex-lite/src/tests_spelling.rs`, `sx-spell/tests/dictionaries.rs` |
+| Tests | `caute-application/tests/spelling.rs`, `caute-presentation/tests/spelling.rs`, `caute/src/tests_spelling.rs`, `caute-spell/tests/dictionaries.rs` |
 
 ### UC15 Run a script on the message
 
@@ -440,7 +440,7 @@ test situations, each of which can be written as a test case in terms of the dom
 | Scenario principale | 1. The user asks for the scripts (F9, `!`, right click). 2. The executable files of the folder are listed. 3. The user picks one. 4. It gets the text on its standard input, in the background. 5. Its output replaces the text as one undo step. |
 | Scenari alternativi | 2a. No scripts: the folder and an example are shown, and the folder is made if the user asks. 2b. A file others can change, or not executable: named with the reason, not offered. 4a. Esc, the time limit, too much output: the script and what it started are killed, the text stays. 5a. It failed or printed nothing: the text stays, the reason is shown. 5b. The text or the chat changed meanwhile: the result is held and offered in that chat. |
 | Postcondizioni | The message holds the output. Nothing was sent. |
-| Tests | `sx-application/tests/scripts.rs`, `sx-presentation/tests/scripts.rs`, `simplex-lite/src/tests_scripts.rs`, `sx-platform/src/scripts.rs`, `scripts/run.rs` |
+| Tests | `caute-application/tests/scripts.rs`, `caute-presentation/tests/scripts.rs`, `caute/src/tests_scripts.rs`, `caute-platform/src/scripts.rs`, `scripts/run.rs` |
 
 ## 1.7 Traceability of this phase
 

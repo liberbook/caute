@@ -1,0 +1,16 @@
+[package]
+name = "caute-presentation"
+description = "View models and intents shared by every front end. No terminal, no pixels"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+caute-domain.workspace = true
+caute-application.workspace = true
+
+[dev-dependencies]
+caute-application = { workspace = true, features = ["testing"] }
+
+[lints]
+workspace = true

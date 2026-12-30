@@ -25,7 +25,7 @@ below is reconstructed from the tests that exist and is stated the way the book 
 | Screen logic | an `Intent` | the view models (`ChatListView`, `ConversationView`, `ComposerView`, `Modal`, `StatusView`) and the use case submitted | `App` on `FakeBackend` |
 | Terminal view | a key or terminal size | the characters drawn in a test buffer | presenter on `FakeBackend` |
 | Window view | a key, click or wake-up | the widget tree and the pixels (`Harness`, `--render out.png`) | `Shell` on a headless `Ui` |
-| Desktop adapter | a notification, preference write, lock | D-Bus messages on a fake bus, files written, lock held or refused | `sx_dbus::testing::FakeBus` |
+| Desktop adapter | a notification, preference write, lock | D-Bus messages on a fake bus, files written, lock held or refused | `caute_dbus::testing::FakeBus` |
 | Whole system | the scenarios UC1-UC10 run by two real cores on scratch folders | messages, files and groups pass between the two profiles | none (real core and network) |
 
 ## 4.2 The real tests, by layer
@@ -35,29 +35,29 @@ Counts are `#[test]` functions on `master` (unit tests in `src/` and integration
 
 | Crate | Layer | Tests | Kind | Where |
 |---|---|---|---|---|
-| `sx-domain` | domain | 34 | unit, functional | next to each type |
-| `sx-application` | application | 159 | unit (worker, notifications, network address parsing) and integration against `FakeBackend` | `tests/usecases.rs`, `reducer.rs`, `isolation.rs`, `links.rs`, `reports_and_reading.rs`, `scripts.rs`, `settings_and_details.rs`, `spelling.rs` |
-| `sx-presentation` | presentation | 177 | integration: intents in, view models out | `tests/presenter.rs`, `tests/reports_and_reading.rs`, `tests/scripts.rs`, `tests/spelling.rs`, `tests/who_reacted.rs`, unit tests in `src/` |
-| `sx-wire` | infrastructure | 37 | unit: decoding of fixtures, exact command strings (checked against the official `SimpleXAPI.kt`) | `src/commands.rs`, `src/responses.rs` |
-| `sx-gateway` | infrastructure | 137 | unit: mapping of recorded fixtures (`map/`, `session.rs`). End to end: 4 tests | `src/**`, `tests/e2e.rs` |
-| `sx-ffi` | infrastructure | 15 | unit (RTS options, record lock, output capture, inotify, process groups) | `src/` |
-| `sx-platform` | infrastructure | 109 | unit (paths, classic settings, preferences, notifier on `FakeBus`, opener, lock) and real scripts written by the tests | `src/` |
-| `sx-spell` | infrastructure | 16 | unit (encodings, locale and layout names) and the engine on small dictionaries made in the test; the real en, it and ru ones where installed | `src/`, `tests/dictionaries.rs` |
-| `sx-dbus` | infrastructure | 14 | unit (wire format, connection) | `src/` |
-| `sx-wiring` | composition | 11 | unit (settings precedence, guard) | `src/` |
-| `simplex-tui` | front end | 47 | draws into a test buffer | `src/ui/tests.rs`, `src/keys.rs` |
-| `sx-font` | front end support | 38 | unit (every table, on tables built in the tests), damaged fonts (`damage.rs`, with an `#[ignore]`d long run), digests of whole installed fonts (`golden.rs`) | `src/`, `tests/` |
-| `sx-draw` | front end support | 51 | unit (canvas, text, images) | `src/` |
-| `sx-ui` | front end support | 81 | unit + behaviour of widgets | `src/`, `tests/behaviour.rs` |
-| `sx-tray` | front end support | 15 | unit | `src/` |
-| `simplex-lite` | front end | 146 | drives `Shell` on a headless `Ui` | `src/tests.rs` and others |
-| `sx-probe` | tool | 0 | (a spike binary) | |
+| `caute-domain` | domain | 34 | unit, functional | next to each type |
+| `caute-application` | application | 159 | unit (worker, notifications, network address parsing) and integration against `FakeBackend` | `tests/usecases.rs`, `reducer.rs`, `isolation.rs`, `links.rs`, `reports_and_reading.rs`, `scripts.rs`, `settings_and_details.rs`, `spelling.rs` |
+| `caute-presentation` | presentation | 177 | integration: intents in, view models out | `tests/presenter.rs`, `tests/reports_and_reading.rs`, `tests/scripts.rs`, `tests/spelling.rs`, `tests/who_reacted.rs`, unit tests in `src/` |
+| `caute-wire` | infrastructure | 37 | unit: decoding of fixtures, exact command strings (checked against the official `SimpleXAPI.kt`) | `src/commands.rs`, `src/responses.rs` |
+| `caute-gateway` | infrastructure | 137 | unit: mapping of recorded fixtures (`map/`, `session.rs`). End to end: 4 tests | `src/**`, `tests/e2e.rs` |
+| `caute-ffi` | infrastructure | 15 | unit (RTS options, record lock, output capture, inotify, process groups) | `src/` |
+| `caute-platform` | infrastructure | 109 | unit (paths, classic settings, preferences, notifier on `FakeBus`, opener, lock) and real scripts written by the tests | `src/` |
+| `caute-spell` | infrastructure | 16 | unit (encodings, locale and layout names) and the engine on small dictionaries made in the test; the real en, it and ru ones where installed | `src/`, `tests/dictionaries.rs` |
+| `caute-dbus` | infrastructure | 14 | unit (wire format, connection) | `src/` |
+| `caute-wiring` | composition | 11 | unit (settings precedence, guard) | `src/` |
+| `caute-tui` | front end | 47 | draws into a test buffer | `src/ui/tests.rs`, `src/keys.rs` |
+| `caute-font` | front end support | 38 | unit (every table, on tables built in the tests), damaged fonts (`damage.rs`, with an `#[ignore]`d long run), digests of whole installed fonts (`golden.rs`) | `src/`, `tests/` |
+| `caute-draw` | front end support | 51 | unit (canvas, text, images) | `src/` |
+| `caute-ui` | front end support | 81 | unit + behaviour of widgets | `src/`, `tests/behaviour.rs` |
+| `caute-tray` | front end support | 15 | unit | `src/` |
+| `caute` | front end | 146 | drives `Shell` on a headless `Ui` | `src/tests.rs` and others |
+| `caute-probe` | tool | 0 | (a spike binary) | |
 
 Total: 1087 test functions.
 
 ### The fake backend
 
-`sx_application::testing::FakeBackend` (feature `testing`) implements **every port** in memory
+`caute_application::testing::FakeBackend` (feature `testing`) implements **every port** in memory
 (`testing/ports.rs`, `testing/settings.rs`, `testing/reports.rs`). `FakeBackend::seeded()` and
 `FakeBackend::demo()` give a few profiles, chats, messages, members, pictures and files
 (`testing/seed.rs`). Builder methods set up special cases: `with_passphrase`,
@@ -72,8 +72,8 @@ Liskov claim of `docs/PLAN.md` checkable: the same use-case tests could be run o
 
 ### Real-core end-to-end tests
 
-`crates/sx-gateway/tests/e2e.rs` has four tests, all `#[ignore]`d by default, because they need
-`libsimplex.so`, a scratch folder in `SX_E2E_DIR` and (three of them) network access to the
+`crates/caute-gateway/tests/e2e.rs` has four tests, all `#[ignore]`d by default, because they need
+`libsimplex.so`, a scratch folder in `CAUTE_E2E_DIR` and (three of them) network access to the
 SimpleX servers:
 
 | Test | What it runs |
@@ -90,7 +90,7 @@ through its interface with real collaborators.
 
 ```
 cargo test --workspace                       # everything except the ignored end-to-end tests
-SX_E2E_DIR=/tmp/scratch cargo test -p sx-gateway --test e2e -- --ignored
+CAUTE_E2E_DIR=/tmp/scratch cargo test -p caute-gateway --test e2e -- --ignored
 ```
 
 The end-to-end tests refuse a folder that already holds a database. They never touch the user's

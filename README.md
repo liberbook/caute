@@ -1,10 +1,10 @@
-# simplex-lite
+# Caute
 
 A small client for [SimpleX Chat](https://simplex.chat) on Linux, written in Rust, with two
 front ends:
 
-* `simplex-tui` runs in a terminal.
-* `simplex-lite` opens a window. It draws its own interface on the CPU (winit + softbuffer,
+* `caute-tui` runs in a terminal.
+* `caute` opens a window. It draws its own interface on the CPU (winit + softbuffer,
   and a font reader of its own). It uses no toolkit, no web engine and no GPU.
 
 Both run on the official SimpleX chat core, `libsimplex.so`, the library inside the installed
@@ -15,6 +15,8 @@ core reports.
 
 **This is not an official SimpleX Chat program and is not affiliated with SimpleX Chat Ltd.**
 "The official app" or "the classic app" below means the SimpleX Chat desktop app.
+
+The name is Spinoza's motto, *caute*: "with caution".
 
 What works: text chat and file exchange for contacts, groups and private notes. That
 includes the chat list with search, filters and tags; replies, edits, deletions (for me, for
@@ -50,9 +52,9 @@ Optional tools. Each one is looked up in `PATH`, and the program runs without it
 ## Build and run
 
 ```
-cargo build --release -p simplex-tui -p simplex-lite
-target/release/simplex-tui
-target/release/simplex-lite
+cargo build --release -p caute-tui -p caute
+target/release/caute-tui
+target/release/caute
 ```
 
 Release builds carry no demo data. To try the programs without a chat database, build with
@@ -74,19 +76,19 @@ default, so they do not ship in a normal build). A build without it says "this b
 demo data" and leaves `--demo`, `--render` and `--bench` out of `--help`.
 
 ```
-cargo build --release -p simplex-tui -p simplex-lite --features simplex-tui/demo,simplex-lite/demo
-target/release/simplex-tui --demo
-target/release/simplex-lite --demo
+cargo build --release -p caute-tui -p caute --features caute-tui/demo,caute/demo
+target/release/caute-tui --demo
+target/release/caute --demo
 ```
 
 The demo has two extra chats for looking at the message layout, "Dana" (direct) and
-"Hikers" (group), with the same 42 messages. `SX_DEMO_DENSITY=compact simplex-lite --demo`
+"Hikers" (group), with the same 42 messages. `CAUTE_DEMO_DENSITY=compact caute --demo`
 starts with compact messages.
 
-`SX_DEMO_CLOSE_TO_TRAY=1 simplex-lite --demo` starts the demo with "keep running in the
+`CAUTE_DEMO_CLOSE_TO_TRAY=1 caute --demo` starts the demo with "keep running in the
 tray" on, to see the tray icon without going through the settings.
 
-The window demo creates a scratch folder `simplex-lite-demo` in the system's temporary
+The window demo creates a scratch folder `caute-demo` in the system's temporary
 folder, so that its file chooser has something to show.
 
 The window demo checks spelling with the system's real dictionaries; words added there are
@@ -117,19 +119,19 @@ to one database would damage it. Before the database is opened, this client chec
   main class. It also looks in the kernel's lock table (`/proc/locks`) for the official
   app's lock on `<data>/simplex.started`. If it finds either, it refuses to start and says
   why.
-* whether another copy of this client holds the lock file `<data>/simplex-lite.lock`.
+* whether another copy of this client holds the lock file `<data>/caute.lock`.
 
 While this client runs, it also holds the official app's own lock on
 `<data>/simplex.started`. If you start the official app now, it takes this client for a
 running copy of itself and creates `<data>/simplex.show`. This client deletes that file at
 once, shows a notification and brings its own window to the front (the window client). The
 official app then closes without opening the data.
-(`sx-wiring/src/guard.rs`, `sx-platform/src/lock.rs`, `sx-platform/src/classic_probe.rs`.)
+(`caute-wiring/src/guard.rs`, `caute-platform/src/lock.rs`, `caute-platform/src/classic_probe.rs`.)
 
 The window client also opens only one window per data folder. If you start it a second time,
-the running window is shown and the second start ends (`simplex-lite/src/instance.rs`).
+the running window is shown and the second start ends (`caute/src/instance.rs`).
 This goes through a socket in `$XDG_RUNTIME_DIR`, or, when that is not set, in
-`~/.local/state/simplex-lite/run/` (created with mode 0700). A folder that is not the user's
+`~/.local/state/caute/run/` (created with mode 0700). A folder that is not the user's
 own or is open to others switches the feature off. Connections from other users are not
 answered, the only request is `show`, and two starts at the same moment take turns through
 a lock file beside the socket.
@@ -163,7 +165,7 @@ never stores a passphrase.
 A newer chat core may need to upgrade the database schema ("migrations"). This client never
 upgrades without asking. The core is first opened in report-only mode. If migrations are
 pending, the client lists them and asks. Only after you agree does it open the database again
-and apply them (`sx-gateway/src/session.rs`). If you refuse, the program exits.
+and apply them (`caute-gateway/src/session.rs`). If you refuse, the program exits.
 
 After an upgrade, an older core cannot open the database. This works in both directions:
 
@@ -178,7 +180,7 @@ After an upgrade, an older core cannot open the database. This works in both dir
 ### Using a separate folder instead
 
 ```
-simplex-tui --data-dir ~/simplex-lite-data
+caute-tui --data-dir ~/caute-data
 ```
 
 With `--data-dir` set to any folder other than the official one, nothing of the official
@@ -190,13 +192,13 @@ check is skipped too, because the official app does not use that folder. The loc
 
 | What | Where |
 |---|---|
-| Its settings (including `gui.ui_style`, `gui.key_mode`, `gui.theme`) | `$XDG_CONFIG_HOME/simplex-lite/preferences.properties` (`~/.config/simplex-lite/`). Only the user can read the file, and it is replaced in one step on every change. The same file is used whatever `--data-dir` is. |
-| What the core prints by itself (terminal client) | `$XDG_STATE_HOME/simplex-lite/core.log` (`~/.local/state/simplex-lite/`). It holds only the core's own output and is cut back when it grows over 512 KB. |
+| Its settings (including `gui.ui_style`, `gui.key_mode`, `gui.theme`) | `$XDG_CONFIG_HOME/caute/preferences.properties` (`~/.config/caute/`). Only the user can read the file, and it is replaced in one step on every change. The same file is used whatever `--data-dir` is. |
+| What the core prints by itself (terminal client) | `$XDG_STATE_HOME/caute/core.log` (`~/.local/state/caute/`). It holds only the core's own output and is cut back when it grows over 512 KB. |
 | Words you added to the spell checker (window client) | `words.txt` in the same folder, one word per line. Only the user can read it. |
 | Your scripts ([Scripts](#scripts)) | `scripts/` in the same folder. The program makes the folder only when you ask it to, and never puts anything in it. |
-| Font lookup cache (window client) | `$XDG_CACHE_HOME/simplex-lite/fonts.tsv` (`~/.cache/simplex-lite/`). Safe to delete. |
-| Lock file | `<data>/simplex-lite.lock`. It stays after exit and is harmless. |
-| "Show the window" socket (window client) | `$XDG_RUNTIME_DIR`, else `$XDG_STATE_HOME/simplex-lite/run/` (mode 0700). The socket is removed at exit; its `.lock` file beside it stays and is harmless. |
+| Font lookup cache (window client) | `$XDG_CACHE_HOME/caute/fonts.tsv` (`~/.cache/caute/`). Safe to delete. |
+| Lock file | `<data>/caute.lock`. It stays after exit and is harmless. |
+| "Show the window" socket (window client) | `$XDG_RUNTIME_DIR`, else `$XDG_STATE_HOME/caute/run/` (mode 0700). The socket is removed at exit; its `.lock` file beside it stays and is harmless. |
 
 The window client does not redirect the core's output. It goes to the standard output and
 standard error of wherever the program was started: a terminal, or the desktop session's
@@ -214,20 +216,20 @@ used:
   (receive pictures without asking, default on);
 * the 20 network keys: `NetworkUseSocksProxy`, `NetworkProxyHostPort`, `NetworkSessionMode`,
   `NetworkSMPProxyMode`, `NetworkSMPProxyFallback`, `NetworkHostMode`, the timeouts,
-  keep-alive and ping settings (`sx-gateway/src/network.rs`). A SOCKS proxy set in the
+  keep-alive and ping settings (`caute-gateway/src/network.rs`). A SOCKS proxy set in the
   official app is therefore used from the first connection.
 
 If you change one of these settings here, the new value is saved in this client's own
 settings (`network.<key>`, `privacy.encryptLocalFiles`, `privacy.acceptImages`). It does not
 change the official app. At each start, each key is taken from the first of these that has
 it: this client's saved value, then the official app's value, then the official default
-(`sx-wiring/src/settings.rs`).
+(`caute-wiring/src/settings.rs`).
 
 `ChatStopped` is read: if you stopped the chat in the official app, this client opens with
 the chat stopped and offers to start it. `ConfirmDBUpgrades` is not needed, because this
 client always asks before an upgrade.
 
-## Keys: terminal client (`simplex-tui`)
+## Keys: terminal client (`caute-tui`)
 
 `F1` (or `?` where no text is typed) shows these keys in the program.
 
@@ -310,7 +312,7 @@ attached.
 Mouse (off with `--no-mouse`): click to open or select, right-click for the menu, wheel to
 scroll.
 
-## Keys: window client (`simplex-lite`)
+## Keys: window client (`caute`)
 
 `F1` shows the keys in the program. Keys that are not listed here go to the widget in focus:
 typing, caret movement, selection and the clipboard in text fields; the keys of a menu or of
@@ -465,11 +467,11 @@ vim mode follows the design and standard mode keeps the old keys:
 
 A script is any program of yours that reads text and prints text: it can correct slips,
 change the case, translate, or ask a tool of your choice. Put it in
-`~/.config/simplex-lite/scripts/`, in any language, and make it executable for you alone:
+`~/.config/caute/scripts/`, in any language, and make it executable for you alone:
 
 ```sh
-mkdir -p -m 700 ~/.config/simplex-lite/scripts
-install -m 700 docs/examples/scripts/* ~/.config/simplex-lite/scripts/   # fix-typos, upper, reflow
+mkdir -p -m 700 ~/.config/caute/scripts
+install -m 700 docs/examples/scripts/* ~/.config/caute/scripts/   # fix-typos, upper, reflow
 ```
 
 A new one is as short as this:
@@ -567,7 +569,7 @@ never sent as text; an unknown one shows a notice. `//text` sends a message that
 | `/help` | keys and commands |
 | `/quit` | quit |
 
-The list lives in one registry (`sx_presentation::commands::COMMANDS`): the hints,
+The list lives in one registry (`caute_presentation::commands::COMMANDS`): the hints,
 completion, the help list (F1) and execution all read it.
 
 ### Tray (window client)
@@ -581,7 +583,7 @@ window, the unread count, "Keep running in tray when closed" (checked only when 
 choice), and Quit; the XEmbed menu follows the light/dark theme and takes ↑ ↓, Enter and Esc.
 
 What the window's close button does is asked the first time, as in the official app: "Keep
-SimpleX Lite running in the tray when the window is closed?", with "Remember my choice"
+Caute running in the tray when the window is closed?", with "Remember my choice"
 (on by default). Settings → "When the window is closed…" offers ask / keep running in the
 tray / quit. The choice is kept in the preference `window.close_to_tray` (`ask`, `tray` or
 `quit`; the `true` and `false` stored by earlier versions read as `tray` and `quit`). Without
@@ -593,10 +595,10 @@ separate setting for it), and closing the window then always quits.
 
 ## Command line
 
-`simplex-tui --help`:
+`caute-tui --help`:
 
 ```
-Usage: simplex-tui [OPTIONS]
+Usage: caute-tui [OPTIONS]
 
 Options:
   --demo             Run on built-in demo data (passphrase: demo); nothing is read or
@@ -611,10 +613,10 @@ Options:
   -h, --help         Show this text
 ```
 
-`simplex-lite --help`:
+`caute --help`:
 
 ```
-Usage: simplex-lite [OPTIONS]
+Usage: caute [OPTIONS]
 
 Options:
   --demo               Run on built-in demo data (passphrase: demo); nothing is read or written
@@ -659,80 +661,80 @@ A Cargo workspace of 17 crates in four layers. A crate depends only on crates fu
 The crate boundaries enforce this: a dependency in the wrong direction does not compile.
 
 ```
- FRONT ENDS     simplex-tui (bin)                 simplex-lite (bin)
+ FRONT ENDS     caute-tui (bin)                 caute (bin)
                 ratatui, crossterm                   |      |       \
-                     |                               |    sx-ui     sx-tray
+                     |                               |    caute-ui     caute-tray
                      |                               |  widgets      tray icon
                      |                               |      \       /
-                     |                               |      sx-draw    canvas, choice of fonts, images
+                     |                               |      caute-draw    canvas, choice of fonts, images
                      |                               |         |
-                     |                               |      sx-font    reads font files, fills glyphs
+                     |                               |      caute-font    reads font files, fills glyphs
                      \___________     _______________/
                                  \   /
- PRESENTATION               sx-presentation          view models, intents, presenter
+ PRESENTATION               caute-presentation          view models, intents, presenter
                                    |
- APPLICATION                sx-application           use cases, ports (traits), state, worker
+ APPLICATION                caute-application           use cases, ports (traits), state, worker
                                    |
- DOMAIN                       sx-domain              entities and rules; no IO, no dependencies
+ DOMAIN                       caute-domain              entities and rules; no IO, no dependencies
 
- COMPOSITION    sx-wiring    picks the real adapters for both front ends
+ COMPOSITION    caute-wiring    picks the real adapters for both front ends
                    |
- INFRASTRUCTURE    +-- sx-gateway    the application's ports on the chat core
-                   |      +-- sx-wire   JSON types and command strings of the core API
-                   |      '-- sx-ffi    libsimplex.so binding (the only crate with `unsafe`)
-                   |-- sx-spell      the system's Hunspell dictionaries and languages
-                   '-- sx-platform   Linux: paths, settings, locks, notifications, opener, clipboard
+ INFRASTRUCTURE    +-- caute-gateway    the application's ports on the chat core
+                   |      +-- caute-wire   JSON types and command strings of the core API
+                   |      '-- caute-ffi    libsimplex.so binding (the only crate with `unsafe`)
+                   |-- caute-spell      the system's Hunspell dictionaries and languages
+                   '-- caute-platform   Linux: paths, settings, locks, notifications, opener, clipboard
 
- TOOLS          sx-probe     loads the core on a scratch folder, times start-up, records fixtures
+ TOOLS          caute-probe     loads the core on a scratch folder, times start-up, records fixtures
 ```
 
 | Crate | Responsibility | Depends on |
 |---|---|---|
-| `sx-domain` | Profiles, chats, contacts, groups, members, messages, file transfers, formatted text; rules (what may be edited, deleted, moderated; what a role allows; ordering) | nothing |
-| `sx-application` | The ports (traits), one use-case type per action, the read-only `Queries`, `AppState` and its `Store` (observable, changed only by the reducer), `App` (ports + worker thread + event pump). The `testing` feature adds `FakeBackend` | sx-domain |
-| `sx-presentation` | `Presenter`: intents in, ready-to-draw views out (`ChatListVm`, `ConversationVm`, `ComposerVm`, modals, sheets, forms, the file browser, text fields) | sx-application, sx-domain |
-| `sx-wire` | The core's JSON as Rust types (tolerant: unknown tags are kept as `Unknown`), command-string builders | serde, serde_json |
-| `sx-ffi` | Loads `libsimplex.so`, starts the Haskell runtime once, frees every returned string; `RecordLock` (fcntl) and `OutputCapture` (fd 1 and 2) | libloading, libc |
-| `sx-gateway` | `CoreGateway` implements the core-backed ports; maps wire types to domain types (`map/`); start-up sequence, migrations, events | sx-domain, sx-application, sx-wire, sx-ffi, serde_json, image |
-| `sx-platform` | `DataPaths`, `ClassicSettings` (read-only), `FilePreferences`, `DataLock` + classic-app probes, `DesktopNotifier`, `SystemOpener`, `CommandClipboard`, `Osc52Clipboard`, `utc_offsets` (time zone table), core log | sx-domain, sx-application (std only) |
-| `sx-spell` | `HunspellFolders` (finds and reads the installed dictionaries), `SessionLanguages` (locale, X11 keyboard layouts); the only crate that knows `spellbook` | sx-application, spellbook, x11rb |
-| `sx-wiring` | `build()`: every port on the real core and this system; settings precedence; `SharedDataGuard`; `capture_core_output()` | sx-application, sx-gateway, sx-platform, sx-spell, sx-domain, sx-ffi |
-| `sx-draw` | Pixel canvas, fonts with fallback and colour emoji, text layout and hit testing, image decoding, PNG output | sx-font, image, unicode-segmentation |
-| `sx-font` | One face of a TrueType or OpenType file: characters, metrics, outlines, kerning, ligatures, emoji pictures; filling an outline into a coverage mask. Knows nothing of the program | nothing |
-| `sx-ui` | Retained widget tree (`Widget`, `Ui`), virtual list, text input, menus, dialogs, file chooser, window host, headless `Harness` | sx-draw, winit, softbuffer, arboard |
-| `sx-tray` | Tray icon: StatusNotifierItem over D-Bus, or XEmbed with a popup menu | sx-draw, sx-dbus, x11rb |
-| `sx-dbus` | A small hand-written D-Bus client: session bus address, SASL EXTERNAL, marshalling, messages | (std only) |
-| `simplex-tui` | Terminal front end: draws views, maps keys and mouse to intents | sx-domain, sx-application (`testing` with the `demo` feature), sx-presentation, sx-wiring, ratatui, crossterm, unicode-width |
-| `simplex-lite` | Window front end: `Shell` reconciles widgets with views; key map, tray, single window | sx-domain, sx-application (`testing` with the `demo` feature), sx-presentation, sx-wiring, sx-ui, sx-tray |
-| `sx-probe` | Measurement and fixture tool on a scratch folder | sx-ffi |
+| `caute-domain` | Profiles, chats, contacts, groups, members, messages, file transfers, formatted text; rules (what may be edited, deleted, moderated; what a role allows; ordering) | nothing |
+| `caute-application` | The ports (traits), one use-case type per action, the read-only `Queries`, `AppState` and its `Store` (observable, changed only by the reducer), `App` (ports + worker thread + event pump). The `testing` feature adds `FakeBackend` | caute-domain |
+| `caute-presentation` | `Presenter`: intents in, ready-to-draw views out (`ChatListVm`, `ConversationVm`, `ComposerVm`, modals, sheets, forms, the file browser, text fields) | caute-application, caute-domain |
+| `caute-wire` | The core's JSON as Rust types (tolerant: unknown tags are kept as `Unknown`), command-string builders | serde, serde_json |
+| `caute-ffi` | Loads `libsimplex.so`, starts the Haskell runtime once, frees every returned string; `RecordLock` (fcntl) and `OutputCapture` (fd 1 and 2) | libloading, libc |
+| `caute-gateway` | `CoreGateway` implements the core-backed ports; maps wire types to domain types (`map/`); start-up sequence, migrations, events | caute-domain, caute-application, caute-wire, caute-ffi, serde_json, image |
+| `caute-platform` | `DataPaths`, `ClassicSettings` (read-only), `FilePreferences`, `DataLock` + classic-app probes, `DesktopNotifier`, `SystemOpener`, `CommandClipboard`, `Osc52Clipboard`, `utc_offsets` (time zone table), core log | caute-domain, caute-application (std only) |
+| `caute-spell` | `HunspellFolders` (finds and reads the installed dictionaries), `SessionLanguages` (locale, X11 keyboard layouts); the only crate that knows `spellbook` | caute-application, spellbook, x11rb |
+| `caute-wiring` | `build()`: every port on the real core and this system; settings precedence; `SharedDataGuard`; `capture_core_output()` | caute-application, caute-gateway, caute-platform, caute-spell, caute-domain, caute-ffi |
+| `caute-draw` | Pixel canvas, fonts with fallback and colour emoji, text layout and hit testing, image decoding, PNG output | caute-font, image, unicode-segmentation |
+| `caute-font` | One face of a TrueType or OpenType file: characters, metrics, outlines, kerning, ligatures, emoji pictures; filling an outline into a coverage mask. Knows nothing of the program | nothing |
+| `caute-ui` | Retained widget tree (`Widget`, `Ui`), virtual list, text input, menus, dialogs, file chooser, window host, headless `Harness` | caute-draw, winit, softbuffer, arboard |
+| `caute-tray` | Tray icon: StatusNotifierItem over D-Bus, or XEmbed with a popup menu | caute-draw, caute-dbus, x11rb |
+| `caute-dbus` | A small hand-written D-Bus client: session bus address, SASL EXTERNAL, marshalling, messages | (std only) |
+| `caute-tui` | Terminal front end: draws views, maps keys and mouse to intents | caute-domain, caute-application (`testing` with the `demo` feature), caute-presentation, caute-wiring, ratatui, crossterm, unicode-width |
+| `caute` | Window front end: `Shell` reconciles widgets with views; key map, tray, single window | caute-domain, caute-application (`testing` with the `demo` feature), caute-presentation, caute-wiring, caute-ui, caute-tray |
+| `caute-probe` | Measurement and fixture tool on a scratch folder | caute-ffi |
 
-`--demo` runs on `FakeBackend` from the `testing` feature of `sx-application`. Each front end
+`--demo` runs on `FakeBackend` from the `testing` feature of `caute-application`. Each front end
 turns that feature on only through its own `demo` feature (and for its tests, as a
 dev-dependency), so normal builds do not contain it.
 
 ### Layering rules
 
-* `sx-domain` depends on nothing. `sx-application` depends only on `sx-domain`.
-  `sx-presentation` depends only on these two: no terminal, no pixels, no JSON.
-* `sx-wire`, `sx-ffi`, `sx-gateway` and `sx-platform` are infrastructure. No inner crate
+* `caute-domain` depends on nothing. `caute-application` depends only on `caute-domain`.
+  `caute-presentation` depends only on these two: no terminal, no pixels, no JSON.
+* `caute-wire`, `caute-ffi`, `caute-gateway` and `caute-platform` are infrastructure. No inner crate
   depends on them. Wire types never reach an inner layer: the gateway maps them first.
-* Concrete adapters are chosen in one shared place, `sx_wiring::build`, and in each binary's
+* Concrete adapters are chosen in one shared place, `caute_wiring::build`, and in each binary's
   `main.rs`, which picks between that and the demo backend.
-* `unsafe` is forbidden by a workspace lint everywhere except `sx-ffi`, where every
+* `unsafe` is forbidden by a workspace lint everywhere except `caute-ffi`, where every
   `unsafe` block must carry a `SAFETY` comment (`clippy::undocumented_unsafe_blocks = deny`).
 
 ### The application boundary: use cases and queries
 
 Outer layers reach the application only through `App`:
 
-* **Use cases** (`sx-application/src/usecases/`, one module per concept: `chats`, `messages`,
+* **Use cases** (`caute-application/src/usecases/`, one module per concept: `chats`, `messages`,
   `files`, `people`, `groups`, `members`, `linking`, `links`, `preferences`, `profiles`,
   `reports`, `session`, `settings`, `database`) are everything that changes the core or the
   state. Each is a type built by an `App` method (for example
   `app.group_membership().leave(g)`, `app.manage_address().create()`,
   `app.change_servers().save(..)`, ...), borrows only the ports it needs, checks the domain
   rule, calls the port and reports the result to the store as a `DomainEvent`.
-* **Queries** (`App::queries()`, `sx-application/src/queries.rs`) answer read-only questions
+* **Queries** (`App::queries()`, `caute-application/src/queries.rs`) answer read-only questions
   that are not application state (contact details, settings pages, who reacted, the bytes
   of a picture). The facade offers no method that changes anything.
 * `App::ports()` is private to the application crate. Tests and the end-to-end test that
@@ -743,7 +745,7 @@ Outer layers reach the application only through `App`:
 
 ### Ports
 
-Defined in `crates/sx-application/src/ports.rs` and `ports/`. All are implemented by
+Defined in `crates/caute-application/src/ports.rs` and `ports/`. All are implemented by
 `FakeBackend`. `Connections` makes and answers connections (invitations, the plan of a link
 with its preview, connecting at once, requests, the address); `PreparedConnections` only
 makes a chat for a link and connects it later. `ProfileControl` hides, shows and deletes
@@ -751,30 +753,30 @@ profiles; `Profiles` lists, creates, switches, renames and mutes them.
 
 | Group | Ports | Real implementation |
 |---|---|---|
-| Chat core | `Session`, `EventStream`, `Profiles`, `ChatRepository`, `Messaging`, `FileTransfers`, `LocalFiles`, `Markdown`, `Connections`, `Contacts`, `Groups`, `ChatPreferences`, `MessageLifetimes`, `GroupMembers`, `ReactionDetails`, `GroupLinks`, `TagEditor`, `PreparedConnections`, `Servers`, `Database`, `CoreControl`, `Privacy`, `ProfileEditor`, `Console`, `Reports`, `ChatOpening`, `ProfileControl`, `DataReset` | `sx_gateway::CoreGateway` |
-| Network | `NetworkControl` | `sx_wiring` `SavedNetwork` (the gateway, plus saving to preferences) |
-| Platform | `Preferences`, `PassphraseSource`, `InstanceGuard`, `Notifier`, `Opener`, `Clipboard` | `FilePreferences`, `ClassicSettings`, `SharedDataGuard` over `DataLock`, `DesktopNotifier`, `SystemOpener`, `CommandClipboard` / `Osc52Clipboard` (terminal) or the window's clipboard thread (`simplex-lite/src/clipboard.rs`) |
+| Chat core | `Session`, `EventStream`, `Profiles`, `ChatRepository`, `Messaging`, `FileTransfers`, `LocalFiles`, `Markdown`, `Connections`, `Contacts`, `Groups`, `ChatPreferences`, `MessageLifetimes`, `GroupMembers`, `ReactionDetails`, `GroupLinks`, `TagEditor`, `PreparedConnections`, `Servers`, `Database`, `CoreControl`, `Privacy`, `ProfileEditor`, `Console`, `Reports`, `ChatOpening`, `ProfileControl`, `DataReset` | `caute_gateway::CoreGateway` |
+| Network | `NetworkControl` | `caute_wiring` `SavedNetwork` (the gateway, plus saving to preferences) |
+| Platform | `Preferences`, `PassphraseSource`, `InstanceGuard`, `Notifier`, `Opener`, `Clipboard` | `FilePreferences`, `ClassicSettings`, `SharedDataGuard` over `DataLock`, `DesktopNotifier`, `SystemOpener`, `CommandClipboard` / `Osc52Clipboard` (terminal) or the window's clipboard thread (`caute/src/clipboard.rs`) |
 | Calls | `CallHandler` | `NoCalls` (null object) |
-| Spelling | `DictionarySource`, `Dictionary`, `SystemLanguages`, `PersonalWords` | `sx_spell` `HunspellFolders`, `SessionLanguages`; `sx_platform::WordFile`; `NoSpelling` (null object) |
-| Scripts | `ScriptFolder`, `ScriptRunner` (gives a `RunningScript`) | `sx_platform` `ScriptDir`, `ScriptProcesses`; `NoScripts` (null object) |
+| Spelling | `DictionarySource`, `Dictionary`, `SystemLanguages`, `PersonalWords` | `caute_spell` `HunspellFolders`, `SessionLanguages`; `caute_platform::WordFile`; `NoSpelling` (null object) |
+| Scripts | `ScriptFolder`, `ScriptRunner` (gives a `RunningScript`) | `caute_platform` `ScriptDir`, `ScriptProcesses`; `NoScripts` (null object) |
 
 ### Patterns used, and where
 
 | Pattern | Where | Problem it solves |
 |---|---|---|
-| Ports and adapters | `sx-application` ports; `CoreGateway`, `sx-platform` types | The application is tested without the core or the desktop |
-| Adapter / anti-corruption layer | `sx-gateway/src/map/` | Only the mappers know the core's JSON, which changes between versions |
-| Facade | `sx_ffi::Core`, `sx_ffi::Runtime` | Pointers, `free` and runtime start behind a safe handle |
+| Ports and adapters | `caute-application` ports; `CoreGateway`, `caute-platform` types | The application is tested without the core or the desktop |
+| Adapter / anti-corruption layer | `caute-gateway/src/map/` | Only the mappers know the core's JSON, which changes between versions |
+| Facade | `caute_ffi::Core`, `caute_ffi::Runtime` | Pointers, `free` and runtime start behind a safe handle |
 | Repository | `ChatRepository` | Chat list and message pages read like a collection |
-| Command | `sx_presentation::Intent`; use-case types (`usecases/`); the slash-command registry `sx_presentation::commands`; the vim bindings table `sx_presentation::keymode::NORMAL_KEYS` | One action vocabulary for two front ends and for tests; one source for commands and keys, their hints and help |
-| Strategy / Abstract factory | `simplex-lite/src/view/style` (`Style`, implemented by `normal`, `minimal`), chosen in `shell.rs` | One setting changes the whole family of widgets; a style difference lives in its own module |
-| Observer | `Store::subscribe` (`sx-application/src/state.rs`), used by `Presenter::new` | Front ends are woken only when state changed |
+| Command | `caute_presentation::Intent`; use-case types (`usecases/`); the slash-command registry `caute_presentation::commands`; the vim bindings table `caute_presentation::keymode::NORMAL_KEYS` | One action vocabulary for two front ends and for tests; one source for commands and keys, their hints and help |
+| Strategy / Abstract factory | `caute/src/view/style` (`Style`, implemented by `normal`, `minimal`), chosen in `shell.rs` | One setting changes the whole family of widgets; a style difference lives in its own module |
+| Observer | `Store::subscribe` (`caute-application/src/state.rs`), used by `Presenter::new` | Front ends are woken only when state changed |
 | Reducer | `AppState::apply(&DomainEvent) -> Changes`, the only writer of the state (`Store` has `dispatch` and `take_notice`, no direct update) | Incoming events and local results change state the same way |
 | Facade | `App::queries()` (`Queries`) | The presentation layer can ask questions but cannot reach a mutating port method |
 | State | `Phase` (`Locked`, `Unlocking`, `WrongPassphrase`, `UpgradeNeeded`, `NoProfile`, `Running`, `Stopped`, `Failed`); `ComposerMode`; `TransferState`; the vim key mode (`keymode::step`, `Pending`) | Each state allows different actions |
 | Null object | `NoCalls`, `SilentNotifier` | Calls and notifications are optional without `if`s |
-| Composite | `sx_ui::Widget` tree | Layout, painting and hit testing walk one structure |
-| MVVM | `sx-presentation` + both front ends | Screen logic is written once |
+| Composite | `caute_ui::Widget` tree | Layout, painting and hit testing walk one structure |
+| MVVM | `caute-presentation` + both front ends | Screen logic is written once |
 | Decorator | `SharedDataGuard` wraps a `DataLock`; `SavedNetwork` wraps the gateway | Extra behaviour without changing the wrapped type |
 | Composite probe | `ClassicProbes` (several `ClassicAppProbe`s) | Lock-table and process checks combined |
 
@@ -782,23 +784,23 @@ profiles; `Profiles` lists, creates, switches, renames and mutes them.
 
 | To add | Implement | Example in the tree |
 |---|---|---|
-| Calls | `sx_application::ports::CallHandler` | `NoCalls` |
-| Another notification mechanism | `ports::Notifier` | `sx_platform::DesktopNotifier`, `SilentNotifier` |
-| Another way to open files | `ports::Opener` | `sx_platform::SystemOpener` |
-| Another spelling engine | `ports::DictionarySource` and `ports::Dictionary` | `sx_spell::HunspellFolders` |
-| Another way to run scripts (a sandbox) | `ports::ScriptRunner` | `sx_platform::ScriptProcesses` |
-| Another clipboard | `ports::Clipboard` (application) or `sx_ui::Clipboard` (widgets) | `CommandClipboard`, `Osc52Clipboard`, `sx_ui::ArboardClipboard` |
-| Another passphrase source (keyring) | `ports::PassphraseSource` | `sx_platform::ClassicSettings` |
-| Another check for a running official app | `sx_platform::ClassicAppProbe` | `LockTableProbe`, `ProcessScan` |
-| Another way to make video previews | `sx_gateway::FrameSource` | `sx_gateway::Ffmpeg` |
-| Another font source or shaping engine | `sx_draw` `FontLocator`, or `FontMetrics` + `GlyphSource` | `Fontconfig`, `FontSet`, `FixedFonts` (tests) |
-| Another file system view for the file browser | `sx_presentation::files::Folders` | `LocalFolders` |
-| Another front end | feed `Intent`s to `sx_presentation::Presenter`, draw its views | `crates/simplex-tui/src/run.rs`, `crates/simplex-lite/src/shell.rs` |
-| Other key bindings | map keys to `KeyAction` / `Intent` | `crates/simplex-tui/src/keys.rs`, `crates/simplex-lite/src/keys.rs` |
-| Another interface style (window) | `view::style::Style` in a module beside `normal`, `minimal`; a `UiStyle` variant; one arm in `view::style::for_setting` | `crates/simplex-lite/src/view/style/` |
-| Another slash command | one entry in `sx_presentation::commands::COMMANDS` and one arm in `parse`/`Command::intents` | `/mute` |
-| Another palette | `sx_draw::Look` and its tokens in `theme.rs` (with the contrast test) | `Look::Terminal`, `Look::Soft` |
-| A new core-backed capability | a new port trait in `sx-application`, implemented on `CoreGateway` and `FakeBackend`, added to `Ports` | `Reports` (`ports/reports.rs`, `sx-gateway/src/reports.rs`) |
+| Calls | `caute_application::ports::CallHandler` | `NoCalls` |
+| Another notification mechanism | `ports::Notifier` | `caute_platform::DesktopNotifier`, `SilentNotifier` |
+| Another way to open files | `ports::Opener` | `caute_platform::SystemOpener` |
+| Another spelling engine | `ports::DictionarySource` and `ports::Dictionary` | `caute_spell::HunspellFolders` |
+| Another way to run scripts (a sandbox) | `ports::ScriptRunner` | `caute_platform::ScriptProcesses` |
+| Another clipboard | `ports::Clipboard` (application) or `caute_ui::Clipboard` (widgets) | `CommandClipboard`, `Osc52Clipboard`, `caute_ui::ArboardClipboard` |
+| Another passphrase source (keyring) | `ports::PassphraseSource` | `caute_platform::ClassicSettings` |
+| Another check for a running official app | `caute_platform::ClassicAppProbe` | `LockTableProbe`, `ProcessScan` |
+| Another way to make video previews | `caute_gateway::FrameSource` | `caute_gateway::Ffmpeg` |
+| Another font source or shaping engine | `caute_draw` `FontLocator`, or `FontMetrics` + `GlyphSource` | `Fontconfig`, `FontSet`, `FixedFonts` (tests) |
+| Another file system view for the file browser | `caute_presentation::files::Folders` | `LocalFolders` |
+| Another front end | feed `Intent`s to `caute_presentation::Presenter`, draw its views | `crates/caute-tui/src/run.rs`, `crates/caute/src/shell.rs` |
+| Other key bindings | map keys to `KeyAction` / `Intent` | `crates/caute-tui/src/keys.rs`, `crates/caute/src/keys.rs` |
+| Another interface style (window) | `view::style::Style` in a module beside `normal`, `minimal`; a `UiStyle` variant; one arm in `view::style::for_setting` | `crates/caute/src/view/style/` |
+| Another slash command | one entry in `caute_presentation::commands::COMMANDS` and one arm in `parse`/`Command::intents` | `/mute` |
+| Another palette | `caute_draw::Look` and its tokens in `theme.rs` (with the contrast test) | `Look::Terminal`, `Look::Soft` |
+| A new core-backed capability | a new port trait in `caute-application`, implemented on `CoreGateway` and `FakeBackend`, added to `Ports` | `Reports` (`ports/reports.rs`, `caute-gateway/src/reports.rs`) |
 
 More detail, including how one action flows through all layers, is in
 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
@@ -809,7 +811,7 @@ These numbers were measured during development on one recent laptop, with a rele
 core 7.1.6.
 
 The chat core is the largest part of memory. It is the same library the official app loads.
-`sx-probe` loads it on a fresh scratch folder, without network (`sx-probe --data-dir DIR`):
+`caute-probe` loads it on a fresh scratch folder, without network (`caute-probe --data-dir DIR`):
 
 | Step | Time | Resident memory after it |
 |---|---|---|
@@ -824,8 +826,8 @@ The user interface without the core, in demo mode:
 
 | Measurement | Result | How |
 |---|---|---|
-| Terminal client, resident memory, chat list shown | 4.5 MB | `simplex-tui --demo` in tmux 120×40, `VmRSS` |
-| Window client, resident memory, unlock screen | 16 MB | `simplex-lite --demo --no-tray`, `VmRSS` after 2 s |
+| Terminal client, resident memory, chat list shown | 4.5 MB | `caute-tui --demo` in tmux 120×40, `VmRSS` |
+| Window client, resident memory, unlock screen | 16 MB | `caute --demo --no-tray`, `VmRSS` after 2 s |
 | Window client, resident memory, chat list (1100×720) | 28 MB | `--demo --passphrase-demo --no-tray`, `VmRSS` after 3 s |
 | Window client, first frame after process start | 7-17 ms | `--stats` |
 | First frame without a window (fonts loaded, glyphs drawn) | 10-22 ms | `--bench` |
@@ -836,7 +838,7 @@ The user interface without the core, in demo mode:
 | Memory for the dictionaries of two languages | 22 MB, once something is written | same |
 | One wheel notch in the conversation | 0.35 ms average, 2.1 ms worst | same |
 | An incoming message (state, views, row appended, layout, paint) | 1.6-2.0 ms average, 3.9 ms worst | same |
-| Binary size (stripped, thin LTO) | `simplex-tui` 6.8 MB, `simplex-lite` 11.6 MB (0.65 MB of it spelling) | `ls -l` |
+| Binary size (stripped, thin LTO) | `caute-tui` 6.8 MB, `caute` 11.6 MB (0.65 MB of it spelling) | `ls -l` |
 
 So on real data, expect roughly 150 MB for the core plus 5-30 MB for the interface. Memory
 grows with what the core loads. This was not measured on a large real database.
@@ -844,11 +846,11 @@ grows with what the core loads. This was not measured on a large real database.
 To measure again:
 
 ```
-cargo build --release -p sx-probe -p simplex-lite --features simplex-lite/demo
-target/release/sx-probe --data-dir /tmp/some-new-empty-folder [--alloc MB --heap MB --moving-gc --start]
-target/release/simplex-lite --demo --bench --open-chat "Rust friends"
-target/release/simplex-lite --demo --passphrase-demo --exit-after-ms 3000 --stats
-cargo run --release -p sx-ui --example gallery -- --bench      # the widget toolkit alone
+cargo build --release -p caute-probe -p caute --features caute/demo
+target/release/caute-probe --data-dir /tmp/some-new-empty-folder [--alloc MB --heap MB --moving-gc --start]
+target/release/caute --demo --bench --open-chat "Rust friends"
+target/release/caute --demo --passphrase-demo --exit-after-ms 3000 --stats
+cargo run --release -p caute-ui --example gallery -- --bench      # the widget toolkit alone
 ```
 
 Without `--open-chat`, `--bench` opens the demo's chat with Bob, so that the typing, wheel
@@ -863,27 +865,27 @@ tests drive the `Shell` over a headless `Ui`. The terminal client's tests draw i
 ratatui test buffer.
 
 ```
-cargo test -p sx-domain -p sx-wire -p sx-platform -p sx-spell -p sx-wiring -p sx-gateway -p sx-font -p sx-draw -p sx-ui -p sx-tray
-cargo test -p sx-application --features testing     # the fake backend and the use-case tests need the feature
-cargo test -p sx-presentation -p simplex-tui -p simplex-lite
+cargo test -p caute-domain -p caute-wire -p caute-platform -p caute-spell -p caute-wiring -p caute-gateway -p caute-font -p caute-draw -p caute-ui -p caute-tray
+cargo test -p caute-application --features testing     # the fake backend and the use-case tests need the feature
+cargo test -p caute-presentation -p caute-tui -p caute
 cargo clippy -p <crate> --all-targets
 ```
 
 `cargo test --workspace` also works. The binaries turn on the `testing` feature for the
-whole workspace build. Without `--features testing`, `cargo test -p sx-application` skips
+whole workspace build. Without `--features testing`, `cargo test -p caute-application` skips
 `tests/usecases.rs`, `tests/more.rs` and `tests/later.rs`.
 
 ### End-to-end tests on the real core
 
-`crates/sx-gateway/tests/e2e.rs` runs the gateway on the real `libsimplex.so` with fresh
+`crates/caute-gateway/tests/e2e.rs` runs the gateway on the real `libsimplex.so` with fresh
 profiles in scratch folders. All four tests are `#[ignore]`d by default. Two of them
 (`two_profiles_talk_through_the_ports`, `later_fixes_on_the_real_core`) use the public
 SimpleX servers, so they need network access and take several minutes. The other two need
 only the core:
 
 ```
-mkdir /tmp/sx-e2e            # must not hold a database: the test refuses otherwise
-SX_E2E_DIR=/tmp/sx-e2e cargo test -p sx-gateway --test e2e -- --ignored --nocapture
+mkdir /tmp/caute-e2e            # must not hold a database: the test refuses otherwise
+CAUTE_E2E_DIR=/tmp/caute-e2e cargo test -p caute-gateway --test e2e -- --ignored --nocapture
 ```
 
 `SIMPLEX_LIB` selects another core. The steps include: connecting by a one-time link and by
@@ -929,14 +931,14 @@ with 120 unread messages read page by page. Each step prints `[PASS]` or `[FAIL]
   read it. Without a clipboard tool, the terminal client sends it to the terminal (OSC 52),
   which may pass it on, for example over SSH.
 * **Core output.** The terminal client writes what the core prints by itself to
-  `~/.local/state/simplex-lite/core.log` (up to 512 KB). The window client leaves it on
+  `~/.local/state/caute/core.log` (up to 512 KB). The window client leaves it on
   standard output and standard error. What the core prints there is up to the core.
 * **Developer console.** Raw commands and events are kept in memory only while recording is
   on (`developer.recordConsole`, off by default). They are not written to disk.
 * **Network settings** from the official app (SOCKS proxy, private routing and others) are
   applied before the chat starts. With `--data-dir` on another folder they are not, and the
   official defaults are used. This client's own saved network settings
-  (`~/.config/simplex-lite/preferences.properties`) apply to **every** data folder.
+  (`~/.config/caute/preferences.properties`) apply to **every** data folder.
 * Opening files and links uses `xdg-open`. Names that `xdg-open` could read as an option are
   refused.
 
@@ -948,14 +950,14 @@ with 120 unread messages read page by page. Each step prints `[PASS]` or `[FAIL]
 ./install.sh --no-build         # install what is already in target/release ($CARGO_TARGET_DIR)
 ./install.sh --with-demo        # build with the demo data (--demo); normal installs have none
 
-cargo build --release -p simplex-tui -p simplex-lite      # system-wide: build as yourself,
+cargo build --release -p caute-tui -p caute      # system-wide: build as yourself,
 sudo PREFIX=/usr/local ./install.sh --no-build            # then install as root
 ```
 
-The script installs `bin/simplex-tui`, `bin/simplex-lite`,
-`share/applications/simplex-lite.desktop` (its `Exec` set to the installed program's full
-path), `share/icons/hicolor/scalable/apps/simplex-lite.svg` and the same icon as PNG in
-48, 64, 128 and 256 px (`share/icons/hicolor/<n>x<n>/apps/simplex-lite.png`, for desktops
+The script installs `bin/caute-tui`, `bin/caute`,
+`share/applications/caute.desktop` (its `Exec` set to the installed program's full
+path), `share/icons/hicolor/scalable/apps/caute.svg` and the same icon as PNG in
+48, 64, 128 and 256 px (`share/icons/hicolor/<n>x<n>/apps/caute.png`, for desktops
 that do not draw SVG icons) under
 `${PREFIX:-$HOME/.local}`, and refreshes the desktop and icon caches when their tools exist.
 Running it again replaces the files. As root it refuses to run unless `PREFIX` is given.
@@ -1013,14 +1015,14 @@ Known gaps, from the code:
   pictures (`CBDT` or `sbix`); layered vector emoji (`COLR`, `SVG`) are not drawn in colour.
 * **Window title on GNOME with Wayland.** The title bar there has its buttons but no text.
 * **Wayland app id.** The window client does not set one. On X11 its `WM_CLASS` is the
-  program name, `simplex-lite`, which matches the `.desktop` file. On Wayland, some
+  program name, `caute`, which matches the `.desktop` file. On Wayland, some
   compositors may not link the window with its menu entry and icon.
 * **One window.** No separate windows for chats or images.
-* The settings sheet shows the client as `simplex-lite` in both front ends.
+* The settings sheet shows the client as `caute` in both front ends.
 * Only Linux. The core path, locks and tools are Linux-specific.
 * Tested only against chat core 7.1.6.
 
 ## License
 
 AGPL-3.0-only (workspace `Cargo.toml`). The canvas, font lookup, glyph cache and PNG writer
-in `sx-draw` started as copies from an earlier program of the same author (MIT OR Apache-2.0).
+in `caute-draw` started as copies from an earlier program of the same author (MIT OR Apache-2.0).

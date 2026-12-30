@@ -1,0 +1,13 @@
+[package]
+name = "caute-dbus"
+description = "A small hand-written D-Bus client: session bus address, SASL EXTERNAL, marshalling, messages"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[features]
+# `testing::FakeBus`, the bus daemon's side of a socket pair, for other crates' tests.
+testing = []
+
+[lints]
+workspace = true

@@ -1,6 +1,6 @@
-# SimpleX Lite: architecture documentation
+# Caute: architecture documentation
 
-This folder documents the architecture of SimpleX Lite as it is on the `master` branch (commit
+This folder documents the architecture of Caute as it is on the `master` branch (commit
 `46d4fa5`). It follows the method of A. Natali and A. Molesini, *Costruire sistemi software:
 dai modelli al codice* ("Building software systems: from models to code"; the PDF copy in
 `book/Indice-Natali.pdf`). Page numbers are the book's printed page numbers. The PDF page
@@ -66,8 +66,8 @@ block. All Mermaid blocks were rendered with mermaid-cli 11.4.2 while this folde
 
 | Notation | Meaning |
 |---|---|
-| `<<entity>>` | domain entity with identity (`sx-domain`) |
-| `<<value object>>` | immutable value without identity (`sx-domain`) |
+| `<<entity>>` | domain entity with identity (`caute-domain`) |
+| `<<value object>>` | immutable value without identity (`caute-domain`) |
 | `<<port>>` | interface (Rust trait) owned by the application layer |
 | `<<use case>>` | application-layer use case type (one action) |
 | `<<adapter>>` | implements a port on a technology (core, D-Bus, files, processes) |
@@ -91,16 +91,15 @@ written without the lifetime.
 
 This documents `master`. A branch, `ui-styles`, is being developed in the same checkout. It
 plans a **style seam** with two interface styles (normal, minimal), a **key-mode
-state machine** and a **slash-command registry**, touching `crates/simplex-lite/src/view/`,
-`sx-presentation`, `sx-ui` and `sx-draw`. Its details are still changing, and nothing from it is
+state machine** and a **slash-command registry**, touching `crates/caute/src/view/`,
+`caute-presentation`, `caute-ui` and `caute-draw`. Its details are still changing, and nothing from it is
 drawn here. When it is merged, check sections 3-4 of [06-design-structure.md](06-design-structure.md)
 and [08-design-behaviour.md](08-design-behaviour.md) first.
 
 ## Sources used
 
-- The book, read in full: text extraction for every page, with the pages on layers, logical
-  architecture and the worked example (PDF 113-118, 127-132, 151-157) also checked as page
-  images, because the extraction loses italic and bold words and all figures.
+- The book, including its pages on layers, logical architecture and the worked example
+  (PDF 113-118, 127-132, 151-157).
 - `README.md`, `docs/ARCHITECTURE.md`, `docs/PLAN.md`, `docs/RULES.md` at `master`.
 - The sources of all 15 crates at `master`, and `cargo tree -p <crate> --depth 1 --edges normal`
   for each crate.
