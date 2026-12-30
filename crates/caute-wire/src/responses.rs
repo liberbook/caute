@@ -72,7 +72,9 @@ tolerant_enum! {
         // ---- chat items
         NewChatItems { #[serde(default, deserialize_with = "lenient_vec")] chat_items: Vec<AChatItem> },
         ChatItemsStatusesUpdated { #[serde(default, deserialize_with = "lenient_vec")] chat_items: Vec<AChatItem> },
-        ChatItemUpdated { chat_item: Box<AChatItem> },
+        /// The event names the field `chatItemUpdate` from core 7.2 on; the
+        /// answer to the command kept `chatItem`.
+        ChatItemUpdated { #[serde(alias = "chatItemUpdate")] chat_item: Box<AChatItem> },
         ChatItemNotChanged { chat_item: Box<AChatItem> },
         ChatItemReaction { #[serde(default)] added: bool, reaction: Box<ACIReaction> },
         ChatItemsDeleted {
@@ -463,6 +465,13 @@ mod tests {
         let Response::ChatItemsStatusesUpdated { chat_items } = response("event_chat_items_statuses_updated") else { panic!() };
         assert_eq!(chat_items[0].chat_item.meta.item_status, CIStatus::SndRcvd);
         let Response::ChatItemUpdated { chat_item } = response("event_chat_item_updated") else { panic!() };
+        assert!(chat_item.chat_item.meta.item_edited);
+        // The same event as core 7.2 writes it.
+        let (_, recorded) = ENVELOPES.iter().find(|(name, _)| *name == "event_chat_item_updated").unwrap();
+        let renamed = recorded.replacen("\"chatItem\":", "\"chatItemUpdate\":", 1);
+        assert_ne!(&renamed, recorded);
+        let Ok(Reply::Result { response: as_7_2, .. }) = decode(&renamed) else { panic!() };
+        let Response::ChatItemUpdated { chat_item } = *as_7_2 else { panic!("the renamed field was not read") };
         assert!(chat_item.chat_item.meta.item_edited);
         let Response::ChatItemReaction { added, reaction } = response("event_chat_item_reaction") else { panic!() };
         let counts = &reaction.chat_reaction.chat_item.reactions;
