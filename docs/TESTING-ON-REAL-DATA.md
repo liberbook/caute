@@ -9,7 +9,8 @@ official app".
 - [ ] Build: `cargo build --release -p caute-tui -p caute`.
 - [ ] Try it on demo data first: `target/release/caute-tui --demo` (passphrase `demo`).
 - [ ] Check the core version: the official app's "About" shows it. This client was developed
-      against core 7.1.6. A different version may work, but has not been tested.
+      against core 7.1.6. The core's number is not the app's (app 7.1.7 contains core 7.1.6).
+      Another series than 7.1 may work, but has not been tested; the client says so at start.
 - [ ] Know your database passphrase, unless the official app stores it (Settings → Database
       passphrase → "Save passphrase"). If it is stored, this client reads it and does not ask.
 - [ ] **Quit the official app completely**: use Quit in its tray icon or menu, not only the

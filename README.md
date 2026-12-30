@@ -13,6 +13,11 @@ cryptography or protocol code of its own: messages, files, servers and the datab
 handled by the core. This project turns key presses into core commands and shows what the
 core reports.
 
+**Status: beta.** It has been tested with automatic tests and scratch profiles, not by long
+daily use. Make a copy of your SimpleX database before the first run
+([docs/TESTING-ON-REAL-DATA.md](docs/TESTING-ON-REAL-DATA.md)), and see
+[Known problems](#known-problems).
+
 **This is not an official SimpleX Chat program and is not affiliated with SimpleX Chat Ltd.**
 "The official app" or "the classic app" below means the SimpleX Chat desktop app.
 
@@ -33,7 +38,7 @@ several and hidden profiles; network and server settings; privacy settings; data
 | What | Why |
 |---|---|
 | The official SimpleX desktop app, installed | Provides `libsimplex.so`. Default path: `/opt/simplex/lib/app/resources/libsimplex.so`. Use `--core-lib FILE` or `$SIMPLEX_LIB` for another path (the option wins over the variable). |
-| Chat core **7.1.6** | The version this was developed and tested against (`/version` of the installed library; recorded answers are in `fixtures/core-7.1.6/`). The JSON decoder accepts unknown fields and tags, but other core versions have not been tested. |
+| Chat core **7.1.x** | Developed and tested against core 7.1.6 (`/version` of the installed library; recorded answers are in `fixtures/core-7.1.6/`). The core's number is not the app's: app 7.1.7, for example, contains core 7.1.6. The JSON decoder accepts unknown fields and tags, and the renamed field of core 7.2's "message edited" event is read, but no other series than 7.1 has been tested: with one, a notice says so at start and the program goes on. |
 | Rust **1.88** or newer, with Cargo | 1.88 is the oldest version the locked dependencies allow (`image` 0.25.10 and `darling` 0.24 need it). Development used 1.100.1. The first build downloads crates from crates.io. |
 | Linux with X11 or Wayland | For the window client. The terminal client needs only a terminal (`TERM` set and not `dumb`, at least 20 columns × 7 rows). |
 | fontconfig (`fc-match`) and fonts | The window client finds its fonts with `fc-match` (`sans-serif`, `monospace`, `emoji`). Install a colour emoji font (for example Noto Color Emoji) to see emoji. |
@@ -1020,9 +1025,34 @@ Known gaps, from the code:
 * **One window.** No separate windows for chats or images.
 * The settings sheet shows the client as `caute` in both front ends.
 * Only Linux. The core path, locks and tools are Linux-specific.
-* Tested only against chat core 7.1.6.
+* Tested only against chat core 7.1.6. A core of another series than 7.1 is used, with a
+  notice at start that it was not tested.
+
+## Known problems
+
+* **An import that fails halfway** can leave a new chat database beside an old agent
+  database. The data from before the import stays in the two `.bak` files next to them.
+* **Forwarding a message whose file is no longer there** forwards the text and says nothing
+  about the file.
+* **A message its author deleted** still shows its text, dimmed; the official app hides it.
+* **A comment written while forwarding** stays as the draft of the chat the message came
+  from, if the forward is left without sending.
+* **A very large picture** is decoded on the window's own thread when it is opened full
+  size, which can stop the window for a moment.
+* **Who reacted:** if one person removes a reaction and another adds the same one at the same
+  moment, the names shown stay the old ones until the reactions change again.
+* **Wayland** was not tried on a real desktop: hiding to the tray and the start without
+  focus were written from the window library's source.
 
 ## License
 
-AGPL-3.0-only (workspace `Cargo.toml`). The canvas, font lookup, glyph cache and PNG writer
-in `caute-draw` started as copies from an earlier program of the same author (MIT OR Apache-2.0).
+Caute is under the GNU Affero General Public License, version 3 only: see [LICENSE](LICENSE).
+The libraries it is built with keep their own licences, listed with their texts in
+[THIRD-PARTY-LICENSES.md](THIRD-PARTY-LICENSES.md) (written by `tools/third-party-licenses.py`).
+
+The SimpleX Chat core is not part of this project and is not built in. It is loaded at run
+time from the installed official app, and it is under the AGPL-3.0 as well; its source is at
+<https://github.com/simplex-chat/simplex-chat>.
+
+The canvas, font lookup, glyph cache and PNG writer in `caute-draw` started as copies from an
+earlier program of the same author (MIT OR Apache-2.0).
