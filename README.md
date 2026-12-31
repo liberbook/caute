@@ -4,7 +4,6 @@
 [![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-blue)](LICENSE)
 [![Rust 1.88+](https://img.shields.io/badge/rust-1.88%2B-orange)](docs/MANUAL.md#requirements)
 [![Linux](https://img.shields.io/badge/platform-Linux-lightgrey)](docs/MANUAL.md#requirements)
-[![Status: beta](https://img.shields.io/badge/status-beta-yellow)](docs/MANUAL.md#known-problems)
 
 A small, unofficial client for the [SimpleX](https://simplex.chat) network on Linux, written
 in Rust: one program for the terminal and one that opens a window.
@@ -13,7 +12,11 @@ in Rust: one program for the terminal and one that opens a window.
 |---|---|
 | [![The window client in the normal style with the light theme](docs/screenshots/normal-light.png)](docs/screenshots/normal-light.png) | [![The window client in the minimal style with the dark theme](docs/screenshots/minimal-dark.png)](docs/screenshots/minimal-dark.png) |
 
-Both pictures show the built-in demo data.
+The terminal client, `caute-tui`:
+
+[![The terminal client](docs/screenshots/terminal.png)](docs/screenshots/terminal.png)
+
+All pictures show the built-in demo data.
 
 ## The name
 
@@ -44,9 +47,8 @@ it uses the same data as the official app, so your profiles, contacts and histor
 
 **This is not an official SimpleX Chat program and is not affiliated with SimpleX Chat Ltd.**
 
-**Status: beta.** It has been tested with automatic tests and scratch profiles, not by long
-daily use. Make a copy of your SimpleX database before the first run: see
-[the checklist](docs/TESTING-ON-REAL-DATA.md).
+**Status:** in daily use by its author, and covered by automatic tests. Make a copy of your
+SimpleX database before the first run: see [the checklist](docs/TESTING-ON-REAL-DATA.md).
 
 ## What works
 
