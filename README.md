@@ -1,6 +1,7 @@
 # Caute
 
 [![AppImage](https://github.com/liberbook/caute/actions/workflows/appimage.yml/badge.svg)](https://github.com/liberbook/caute/actions/workflows/appimage.yml)
+[![Release](https://img.shields.io/github/v/release/liberbook/caute)](https://github.com/liberbook/caute/releases/latest)
 [![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-blue)](LICENSE)
 [![Rust 1.88+](https://img.shields.io/badge/rust-1.88%2B-orange)](docs/MANUAL.md#requirements)
 [![Linux](https://img.shields.io/badge/platform-Linux-lightgrey)](docs/MANUAL.md#requirements)
@@ -17,6 +18,25 @@ The terminal client, `caute-tui`:
 [![The terminal client](docs/screenshots/terminal.png)](docs/screenshots/terminal.png)
 
 All pictures show the built-in demo data.
+
+## Download
+
+Ready files are on the [latest release](https://github.com/liberbook/caute/releases/latest),
+built by the CI of this repository:
+
+| File | For |
+|---|---|
+| `Caute-…-x86_64.AppImage` | any distribution; one file, nothing to install |
+| `Caute-…-with-core-x86_64.AppImage` | the same with the official chat core inside, for a computer without the official app |
+| `caute_…_amd64.deb` | Debian, Ubuntu and their relatives |
+| `caute-…-1.x86_64.rpm` | Fedora, RHEL and their relatives |
+| `caute-…-x86_64.tar.gz` | the two programs, menu entry and icons, to unpack anywhere |
+
+All but the second need the official SimpleX desktop app installed: Caute loads its chat core.
+On Arch Linux there are two AUR packages: `caute` builds from source and `caute-bin` installs
+the ready programs. Details: [AppImage](packaging/appimage/README.md),
+[.deb, .rpm and .tar.gz](packaging/linux/README.md), [AUR](packaging/aur/README.md). To build
+it yourself, see [Build and run](#build-and-run).
 
 ## The name
 
@@ -100,23 +120,6 @@ target/release/caute --demo
 the same database at once; Caute checks this and refuses to start if the official app is
 running.
 
-## Packages
-
-Each [release](https://github.com/liberbook/caute/releases) has ready files, built by the CI of
-this repository:
-
-| File | For |
-|---|---|
-| `Caute-…-x86_64.AppImage` | any distribution; one file, nothing to install |
-| `Caute-…-with-core-x86_64.AppImage` | the same with the official chat core inside, for a computer without the official app |
-| `caute_…_amd64.deb` | Debian, Ubuntu and their relatives |
-| `caute-…-1.x86_64.rpm` | Fedora, RHEL and their relatives |
-| `caute-…-x86_64.tar.gz` | the two programs, menu entry and icons, to unpack anywhere |
-
-On Arch Linux there are two AUR packages: `caute` builds from source and `caute-bin` installs
-the ready programs. See [packaging/appimage/README.md](packaging/appimage/README.md),
-[packaging/linux/README.md](packaging/linux/README.md) and `packaging/aur/`.
-
 ## Documentation
 
 | Document | What is in it |
@@ -127,6 +130,7 @@ the ready programs. See [packaging/appimage/README.md](packaging/appimage/README
 | [architecture/](architecture/README.md) | requirements, models and design documents with diagrams |
 | [packaging/appimage/README.md](packaging/appimage/README.md) | building and using the AppImage |
 | [packaging/linux/README.md](packaging/linux/README.md) | the .deb, .rpm and .tar.gz packages |
+| [packaging/aur/README.md](packaging/aur/README.md) | the two AUR packages |
 
 ## License
 
