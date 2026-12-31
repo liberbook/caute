@@ -19,7 +19,7 @@ optdepends=('simplex-desktop-bin: the official app, whose chat core (libsimplex.
 provides=('caute')
 conflicts=('caute')
 source=("$url/releases/download/v$pkgver/caute-$pkgver-x86_64.tar.gz")
-sha256sums=('SKIP')
+sha256sums=('64ab6a68cf4ffd2faa7c2c2f45ae140b5f673d0616b6c87803eac97d67beaa50')
 
 package() {
     cd "caute-$pkgver"
