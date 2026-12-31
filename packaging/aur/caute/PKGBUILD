@@ -1,0 +1,48 @@
+# Maintainer: Natura Naturans <deus.sive.natura@ethica.invalid>
+
+pkgname=caute
+pkgver=0.1.0
+pkgrel=1
+pkgdesc="Small unofficial client for the SimpleX network: a window (caute) and a terminal program (caute-tui)"
+arch=('x86_64')
+url="https://github.com/liberbook/caute"
+license=('AGPL-3.0-only')
+depends=('gcc-libs' 'glibc' 'fontconfig' 'libxkbcommon' 'libxkbcommon-x11' 'libx11' 'libxcursor'
+         'libxi' 'wayland')
+makedepends=('cargo')
+optdepends=('simplex-desktop-bin: the official app, whose chat core (libsimplex.so) Caute loads'
+            'noto-fonts-emoji: colour emoji in the window client'
+            'hunspell-en_us: spell checking, and other hunspell dictionaries for other languages'
+            'xdg-utils: open files and links in the default program'
+            'wl-clipboard: clipboard of the terminal client on Wayland'
+            'xclip: clipboard of the terminal client on X11'
+            'ffmpeg: a preview picture when sending a video')
+conflicts=('caute-bin')
+source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz")
+sha256sums=('SKIP')
+
+prepare() {
+    cd "$pkgname-$pkgver"
+    export RUSTUP_TOOLCHAIN=stable
+    cargo fetch --locked --target "$(rustc -vV | sed -n 's/host: //p')"
+}
+
+build() {
+    cd "$pkgname-$pkgver"
+    export RUSTUP_TOOLCHAIN=stable
+    export CARGO_TARGET_DIR=target
+    cargo build --frozen --release -p caute -p caute-tui
+}
+
+package() {
+    cd "$pkgname-$pkgver"
+    local assets=crates/caute/assets size
+    install -Dm755 -t "$pkgdir/usr/bin" target/release/caute target/release/caute-tui
+    install -Dm644 -t "$pkgdir/usr/share/applications" "$assets/caute.desktop"
+    install -Dm644 -t "$pkgdir/usr/share/icons/hicolor/scalable/apps" "$assets/caute.svg"
+    for size in 48 64 128 256; do
+        install -Dm644 "$assets/caute-$size.png" "$pkgdir/usr/share/icons/hicolor/${size}x${size}/apps/caute.png"
+    done
+    install -Dm644 -t "$pkgdir/usr/share/licenses/$pkgname" LICENSE THIRD-PARTY-LICENSES.md
+    install -Dm644 -t "$pkgdir/usr/share/doc/$pkgname" README.md docs/MANUAL.md docs/TESTING-ON-REAL-DATA.md
+}

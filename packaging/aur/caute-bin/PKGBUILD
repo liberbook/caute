@@ -1,0 +1,28 @@
+# Maintainer: Natura Naturans <deus.sive.natura@ethica.invalid>
+
+pkgname=caute-bin
+pkgver=0.1.0
+pkgrel=1
+pkgdesc="Small unofficial client for the SimpleX network: a window (caute) and a terminal program (caute-tui); the released programs"
+arch=('x86_64')
+url="https://github.com/liberbook/caute"
+license=('AGPL-3.0-only')
+depends=('gcc-libs' 'glibc' 'fontconfig' 'libxkbcommon' 'libxkbcommon-x11' 'libx11' 'libxcursor'
+         'libxi' 'wayland')
+optdepends=('simplex-desktop-bin: the official app, whose chat core (libsimplex.so) Caute loads'
+            'noto-fonts-emoji: colour emoji in the window client'
+            'hunspell-en_us: spell checking, and other hunspell dictionaries for other languages'
+            'xdg-utils: open files and links in the default program'
+            'wl-clipboard: clipboard of the terminal client on Wayland'
+            'xclip: clipboard of the terminal client on X11'
+            'ffmpeg: a preview picture when sending a video')
+provides=('caute')
+conflicts=('caute')
+source=("$url/releases/download/v$pkgver/caute-$pkgver-x86_64.tar.gz")
+sha256sums=('SKIP')
+
+package() {
+    cd "caute-$pkgver"
+    install -Dm755 -t "$pkgdir/usr/bin" bin/caute bin/caute-tui
+    cp -a --no-preserve=ownership share "$pkgdir/usr/"
+}

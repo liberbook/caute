@@ -100,11 +100,22 @@ target/release/caute --demo
 the same database at once; Caute checks this and refuses to start if the official app is
 running.
 
-## AppImage
+## Packages
 
-One file with both programs, built by `packaging/appimage/build.sh` and by the CI of this
-repository. There are two kinds: a small one that needs the installed official app, and one
-with the chat core inside. See [packaging/appimage/README.md](packaging/appimage/README.md).
+Each [release](https://github.com/liberbook/caute/releases) has ready files, built by the CI of
+this repository:
+
+| File | For |
+|---|---|
+| `Caute-…-x86_64.AppImage` | any distribution; one file, nothing to install |
+| `Caute-…-with-core-x86_64.AppImage` | the same with the official chat core inside, for a computer without the official app |
+| `caute_…_amd64.deb` | Debian, Ubuntu and their relatives |
+| `caute-…-1.x86_64.rpm` | Fedora, RHEL and their relatives |
+| `caute-…-x86_64.tar.gz` | the two programs, menu entry and icons, to unpack anywhere |
+
+On Arch Linux there are two AUR packages: `caute` builds from source and `caute-bin` installs
+the ready programs. See [packaging/appimage/README.md](packaging/appimage/README.md),
+[packaging/linux/README.md](packaging/linux/README.md) and `packaging/aur/`.
 
 ## Documentation
 
@@ -115,6 +126,7 @@ with the chat core inside. See [packaging/appimage/README.md](packaging/appimage
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | the layers, the interfaces between them, and how a feature is added |
 | [architecture/](architecture/README.md) | requirements, models and design documents with diagrams |
 | [packaging/appimage/README.md](packaging/appimage/README.md) | building and using the AppImage |
+| [packaging/linux/README.md](packaging/linux/README.md) | the .deb, .rpm and .tar.gz packages |
 
 ## License
 

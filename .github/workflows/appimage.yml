@@ -1,5 +1,5 @@
-# Builds the two AppImages (with and without the chat core inside) for every push to master,
-# and attaches them to the release when a tag v* is pushed.
+# Builds the AppImages (with and without the chat core inside) and the .tar.gz, .deb and .rpm
+# packages for every push to master, and attaches them to the release when a tag v* is pushed.
 name: AppImage
 
 on:
@@ -23,6 +23,18 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
+      # A release named v1.2.3 must hold files of version 1.2.3.
+      - name: Check that the tag is the version
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          version=$(sed -n '/^\[workspace\.package\]/,/^\[/s/^version = "\(.*\)"/\1/p' Cargo.toml)
+          if [ "v$version" != "$TAG" ]; then
+            echo "::error::the tag is $TAG, but Cargo.toml has version $version"
+            exit 1
+          fi
+
       # What build.sh downloads (each file is checked against its SHA-256 there), and the
       # Rust toolchain and crates of the container build.
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -40,10 +52,18 @@ jobs:
       - name: Build the AppImage with the chat core inside
         run: packaging/appimage/build.sh --container --with-core --out dist
 
+      # The same programs as .tar.gz, .deb and .rpm.
+      - name: Build the packages
+        run: packaging/linux/build.sh --out dist
+
       - name: Check that they start
         run: |
+          sudo apt-get update -q
+          sudo apt-get install -y ./dist/caute_*_amd64.deb
+          caute --version
+          caute-tui --version
           cd dist
-          sha256sum Caute-*.AppImage | tee SHA256SUMS
+          sha256sum Caute-*.AppImage caute-*.tar.gz caute_*.deb caute-*.rpm | tee SHA256SUMS
           for image in Caute-*.AppImage; do
             "./$image" --appimage-extract-and-run --version
             "./$image" --appimage-extract-and-run --tui --version
@@ -55,6 +75,9 @@ jobs:
           name: appimage
           path: |
             dist/Caute-*.AppImage
+            dist/caute-*.tar.gz
+            dist/caute_*.deb
+            dist/caute-*.rpm
             dist/SHA256SUMS
           if-no-files-found: error
 
@@ -76,4 +99,5 @@ jobs:
         run: |
           gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 ||
             gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --title "$TAG" --generate-notes
-          gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber dist/Caute-*.AppImage dist/SHA256SUMS
+          gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber \
+            dist/Caute-*.AppImage dist/caute-*.tar.gz dist/caute_*.deb dist/caute-*.rpm dist/SHA256SUMS
