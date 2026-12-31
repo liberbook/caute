@@ -74,7 +74,7 @@ it uses the same data as the official app, so your profiles, contacts and histor
 **This is not an official SimpleX Chat program and is not affiliated with SimpleX Chat Ltd.**
 
 **Status:** in daily use by its author, and covered by automatic tests. Make a copy of your
-SimpleX database before the first run: see [the checklist](docs/TESTING-ON-REAL-DATA.md).
+SimpleX database before the first run: see [the checklist](docs/FIRST-RUN.md).
 
 ## What works
 
@@ -131,7 +131,7 @@ running.
 | Document | What is in it |
 |---|---|
 | [docs/MANUAL.md](docs/MANUAL.md) | requirements, sharing data with the official app, all keys, styles, scripts, spelling, the command line, performance, tests, privacy notes, what is missing |
-| [docs/TESTING-ON-REAL-DATA.md](docs/TESTING-ON-REAL-DATA.md) | a checklist for the first run on your real chats |
+| [docs/FIRST-RUN.md](docs/FIRST-RUN.md) | for new users: a checklist for your first run on your own chats |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | the layers, the interfaces between them, and how a feature is added |
 | [architecture/](architecture/README.md) | requirements, models and design documents with diagrams |
 | [packaging/appimage/README.md](packaging/appimage/README.md) | building and using the AppImage |

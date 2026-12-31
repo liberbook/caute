@@ -127,7 +127,7 @@ The databases may have `-wal` and `-shm` files next to them. When no program has
 database open, these files are normally gone. If they are still there, copy them too:
 `cp -p ~/.local/share/simplex/simplex_v1_*.db-* ~/simplex-backup/`. Received files are in
 `simplex_v1_files` and are not part of this copy. A step-by-step list for the first run is
-in [docs/TESTING-ON-REAL-DATA.md](TESTING-ON-REAL-DATA.md).
+in [docs/FIRST-RUN.md](FIRST-RUN.md).
 
 ### Passphrase
 

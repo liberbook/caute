@@ -1,13 +1,18 @@
-# First run on real data: checklist
+# Your first run: checklist
 
-This is for the first time you run this client on the official SimpleX desktop app's data in
-`~/.local/share/simplex`. Background is in the [manual](MANUAL.md#using-the-same-data-as-the-official-app),
-section "Using the same data as the official app".
+For new users: the first time you start Caute on your own chats, that is, on the data of the
+official SimpleX desktop app in `~/.local/share/simplex`. It takes a few minutes and makes
+sure nothing can be lost. Background is in the
+[manual](MANUAL.md#using-the-same-data-as-the-official-app), section "Using the same data as
+the official app".
+
+The commands below use the installed programs, `caute` and `caute-tui`. With an AppImage,
+write `./Caute-*.AppImage` for `caute` and `./Caute-*.AppImage --tui` for `caute-tui`; after
+building from source they are in `target/release/`.
 
 ## 1. Before
 
-- [ ] Build: `cargo build --release -p caute-tui -p caute`.
-- [ ] Try it on demo data first: `target/release/caute-tui --demo` (passphrase `demo`).
+- [ ] Install Caute (see "Download" in the [README](../README.md)).
 - [ ] Check the core version: the official app's "About" shows it. This client was developed
       against core 7.1.6. The core's number is not the app's (app 7.1.7 contains core 7.1.6).
       Another series than 7.1 may work, but has not been tested; the client says so at start.
@@ -37,7 +42,7 @@ section "Using the same data as the official app".
 - [ ] Start the terminal client first. Its messages are easiest to read there:
 
       ```
-      target/release/caute-tui
+      caute-tui
       ```
 
 - [ ] If it says the official app is running, the app is not fully closed (step 1).
@@ -62,7 +67,7 @@ section "Using the same data as the official app".
 - [ ] Receive a message, and open a received file (`o`).
 - [ ] Quit with `Ctrl+Q`. Wait until the program has ended. Closing the database can take a
       moment.
-- [ ] Optional: start the window client, `target/release/caute`, and repeat a few of
+- [ ] Optional: start the window client, `caute`, and repeat a few of
       these checks.
 - [ ] Optional: while this client runs, start the official app. It should close by itself,
       and this client shows a notification that the data is in use.
