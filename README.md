@@ -21,20 +21,26 @@ All pictures show the built-in demo data.
 
 ## Download
 
-Ready files are on the [latest release](https://github.com/liberbook/caute/releases/latest),
-built by the CI of this repository:
+[![Download the latest release](https://img.shields.io/badge/Download-latest%20release-2ea44f?style=for-the-badge)](https://github.com/liberbook/caute/releases/latest)
 
-| File | For |
-|---|---|
-| `Caute-…-x86_64.AppImage` | any distribution; one file, nothing to install |
-| `Caute-…-with-core-x86_64.AppImage` | the same with the official chat core inside, for a computer without the official app |
-| `caute_…_amd64.deb` | Debian, Ubuntu and their relatives |
-| `caute-…-1.x86_64.rpm` | Fedora, RHEL and their relatives |
-| `caute-…-x86_64.tar.gz` | the two programs, menu entry and icons, to unpack anywhere |
+**The ready programs are on the [latest release page](https://github.com/liberbook/caute/releases/latest),
+in the list called "Assets" at the bottom of that page.** They are built by the CI of this
+repository. Pick one file:
 
-All but the second need the official SimpleX desktop app installed: Caute loads its chat core.
-On Arch Linux there are two AUR packages: `caute` builds from source and `caute-bin` installs
-the ready programs. Details: [AppImage](packaging/appimage/README.md),
+| Your system | File in "Assets" | Then |
+|---|---|---|
+| Any Linux | `Caute-…-x86_64.AppImage` | `chmod +x Caute-*.AppImage`, then `./Caute-*.AppImage` (add `--tui` for the terminal client) |
+| Any Linux, without the official SimpleX app | `Caute-…-with-core-x86_64.AppImage` | the same; the official chat core is inside |
+| Debian, Ubuntu | `caute_…_amd64.deb` | `sudo apt install ./caute_*_amd64.deb`, then `caute` or `caute-tui` |
+| Fedora, RHEL | `caute-…-1.x86_64.rpm` | `sudo dnf install ./caute-*.x86_64.rpm`, then `caute` or `caute-tui` |
+| Any Linux, by hand | `caute-…-x86_64.tar.gz` | unpack; the programs are in `bin/` |
+| Arch Linux | AUR: `caute-bin` (ready programs) or `caute` (builds from source) | `caute` or `caute-tui` |
+
+`SHA256SUMS` in the same list has the checksums. The two files named "Source code" there are
+the source, not the programs.
+
+All files except the AppImage "with-core" need the official SimpleX desktop app installed:
+Caute loads its chat core. Details: [AppImage](packaging/appimage/README.md),
 [.deb, .rpm and .tar.gz](packaging/linux/README.md), [AUR](packaging/aur/README.md). To build
 it yourself, see [Build and run](#build-and-run).
 
