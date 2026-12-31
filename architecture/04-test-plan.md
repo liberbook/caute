@@ -94,7 +94,7 @@ CAUTE_E2E_DIR=/tmp/scratch cargo test -p caute-gateway --test e2e -- --ignored
 ```
 
 The end-to-end tests refuse a folder that already holds a database. They never touch the user's
-data folder (`docs/FIRST-RUN.md` describes the manual first run on real data).
+data folder.
 
 ## 4.4 What the test plan does not cover
 

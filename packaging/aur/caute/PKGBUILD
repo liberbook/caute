@@ -45,11 +45,4 @@ package() {
     done
     install -Dm644 -t "$pkgdir/usr/share/licenses/$pkgname" LICENSE THIRD-PARTY-LICENSES.md
     install -Dm644 -t "$pkgdir/usr/share/doc/$pkgname" README.md docs/MANUAL.md
-    # The checklist for the first run; it had another name in 0.1.0.
-    local checklist
-    for checklist in docs/FIRST-RUN.md docs/TESTING-ON-REAL-DATA.md; do
-        if [ -f "$checklist" ]; then
-            install -Dm644 -t "$pkgdir/usr/share/doc/$pkgname" "$checklist"
-        fi
-    done
 }
